@@ -208,6 +208,11 @@ gradlew assembleDebug
 - [CameraX](https://developer.android.com/media/camera/camerax)
 - [Coil 图片加载](https://coil-kt.github.io/coil/)
 - [ZXing（二维码编码）](https://github.com/zxing/zxing)
+- [Zolohacker/EasyRun（刷课脚本 EasyRun（批量执行与进度上报思路参考））](https://github.com/Zolohacker/EasyRun)
+- [MetaQiu/xxtSignApi（学习通签到签名接口（签到模块协议参考））](https://github.com/MetaQiu/xxtSignApi)
+- [HEDBS/chaoxing-sign（超星签到协议实现（位置/二维码签到对照））](https://github.com/HEDBS/chaoxing-sign)
+- [3425734131/GoodSign（签到实现参考）](https://github.com/3425734131/GoodSign)
+- [jaydenxiao2016/JEasyCheck（Android 版本检查与更新弹窗框架参考）](https://github.com/jaydenxiao2016/JEasyCheck)
 
 感谢原作者的公开工作。
 
