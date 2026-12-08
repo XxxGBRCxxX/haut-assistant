@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  明文（HTTP）策略（2026-10-23）。
+
+  为什么需要它：闪动的验证码图片是 **http://oss-cdn.huachenjie.com/...** ——
+  targetSdk 34 默认禁止明文，OkHttp 会直接抛 "CLEARTEXT communication not permitted"，
+  表现就是「自动滑块识别不到图 / 手动滑块也没有图」。
+
+  这里只对闪动自己的域名放行，其它域名仍然禁止明文 —— 不要图省事写成全局 true。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">huachenjie.com</domain>
+        <domain includeSubdomains="true">chaoxing.com</domain>
+    </domain-config>
+</network-security-config>

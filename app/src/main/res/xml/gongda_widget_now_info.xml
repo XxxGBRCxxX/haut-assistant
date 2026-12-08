@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  【今日课程】4x2 那张卡的组件声明。
+
+  最小尺寸写成 4x2（4 列宽 = 250dp，2 行高 = 110dp）：
+  Android 的单元格换算公式是「N 格 = 70 * N - 30 dp」，所以
+  1 列 = 40dp、2 列 = 110dp、4 列 = 250dp，1 行 = 40dp、2 行 = 110dp。
+  minWidth / minHeight 必须按声明的格数写足，写小了桌面会按更小的格子摆，
+  「标题 + 时间 + 地点 + 下一节」就会被裁掉一截。
+
+  initialLayout / previewLayout 用 4x2 那张带「下一节」的布局（选择器里看到的
+  与实际摆上去的是同一张）；targetCellWidth/Height 让 Android 12 以上的桌面
+  按 4x2 直接摆上去；允许横竖拉伸是为了让用户能缩回 2x2、也能拉到 4x4 ——
+  缩回两列宽时 CourseNowWidget.layoutIdFor 会换成 2x2 那张布局，
+  缩到比两列还窄（部分桌面报出更小的格子）时用 1x2 那张最紧的，一行都不截。
+
+  **previewImage 不能省**：previewLayout 只有 Android 12 起才认，Android 11 及以下、
+  以及小米那类国产桌面的「添加小组件」列表只读 previewImage 这张静态图 ——
+  只写 previewLayout 的那些机器上，这一项会是没图的空条目（严重的整条不列出来）。
+  图由 design/widget/make_widget_preview.py 生成，内容照抄 4x2 那张布局。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/widget_now_desc"
+    android:initialLayout="@layout/widget_timetable"
+    android:minHeight="110dp"
+    android:minWidth="250dp"
+    android:previewImage="@drawable/widget_preview_now"
+    android:previewLayout="@layout/widget_timetable"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    tools:targetApi="31" />

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 河工大小助手 · 圆角方形裁切（导出各尺寸 PNG 用）。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e40af"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <clipPath id="crop">
+      <rect x="0" y="0" width="512" height="512" rx="114.995" ry="114.995"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#crop)">
+    <rect x="0" y="0" width="512" height="512" fill="url(#bg)"/>
+    <g id="fg">
+      <rect x="186" y="156" width="34" height="200" fill="#ffffff"/>
+      <rect x="292" y="156" width="34" height="200" fill="#ffffff"/>
+      <rect x="220" y="238" width="72" height="36" fill="#ffffff"/>
+      <polygon points="382,98 389.425,120.575 412,128 389.425,135.425 382,158 374.575,135.425 352,128 374.575,120.575" fill="#ffffff"/>
+    </g>
+    <path d="M140 400 Q256 468 372 376" stroke="#ffffff" stroke-width="14" fill="none" stroke-linecap="round" opacity="0.72"/>
+  </g>
+</svg>

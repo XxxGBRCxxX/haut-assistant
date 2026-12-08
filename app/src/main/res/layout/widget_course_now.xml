@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  1x2 那张兜底布局：一列宽、两行高。4x2 那张卡在桌面只给到比两列还窄的格子时用它
+  （正常情况下桌面会按声明的 4x2 摆，见 gongda_widget_now_info.xml）。
+
+  一列宽大约只有 70dp，所以这里只放三样东西：抬头（正在上课 / 下一节课）、课程名、还剩多久。
+  教室、上课时刻与下一节在这么窄的地方一定会被截成半截话，所以它们在这张布局里**始终不显示**
+  （WidgetRender 对这张布局走 compact 分支）。字号也比 2x2 那张小一号。
+
+  所有的 id 与 widget_timetable_small.xml 完全一致：WidgetRender 只有一份渲染代码，
+  setTextViewText / setViewVisibility 是按 id 找控件的，少了任何一个 id 都会在桌面上抛
+  ActionException（表现是卡片变一块空白），所以这张布局必须把 7 个 id 全留着。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_light"
+    android:orientation="vertical"
+    android:padding="6dp">
+
+    <TextView
+        android:id="@+id/widget_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/widget_preview_status"
+        android:textColor="@color/widget_accent_light"
+        android:textSize="9sp" />
+
+    <TextView
+        android:id="@+id/widget_title"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="2dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="3"
+        android:text="@string/widget_preview_title"
+        android:textColor="@color/widget_text_primary_light"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_remain"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="2"
+        android:text="@string/widget_preview_remain"
+        android:textColor="@color/widget_accent_light"
+        android:textSize="9sp" />
+
+    <TextView
+        android:id="@+id/widget_room"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/widget_text_secondary_light"
+        android:textSize="9sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_time"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/widget_text_secondary_light"
+        android:textSize="9sp"
+        android:visibility="gone" />
+
+    <!-- 下一节：1x2 这张一行都排不下，恒隐藏；id 必须留着（见文件头那条注释）。 -->
+    <TextView
+        android:id="@+id/widget_next"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/widget_text_secondary_light"
+        android:textSize="8sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/widget_tap_hint"
+        android:textColor="@color/widget_text_secondary_light"
+        android:textSize="8sp"
+        android:visibility="gone" />
+
+</LinearLayout>

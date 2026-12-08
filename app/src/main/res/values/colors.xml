@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 品牌色（与 design/launcher 那套图标同一个色）。
+     图标的渐变是 #1e40af -> #3b82f6，所以主色/次要色也取这两头；
+     Compose 侧的取用见 ui/theme/Theme.kt（那里的 SeedBlue 与这里必须一致）。 -->
+<resources>
+    <color name="brand_blue_deep">#1E40AF</color>
+    <color name="brand_blue_bright">#3B82F6</color>
+</resources>

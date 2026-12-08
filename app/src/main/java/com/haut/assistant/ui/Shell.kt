@@ -1,0 +1,663 @@
+package com.haut.assistant.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.LocalLibrary
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import com.haut.assistant.ui.common.gdBackdrop
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.haut.assistant.MainActivity
+import com.haut.assistant.data.prefs.Prefs
+import com.haut.assistant.ui.xueshi.XsScreen
+import com.haut.assistant.ui.common.gdGlass
+import com.haut.assistant.ui.lib.LibDetailScreen
+import com.haut.assistant.ui.lib.LibHomeScreen
+
+/**
+ * 一个一级 Tab 的静态描述。
+ *
+ * 图标用 [ImageVector]（`Icons.Filled.*`）而不是 `R.drawable.*`：
+ * AGP 8 起 `R.drawable.x` 不能写进 `const val`，而图标又要能在
+ * 常量表里列出来。Material 的图标库本来就是 ImageVector，正好。
+ */
+private data class TabItem(
+    val route: Route.Tab,
+    val label: String,
+    val icon: ImageVector
+)
+
+/** 底部五个 Tab。前四格是需求文档里定的顺序：个人主页 → 课表 → 抢课 → 更多； */
+/**
+ * 「图书馆」是用户 m14306 要的：原来这一格是「教务」（用户 m09842 第 18 项从「更多」里
+ * 拆出来的独立标签页），现在把教务整体挪回「更多」页，这一格让给图书馆。
+ */
+private val TABS = listOf(
+    // 2026-12-02 用户要求：**五格，AI 放最中间**（课表 / 更多 / AI / 我的 / 设置）。
+    // 以前 AI 只是「更多」里的一个入口，同时在「我的」「设置」「登录状态」里还有三条路，
+    // 同一个功能四个入口 —— 现在只留底部这一格，别的重复入口都删了。
+    TabItem(Route.Timetable, "课表", Icons.Filled.DateRange),
+    TabItem(Route.More, "更多", Icons.Filled.MoreHoriz),
+    TabItem(Route.AiChat, "AI", Icons.Filled.AutoAwesome),
+    TabItem(Route.Home, "我的", Icons.Filled.Person),
+    TabItem(Route.Settings, "设置", Icons.Filled.Settings)
+)
+
+// ---------------------------------------------------------------- 换页动画的参数
+
+/**
+ * 进一层 / 退一层时，新页从屏幕外滑进来多少（屏幕宽度的几分之一）。
+ *
+ * 取值只有八分之一屏：手机上（1080 宽）大约是 135 像素，够看出「这一页是从右边来的」，
+ * 又不会让人为了等动画而看不清内容 —— 这是工具应用，不是过场片头。
+ * 旧页只挪 [NAV_EXIT_FRACTION] 那样一点点，它本来就要淡掉，挪多了一眼能看出「两张纸在推」。
+ */
+private const val NAV_ENTER_FRACTION = 8
+
+/** 进一层 / 退一层时，旧页往相反方向挪多少（越大挪得越少）。 */
+private const val NAV_EXIT_FRACTION = 20
+
+/** 新页进来用多久。200–300 毫秒这一档里取偏短的：手指刚点完就想看到内容。 */
+private const val NAV_ENTER_MS = 210
+
+/** 返回（上一级）时新露出来那页的时长：比进入短，见 transitionSpec 里的说明。 */
+private const val NAV_POP_ENTER_MS = 190
+
+/** 被返回掉的那一页退出去的时长。 */
+private const val NAV_POP_EXIT_MS = 130
+
+/** 进入时新页的起始缩放（0.99 → 1）。 */
+private const val NAV_SCALE_FROM = 0.99f
+
+/** 返回时新页的起始缩放：比进入更接近 1，因为它是「原来就在下面那张纸」。 */
+private const val NAV_POP_SCALE_FROM = 0.995f
+
+/** 被盖住那页退到多小：只收一点点，收多了会像缩小动画而不是换页。 */
+private const val NAV_EXIT_SCALE_TO = 0.985f
+
+/** 旧页退场用多久。比新页略短 —— 它只是让位，不许拖住新页上台。 */
+private const val NAV_EXIT_MS = 160
+
+/**
+ * 切一级 Tab 时的淡入与缩放。
+ *
+ * Tab 之间**没有前后之分**，所以这里不做横向位移（横滑会让人以为进了一个新页面）。
+ * 0.97 的缩放 + 一点淡入，读起来就是「这一格的内容换掉了」，眼睛不会跟丢。
+ */
+private const val TAB_FADE_MS = 150
+
+/** 切 Tab 时新页从多小开始长。**只许 0.9 以上** —— 再小就是转场那套花活了。 */
+private const val TAB_SCALE_FROM = 0.985f
+
+/**
+ * 底下那条五格主栏滑上滑下用多久。
+ *
+ * 比换页动画短：栏只是让位，内容才是主角。150–250 毫秒这一档里取 200。
+ */
+private const val BAR_SLIDE_MS = 200
+
+/**
+ * 应用外壳：底部导航栏 + 当前页。
+ *
+ * ## 底部栏什么时候在
+ * 只有停在**一级 Tab** 上时才显示。进了二级页（课程详情、成绩、设置…）就收起来，
+ * 把纵向空间全给内容 —— 手机上那点高度很金贵，二级页自己顶部还有返回箭头。
+ * 顺带一个好处：二级页里不会出现「点底部栏切 Tab」这种让人措手不及的跳转。
+ *
+ * 还有两个例外，判据都在 [mainBarVisible] 一处：图书馆那一摊（进了就收起，
+ * 位置让给它自己的子导航），以及「更多」页（它自己那条三格子导航栏摆出来时，
+ * 这条五格栏必须收起 —— 两条栏叠着既占高度又让人分不清哪条是全局的）。
+ *
+ * ## 返回键的处理顺序
+ * 1. 能退栈就退栈（[Nav.back]）
+ * 2. 退不动了就交给系统（真的退出应用）
+ *
+ * 这里**不**做「再按一次退出」的提示：那个交互在 Android 上没有统一习惯，
+ * 而且容易把「用户想退栈」误判成「想退出」。
+ */
+
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
+    val nav = vm.nav
+    val ctx = LocalContext.current
+    val current = nav.current
+
+    /**
+     * 图书馆这一摊（含它下面的详情页与登录页）。
+     *
+     * 用户 m17354 第 3 项：进了图书馆就把底部主导航收掉，位置让给它自己的子导航；
+     * 出来（左上返回上级到顶）再摆回来。**只在返回键那一处用**。
+     */
+    val inLib = current == Route.Lib || current is Route.LibDetail
+
+    // 这条五格主栏到底摆不摆。判据全在 mainBarVisible 一处（见那个函数的 KDoc）：
+    // 二级页不摆、图书馆那一摊不摆、「更多」页不摆（它自己那条三格子导航栏要出系统栏内边距）。
+    val showMainBar = mainBarVisible(current)
+
+    // 图书馆里没有路由可退时，返回键是「返回上级」（退到进图书馆之前那个一级标签）。
+    // 返回键统一「返回上一级」（2026-12-01 用户反馈修）：
+    // 原来只在「栈里有上一页」或「在图书馆里」时才接管，于是停在 更多 / 我的 / 设置
+    // 这些一级标签上按返回，系统没得退就直接把 App 关了。现在再多接管一种情况：
+    // **当前不在首页（课表）时**，返回键先回首页，再按一次才退出。
+    val atHome = current == Route.Timetable
+    BackHandler(enabled = nav.canGoBack() || inLib || !atHome || current == Route.AiChat) {
+        when {
+            // ① 栈里还有上一页（课程详情、成绩、设置…）→ 退栈
+            nav.canGoBack() -> nav.back()
+            // ② 图书馆首页上按返回 → 退回进馆前那一级标签
+            inLib -> vm.libUp()
+            // ③ 工大 AI 在最底下（底部栏已收起）→ 退回进 AI 之前那一格
+            current == Route.AiChat -> nav.leaveAi()
+            // ④ 停在别的一级标签（更多 / 我的 / 设置）→ 先回首页，而不是退出 App
+            !atHome -> nav.switchTab(Route.Timetable)
+        }
+    }
+
+    // 「请勿外传」：装完第一次启动弹一次，看过就不再出现（为什么只弹一次见 NoticeText）。
+    // 放在 Shell 而不是某个页面里：这句话与用户当前在看哪一页无关，第一眼就该看到。
+    // 首次使用也走统一登录（2026-12-01 用户要求）：还没存过学号、也没引导过，就打开那张表单。
+    // 只跳一次（`unified_login_intro` 记住），免得用户每次启动都被拽过去。
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (Prefs.studentNo(ctx).isBlank() && !Prefs.unifiedLoginIntroSeen(ctx)) {
+            Prefs.setUnifiedLoginIntroSeen(ctx, true)
+            if (vm.nav.current != Route.UnifiedLogin) vm.nav.push(Route.UnifiedLogin)
+        }
+    }
+
+    // **AI 工具让界面跳页**（2026-12-01）：AgentTools 往 [AppNav] 里投一个 key，
+    // 这里看见就 push 对应 Route。工具层没有 nav 引用，只能这样单向传话。
+    androidx.compose.runtime.LaunchedEffect(AppNav.pending.value) {
+        val key = AppNav.pending.value ?: return@LaunchedEffect
+        AppNav.consume()
+        // `preview:<绝对路径>` 走内建预览页（2026-12-01）
+        if (key.startsWith("preview:")) {
+            val path = key.removePrefix("preview:")
+            if (path.isNotBlank()) vm.nav.push(Route.FilePreview(path))
+            return@LaunchedEffect
+        }
+        val route = PageTable.routeOf(key)
+        if (route != null && vm.nav.current != route) vm.nav.push(route)
+    }
+
+    var noticeSeen by remember { mutableStateOf(Prefs.privacyNoticeSeen(ctx)) }
+    var permSeen by remember { mutableStateOf(Prefs.permissionIntroSeen(ctx)) }
+    val dismissNotice = {
+        noticeSeen = true
+        Prefs.setPrivacyNoticeSeen(ctx, true)
+    }
+
+    if (PermissionPlan.shouldShow(permSeen)) {
+        // 「请勿外传」之后紧接着讲权限：先说清这是什么软件，再说它要什么权限。
+        // 这一页全屏替代下面的 Scaffold —— 权限这件事在首页上弹个小框讲不清，
+        // 而且它逐条要用户点「允许」才去弹系统框（不再一进应用就无解释地弹）。
+        //
+        // 用户 m17354 第 7 项：**两块都要看的时候，弹窗要盖在这一页上面**。
+        // 以前这里写的是 `else if`，于是权限页把整屏顶掉、弹窗根本没机会出现，
+        // 看着就是「权限说明把不要外传顶掉了」。现在两块的先后与层叠都固定下来：
+        // 弹窗永远在最上面，关掉之后露出下面已经铺好的权限页。
+        PermissionIntroScreen(onDone = {
+            // 点「知道了」与按返回都算看过 —— 不然每次冷启动都会再铺一次这一页
+            Prefs.setPermissionIntroSeen(ctx, true)
+            permSeen = true
+        })
+        if (NoticeText.shouldShow(noticeSeen)) {
+            NoticeDialog(dismissNotice)
+        }
+        return
+    }
+
+    Scaffold(
+        // 底部栏自己会处理内边距；内容区用手动 padding 垫开
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            // 图书馆那一摊与「更多」页自己不摆这条栏（判据见 mainBarVisible）：
+            // 它们的子导航就在页面里，两条栏叠着既占高度又让人分不清哪条是「全局」的；
+            // 更要紧的是**系统栏内边距只能由一条栏来出**，两条都出就是两层空白。
+            //
+            // 这一步是**动画过的**（2026-10-18 这批）：以前 `showMainBar` 一变，这条栏
+            // 就在一帧里凭空出现或消失（进二级页时闪一下）。现在它往下滑出去、回来时滑上来，
+            // 判据一个字没改 —— 只把「if」换成了「AnimatedVisibility」。
+            // 键盘弹起时收起主栏（2026-12-02 修「输入框被顶到半空、下面一条大空白」）：
+            // 栏高会算进 Scaffold 的 innerPadding，叠上 imePadding 就是双层让位。
+            val imeVisible = WindowInsets.isImeVisible
+            AnimatedVisibility(
+                visible = showMainBar && !imeVisible,
+                // 退场与入场都往屏幕下边缘的方向走（进是 +全高、出是 +全高），
+                // 所以看到的就是那条栏「滑下去 / 滑上来」，而不是从中间淡出来。
+                enter = slideInVertically(
+                    initialOffsetY = { it },
+                    animationSpec = tween(BAR_SLIDE_MS, easing = FastOutSlowInEasing)
+                ) + fadeIn(tween(BAR_SLIDE_MS, easing = FastOutSlowInEasing)),
+                exit = slideOutVertically(
+                    targetOffsetY = { it },
+                    animationSpec = tween(BAR_SLIDE_MS, easing = FastOutSlowInEasing)
+                ) + fadeOut(tween(BAR_SLIDE_MS, easing = FastOutSlowInEasing))
+            ) {
+                // 悬浮圆角玻璃条（2026-12-08）：不再贴屏幕左右两侧，而是缩进一圈、
+                // 四角大圆角；底仍是 gdGlass（半透明 + 细描边 + 顶部高光），不是真模糊。
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(com.haut.assistant.ui.theme.GdLook.RadiusDialog))
+                ) {
+                NavigationBar(
+                    // ---- 以下三行是**纯外观**（2026-10-18 这一批），
+                    // 这条栏「摆不摆」的判据（showMainBar / mainBarVisible）与上面那套
+                    // 动画参数一个字都没有动 ----
+                    // 底由 gdGlass 自己画（半透明底 + 一圈细描边 + 顶部高光），
+                    // 所以这里要把 Material 自己的底色让出来（Transparent）。
+                    // 它**不是**背景模糊，实现方式与它在 API 31 以下的真实效果写在
+                    // ui/common/Glass.kt 顶上那段说明里。
+                    modifier = Modifier.gdGlass(
+                        // 与页面底差一档，且与卡片（surfaceContainerHighest）再差一档，
+                        // 三级的取值都在 ui/theme/Theme.kt
+                        tint = MaterialTheme.colorScheme.surfaceContainer,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    containerColor = Color.Transparent,
+                    tonalElevation = 0.dp,
+                    // 系统栏内边距由外面那层 navigationBarsPadding 出，这里再出一次就是双层空白
+                    windowInsets = WindowInsets(0)
+                ) {
+                    for (t in TABS) {
+                        val selected = current == t.route
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                // 进图书馆之前先记下「从哪一格来的」，左上返回上级要回到那儿
+                                if (t.route == Route.Lib && current is Route.Tab) {
+                                    vm.libEnterFrom(current)
+                                }
+                                nav.switchTab(t.route)
+                            },
+                            icon = { Icon(t.icon, contentDescription = t.label) },
+                            label = { Text(t.label) }
+                        )
+                    }
+                }
+                }
+            }
+        }
+    ) { inner ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                // 与 GdPage 同一个渐变底（见 ui/common/GdUi.kt 的 gdBackdrop）
+                .gdBackdrop()
+                .padding(inner)
+        ) {
+
+            // 换页动画（用户 m09842 第 9 项起；2026-10-18 这一批重做口径）。
+            // 三套各管一摊：
+            //   · 进一层（push）→ 新页从右边滑进来、旧页轻轻往左挪一点并淡出；
+            //   · 退一层（back）→ 方向整个反过来（新页从左边滑回来、旧页往右退）；
+            //   · 切一级 Tab → 只淡入淡出加一点缩放，**不做横向位移**（五个 Tab 是平级）。
+            // 各套的时长、位移、曲线都在本文件顶上那组常量里，一处改全带动。
+            //
+            // ## 方向怎么判（判据写在这里，别去改 Nav 的公开 API）
+            // 只看 AnimatedContent 自己握着的 **initialState 与 targetState 两个深度**：
+            // 新页比旧页深 ⇒ 进了一层，浅 ⇒ 退了一层。
+            // 另外两种一律只淡不滑（平级）：
+            //   · 一样深 —— 切 Tab（`Nav.switchTab` 把栈清成一层）；
+            //   · 新页自己是一级 Tab —— 底部那五格是**平级**的，而且 `Nav.switchTab`
+            //     会顺手清栈，所以「从设置页点底部『课表』」这种情况深度是从 1 掉到 0 的，
+            //     光比深度会被判成「退了一层」，横滑一下就变成了「切 Tab 像返回」。
+            // 路由也要真的变了才做动作（`targetState.first != initialState.first`）：
+            // `Nav.push` 对「与栈顶相同」的路由直接忽略，那时不该有任何动画。
+            //
+            // ⚠️ 深度是**换页状态的一部分**（`current to nav.depth`），不只是给动画看的：
+            // 同一个 Route 在栈里换个层级时（理论上不该发生，但 `Nav` 的 API 允许）
+            // 光比路由会判成「没换页」，整个动画都不会启动。
+            //
+            // ⚠️ **不要去读外面那个 `nav.anim`**。它是「上一次换页的方向」，
+            // 而 AnimatedContent 会把 transitionSpec 关进一个 remembered 的 lambda 里：
+            // 连点两下返回时，第二段过渡的 lambda 仍在按第一段的目标算方向，
+            // 表现就是「新页从左进来、中间那一页却往右退」那一下错乱。
+            // 比深度对同一个 transitionSpec 反复取值都成立，连点也不会错乱。
+            //
+            // ⚠️ **不要**给这一条挂 `using(SizeTransform(...))`：调用方外面已经套了一层
+            // fillMaxSize 的 Box，两页测出来的尺寸本来就一样，size 那套动画等于空转；
+            // 而一旦给它一个会过冲或会裁切的 SizeTransform，长列表页就会在换页时抖一下。
+            // 页面状态缓存（2026-12-02 切页卡顿）：同一个 Route 再回来时复用保存的状态，
+            // 不再整页重建（列表滚动位置、输入框内容都还在），切换明显更顺。
+            val pageStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            // **Tab 常驻**（2026-12-02）：五个一级页留在组合里，切 Tab 只切可见性，
+            // 不再整页重建（课表滚动位置、AI 输入框、更多页的分栏都在）。
+            // 副作用按 `LocalPageVisible` 判可见（见 ui/PageVisible.kt）。
+            if (current is Route.Tab) {
+                var visited by androidx.compose.runtime.remember {
+                    androidx.compose.runtime.mutableStateOf(setOf<Route>(current))
+                }
+                androidx.compose.runtime.LaunchedEffect(current) {
+                    if (current is Route.Tab) visited = visited + current
+                }
+                // 预热（2026-12-02 切 Tab 卡 0.x 秒）：第一次切到某一页要现建整页（列表、测量、请求），
+                // 用户就会看到「点了没反应」。空闲 600ms 后把五页都组合好，之后切换只剩可见性切换。
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(600)
+                    visited = TABS.map { it.route }.toSet()
+                }
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                    for (t in TABS) {
+                        androidx.compose.runtime.key(t.route) {
+                            if (visited.contains(t.route)) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = current == t.route,
+                                    enter = fadeIn(tween(90, easing = FastOutSlowInEasing)),
+                                    exit = fadeOut(tween(70, easing = FastOutSlowInEasing))
+                                ) {
+                                    androidx.compose.runtime.CompositionLocalProvider(
+                                        LocalPageVisible provides (current == t.route)
+                                    ) {
+                                        pageStates.SaveableStateProvider(t.route.toString()) {
+                                            ScreenHost(vm, onThemeChanged, t.route, nav.depth)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else AnimatedContent(
+                contentKey = { it.first },
+                // 「这一页 + 它在返回栈第几层」当成换页的状态：层级一变就是一次前进/后退，
+                // 判据与理由见上面那段。深度读自 nav.depth（它也是 Compose 的状态，
+                // 但读发生在下面的 lambda 里 —— transitionSpec 与内容都是按它求得值的）。
+                targetState = current to nav.depth,
+                transitionSpec = {
+                    val toDepth = targetState.second
+                    val fromDepth = initialState.second
+                    val sameLevel = toDepth == fromDepth
+                    // 这三条里任一条成立就只淡不滑：同层（切 Tab）、路由没变（push 被忽略）、
+                    // 新页是一级 Tab（底部那五格是平级，见上面那段注释）
+                    val noDirection = sameLevel ||
+                        targetState.first == initialState.first ||
+                        targetState.first is Route.Tab
+                    if (noDirection) {
+                        // 切 Tab（平级）：淡 + 轻微缩放。平级之间没有前后可言，
+                        // 横滑会让人以为进了一个新页面。
+                        val tabEnter = fadeIn(tween(TAB_FADE_MS, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                initialScale = TAB_SCALE_FROM,
+                                animationSpec = tween(TAB_FADE_MS, easing = FastOutSlowInEasing)
+                            )
+                        val tabExit = fadeOut(tween(NAV_EXIT_MS, easing = FastOutSlowInEasing)) +
+                            scaleOut(
+                                targetScale = TAB_SCALE_FROM,
+                                animationSpec = tween(NAV_EXIT_MS, easing = FastOutSlowInEasing)
+                            )
+                        tabEnter togetherWith tabExit
+                    } else {
+                        val forward = toDepth > fromDepth
+                        val enterSign = if (forward) 1 else -1
+                        val exitSign = if (forward) -1 else 1
+                        // 「上一级」比「进下一级」**快 40 毫秒**（2026-12-08 用户要求「完善所有动画」）：
+                        // 返回是用户已经知道结果的动作，等它慢慢滑完只会显得迟钝；
+                        // 进入新页保留原来的从容，两者因此读起来有前后之分。
+                        val enterMs = if (forward) NAV_ENTER_MS else NAV_POP_ENTER_MS
+                        val exitMs = if (forward) NAV_EXIT_MS else NAV_POP_EXIT_MS
+                        // 进出都带一点缩放（0.99 ↔ 1）：只有横滑时两张纸看起来一样大，
+                        // 加这一点纵深，用户能看出「新的一页压在上面」还是「底下那页退回去」。
+                        val enter = slideInHorizontally(
+                            // 除号右边是常量（编译期整数），所以 `it / 8` 是整除，不会得到 0
+                            initialOffsetX = { it * enterSign / NAV_ENTER_FRACTION },
+                            animationSpec = tween(enterMs, easing = FastOutSlowInEasing)
+                        ) + fadeIn(tween(enterMs, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                initialScale = if (forward) NAV_SCALE_FROM else NAV_POP_SCALE_FROM,
+                                animationSpec = tween(enterMs, easing = FastOutSlowInEasing)
+                            )
+                        val exit = slideOutHorizontally(
+                            targetOffsetX = { it * exitSign / NAV_EXIT_FRACTION },
+                            animationSpec = tween(exitMs, easing = FastOutSlowInEasing)
+                        ) + fadeOut(tween(exitMs, easing = FastOutSlowInEasing)) +
+                            scaleOut(
+                                targetScale = if (forward) NAV_EXIT_SCALE_TO else 0.995f,
+                                animationSpec = tween(exitMs, easing = FastOutSlowInEasing)
+                            )
+                        enter togetherWith exit
+                    }
+                },
+                label = "route"
+            ) { step ->
+                pageStates.SaveableStateProvider(step.first.toString()) {
+                    ScreenHost(vm, onThemeChanged, step.first, step.second)
+                }
+            }
+            // 软件内悬浮球（2026-12-01 修：必须排在页面之后才画在上面，
+            // 原来排在页面之前，被整块盖住 —— 用户看到的「球不显示」就是这个）
+            com.haut.assistant.ui.AiBallOverlay(vm)
+        }
+    }
+
+    // 权限那页已经看过了、只剩「请勿外传」没看时，弹窗照旧盖在首页上（同一条顺序）
+    if (NoticeText.shouldShow(noticeSeen)) {
+        NoticeDialog(dismissNotice)
+    }
+}
+
+/**
+ * 这条五格主导航栏摆不摆，**唯一判据**。
+ *
+ * 三档：
+ * 1. 二级页（`current` 不是 [Route.Tab]）不摆 —— 把纵向空间全给内容；
+ * 2. 图书馆那一摊（[Route.Lib] / [Route.LibDetail] / [Route.UnifiedLogin]）不摆 ——
+ *    位置让给它自己那条五格子导航（用户 m17354 第 3 项）；
+ * 3. 「更多」页（[Route.More]）不摆 —— 那一页自己有一条「功能 / 账号 / 设置」三格子导航栏，
+ *    主栏再摆出来就是两栏叠着。三格都算（进「账号」「设置」那一格同样收起）。
+ *
+ * ⚠️ **这条栏不摆的时候，系统栏（底部手势条 / 三键导航）的内边距就由页面自己那条子栏出**。
+ * 所以谁改了这里的判据，必须同时去看 `ui/MoreScreen.kt` 的 `MoreSubBar` ——
+ * 它按同一个判据在与否决定 `windowInsets` 传 0 还是用默认值（那条规则写在 `MoreSubBar` 的 KDoc 里）。
+ */
+internal fun mainBarVisible(current: Route): Boolean {
+    if (current !is Route.Tab) return false
+    // 2026-12-03 用户要求：**进入工大 AI 就收起底部栏**，把整屏留给对话与输入框，
+    // 左上角留一颗「返回上一级（标签页）」—— 退回去的判据在 Nav.lastTab。
+    if (current == Route.AiChat) return false
+    // 2026-12-01 用户要求：**子分页挪到顶部之后，这些页要恢复底部主栏**。
+    // 以前的理由（"要露出子栏，两套栏叠一起占地方"）已经不成立 —— 子栏现在在标题栏下面。
+    // 图 4 里「更多」页底部空了，就是这个判断把主栏藏了。
+    return true
+}
+
+/**
+ * 「请勿外传」那张说明。
+ *
+ * 单独抽出来是因为它和首启权限页有**先后关系**：两块都要看的时候弹窗必须盖在最上面
+ * （用户 m17354 第 7 项），两条路（权限页那支一与 Scaffold 那支一）都要摆同一个弹窗。
+ */
+@Composable
+private fun NoticeDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        // 按返回键或点外面也算看过：他已经见过这句话了，不该再弹第二次
+        onDismissRequest = onDismiss,
+        title = { Text(NoticeText.TITLE) },
+        text = { Text(NoticeText.body()) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(NoticeText.OK) }
+        }
+    )
+}
+
+/**
+ * 路由 → 页面。
+ *
+ * ## 为什么集中在这一个 when 里
+ * 页面多了之后最容易出的事是「某个入口指向了一个不存在的页面」——编译器在这里
+ * 会直接报 `when` 不穷尽（[Route] 是 sealed interface），少接一个页面编译不过。
+ * 如果改成字符串路由（`"course_detail/$id"`），漏接只会在运行时白屏。
+ *
+ * ## 第二个参数 depth 是给换页动画用的身份
+ * 它就是这一页在返回栈里的下标（从 0 数起，见外面 `current to nav.depth`）。
+ * 这里**不拿它做任何界面判断**（页面画什么只由 [route] 决定），它只保证
+ * 「同一个 Route 换了个层级」这种情况也真的算一次换页 —— 见 [Shell] 里那段注释。
+ * 参数留着不用是**故意**的（`@Suppress` 一行写在下面）：它出现在签名里，
+ * AnimatedContent 才会把它当成换页状态的一部分。
+ */
+@Suppress("UNUSED_PARAMETER")
+@Composable
+private fun ScreenHost(vm: RootViewModel, onThemeChanged: () -> Unit, route: Route, depth: Int) {
+    when (val r = route) {
+        Route.Home -> ProfileScreen(vm)
+        Route.Timetable -> TimetableScreen(vm)
+        Route.Grab -> GrabScreen(vm)
+        // 「教务」不再是底部一格（用户 m14306 把这一格换成了图书馆），入口在「更多」页；
+        // 路由本身原样留着，界面与缓存都还是原来那一套。
+        Route.Jw -> JwHomeScreen(vm)
+        Route.Lib -> LibHomeScreen(vm)
+        // 更多页不再有「动态取色」开关（那件事只在设置页里做），所以它不需要主题回调。
+        Route.More -> MoreScreen(vm, onBack = { vm.nav.switchTab(Route.Home) })
+
+        Route.Grades -> GradesScreen(vm)
+        Route.InfoList -> InfoListScreen(vm)
+        Route.JwMenu -> JwMenuScreen(vm)
+        Route.ImageExport -> ImageExportScreen(vm)
+        is Route.InfoDetail -> InfoDetailScreen(vm, r)
+        is Route.CourseDetail -> CourseDetailScreen(vm, r)
+        is Route.CourseEdit -> CourseEditScreen(vm, r)
+        Route.TimeRulePage -> TimeRuleScreen(vm)
+        is Route.CourseTime -> CourseTimeScreen(vm, r)
+        Route.Reminders -> RemindersScreen(vm)
+        Route.GrabTasks -> GrabTasksScreen(vm)
+        Route.GrabRules -> GrabRulesScreen(vm)
+        Route.GrabConflict -> GrabConflictScreen(vm)
+        Route.NewsWeather -> NewsWeatherScreen(vm)
+        Route.Dashboard -> DashboardScreen(vm)
+        Route.XxtWork -> XxtWorkScreen(vm)
+        Route.FreeRoom -> FreeRoomScreen(vm)
+        Route.PhoneBook -> CampusPhoneScreen(vm)
+        Route.QrShare -> QrShareScreen(vm)
+        Route.AiChat -> AiChatScreen(vm)
+        Route.QrScan -> QrScanScreen(vm)
+        Route.FileTools -> FileToolsScreen(vm)
+        Route.Downloads -> DownloadsScreen(vm)
+        // 内嵌的学校网页（2026-12-08）：请假、违纪、体育场地预约。
+        // 登录态用两套：haut 那两页喂教务 Cookie，超星那页喂学习通 Cookie。
+        Route.Reserve -> ReserveScreen(vm)
+        Route.VenueBook -> VenueBookScreen(vm)
+        is Route.WebEmbed -> {
+            val page = com.haut.assistant.campus.XgxtPages.of(r.key)
+            if (page == null) {
+                // 认不出的 key 不该被 push 进来；真发生了就退回去，别显示一张白页
+                androidx.compose.runtime.LaunchedEffect(Unit) { vm.nav.back() }
+            } else {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val cookies = androidx.compose.runtime.remember(page.key) {
+                    if (page.needJwCookie) {
+                        runCatching {
+                            vm.sessions.session(vm.ui.accountId)?.cookieJar?.allCookieHeader().orEmpty()
+                        }.getOrDefault("")
+                    } else {
+                        // 学习通：拿第一个已登录账号的会话头（`_uid=..; fid=..; uf=..`）
+                        runCatching {
+                            val list = com.haut.assistant.xxt.XxtAccountStore.list(ctx)
+                            val uname = list.firstOrNull()?.uname.orEmpty()
+                            if (uname.isBlank()) "" else
+                                com.haut.assistant.xxt.XxtAccountStore.session(ctx, uname)?.header.orEmpty()
+                        }.getOrDefault("")
+                    }
+                }
+                // 原生协议层（2026-12-08 用户要求）：先按学工系统自己的接口读，
+                // 读不到才在上面那一页里切官方网页。提交动作只在网页层发生。
+                XgxtNativeScreen(page = page, cookieHeader = cookies, onBack = { vm.nav.back() })
+            }
+        }
+
+        Route.PlatformStatus -> PlatformStatusScreen(vm)
+        Route.Express -> ExpressScreen(vm)
+        Route.UnifiedLogin -> UnifiedLoginScreen(vm)
+        Route.AllFiles -> AllFilesScreen(vm)
+        Route.LibDue -> LibDueScreen(vm)
+        Route.XsPaste -> XsPasteScreen(vm)
+        Route.A11yCheck -> A11yCheckScreen(vm)
+        Route.Call -> CallScreen(vm)
+        Route.Audit -> AuditScreen(vm)
+        is Route.FilePreview -> FilePreviewScreen(vm, r.path)
+        Route.PermCheck -> PermCheckScreen(vm)
+        Route.Accounts -> AccountsScreen(vm)
+        Route.Settings -> SettingsScreen(vm, onThemeChanged)
+        Route.Permissions -> PermissionIntroScreen(onDone = { vm.nav.back() })
+        Route.Theme -> ThemeScreen(vm, onThemeChanged)
+        Route.About -> AboutScreen(vm)
+        Route.CookiePage -> CookieScreen(vm)
+        Route.ProfileDetail -> ProfileDetailScreen(vm)
+        Route.Stats -> StatsScreen(vm)
+        Route.AllCourses -> AllCoursesScreen(vm)
+        Route.Calendar -> CalendarScreen(vm)
+        Route.SchoolApps -> SchoolAppsScreen(vm)
+        is Route.LibDetail -> LibDetailScreen(vm, r)
+        Route.CampusMap -> CampusMapScreen(onBack = { vm.nav.back() })
+        // 学号先不在这里预填：水电与教务是两个账号体系，这一页自己记上次用的那个
+        // （见 Prefs.wanxiaoSid），用户改过之后也不会被账号切换覆盖。
+        Route.Utilities -> UtilitiesScreen(onBack = { vm.nav.back() })
+        Route.Xxt -> XxtScreen(vm.nav)
+        Route.Xueshi -> XsScreen(vm.nav)
+        // 一级页不该有「返回」：栈空时 back() 会直接退出应用，传空操作
+        Route.Runs -> RunScreen(onBack = { vm.nav.switchTab(Route.Timetable) })
+        Route.Downloader -> DownloaderScreen(onBack = { vm.nav.back() })
+            Route.RunData -> RunDataScreen(onBack = { vm.nav.back() })
+            Route.NetLog -> NetLogScreen(onBack = { vm.nav.back() })
+        Route.Pangguai -> PangguaiScreen(onBack = { vm.nav.back() })
+        Route.PlatformCred -> PlatformCredScreen(vm)
+        Route.Transfer -> TransferScreen(vm)
+    }
+}
+
+// 占位页删除记录：19 个路由的页面全部写完了，原来那个 TodoScreen 与
+// ui/TodoScreens.kt 占位文件一起删掉 —— 留着会变成「谁也不敢删的死代码」。

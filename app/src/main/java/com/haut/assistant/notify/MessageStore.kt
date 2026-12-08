@@ -1,0 +1,149 @@
+package com.haut.assistant.notify
+
+import android.Manifest
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.haut.assistant.MainActivity
+import com.haut.assistant.Notifications
+import com.haut.assistant.R
+import java.io.File
+
+/**
+ * 消息中心的落盘与系统通知（2026-12-08）。
+ *
+ * 规矩三条：
+ * 1. **先落盘、再发系统通知**。通知权限没给、渠道被关，收件箱里仍然有记录 ——
+ *    用户回到 App 能看到，不会因为一条系统通知被静音就以为「什么都没发生」。
+ * 2. **同一个渠道**（[Notifications.CHANNEL_MSG]）：消息中心是一类东西，
+ *    用户想静音就一次静音掉，不用挨个关。
+ * 3. 主线程安全：读写用 `synchronized`；`bump` 只是给 Compose 一个重绘信号。
+ */
+object MessageStore {
+
+    private const val FILE = "messages.tsv"
+    private const val KEY_NOTIFY = "msg_notify"
+
+    /** 铃铛上的未读数（Compose 观察到它变化就重绘）。 */
+    val unreadState = androidx.compose.runtime.mutableStateOf(0)
+
+    /** 新消息到达的序号（消息页据此刷新）。 */
+    val versionState = androidx.compose.runtime.mutableStateOf(0)
+
+    private fun file(ctx: Context) = File(ctx.filesDir, FILE)
+
+    @Synchronized
+    fun list(ctx: Context): List<MessageFeed.Item> = runCatching {
+        val f = file(ctx)
+        if (!f.isFile) emptyList() else MessageFeed.decode(f.readText())
+    }.getOrDefault(emptyList())
+
+    @Synchronized
+    private fun save(ctx: Context, list: List<MessageFeed.Item>) {
+        runCatching { file(ctx).writeText(MessageFeed.encode(list)) }
+        unreadState.value = MessageFeed.unread(list)
+    }
+
+    /** 刷新铃铛角标（打开 App 时调一次）。 */
+    fun refresh(ctx: Context) {
+        unreadState.value = MessageFeed.unread(list(ctx))
+    }
+
+    /**
+     * 记一条消息，并按需发系统通知。
+     *
+     * @param target 点开要去哪儿（路由名，见 [com.haut.assistant.ui.Route]），空则只读。
+     * @param push 是否同时发系统通知（默认 true）。
+     * @return 落盘后的这条（带分配好的 id）。
+     */
+    fun post(
+        ctx: Context,
+        kind: MessageFeed.Kind,
+        title: String,
+        body: String = "",
+        target: String = "",
+        push: Boolean = true
+    ): MessageFeed.Item {
+        val now = System.currentTimeMillis()
+        val old = list(ctx)
+        val item = MessageFeed.Item(
+            id = MessageFeed.nextId(old, now),
+            kind = kind,
+            at = now,
+            title = title,
+            body = body,
+            target = target
+        )
+        val next = MessageFeed.add(old, item, now)
+        save(ctx, next)
+        versionState.value = versionState.value + 1
+        // 去重命中时列表里那条其实是被刷新的旧 id，按「标题+目标」找回真正落盘的那条
+        val stored = next.firstOrNull { it.title == title && it.target == target } ?: item
+        if (push && notifyOn(ctx)) push(ctx, stored)
+        return stored
+    }
+
+    fun markRead(ctx: Context, id: Long) {
+        save(ctx, MessageFeed.markRead(list(ctx), id))
+    }
+
+    fun markAllRead(ctx: Context) {
+        save(ctx, MessageFeed.markAllRead(list(ctx)))
+    }
+
+    fun remove(ctx: Context, id: Long) {
+        save(ctx, MessageFeed.remove(list(ctx), id))
+    }
+
+    fun clear(ctx: Context) {
+        save(ctx, emptyList())
+    }
+
+    /** 系统通知总开关（设置里可关；关掉后消息仍在收件箱）。 */
+    fun notifyOn(ctx: Context): Boolean =
+        ctx.getSharedPreferences("gongda_prefs", Context.MODE_PRIVATE)
+            .getBoolean(KEY_NOTIFY, true)
+
+    fun setNotifyOn(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences("gongda_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_NOTIFY, on).apply()
+    }
+
+    private fun canPost(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun push(ctx: Context, item: MessageFeed.Item) {
+        if (!canPost(ctx)) return
+        Notifications.ensureChannels(ctx)
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val open = PendingIntent.getActivity(
+            ctx,
+            item.id.toInt(),
+            Intent(ctx, MainActivity::class.java).apply {
+                if (item.target.isBlank()) {
+                    putExtra(com.haut.assistant.OpenRoute.EXTRA_MSG, true)
+                } else {
+                    putExtra(com.haut.assistant.OpenRoute.EXTRA, item.target)
+                }
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(ctx, Notifications.CHANNEL_MSG)
+            .setSmallIcon(R.drawable.ic_notify_h)
+            .setContentTitle(item.kind.label + " · " + item.headline)
+            .setContentText(MessageFeed.pushLine(item))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(MessageFeed.pushLine(item)))
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        runCatching { nm.notify((item.id % 100000).toInt() + 1000, n) }
+    }
+}

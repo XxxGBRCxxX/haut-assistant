@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- 浅色一套：底 F7F9FC / 主文字 10202E / 次文字 5A6B7B / 强调 0B4C8C -->
+    <color name="widget_bg_light">#F7F9FC</color>
+    <color name="widget_text_primary_light">#10202E</color>
+    <color name="widget_text_secondary_light">#5A6B7B</color>
+    <color name="widget_accent_light">#0B4C8C</color>
+
+    <!-- 深色一套：底 1B1F24 / 主文字 ECF1F6 / 次文字 9AA7B4 / 强调 9ECBF5 -->
+    <color name="widget_bg_dark">#1B1F24</color>
+    <color name="widget_text_primary_dark">#ECF1F6</color>
+    <color name="widget_text_secondary_dark">#9AA7B4</color>
+    <color name="widget_accent_dark">#9ECBF5</color>
+
+</resources>

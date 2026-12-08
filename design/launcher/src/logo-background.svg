@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 河工大小助手 · 图标背景层：一整块 135 度蓝色渐变（#1e40af -> #3b82f6）。
+     做 Android 自适应图标的 background 层时用它；不裁圆角，裁切交给系统。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img">
+  <defs>
+    <!-- 135 度线性渐变：左上 #1e40af -> 右下 #3b82f6 -->
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e40af"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" fill="url(#bg)"/>
+</svg>

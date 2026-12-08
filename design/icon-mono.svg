@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  工大小助手 · 单色前景（Android 自适应图标 monochrome 层）
+
+  只给 <monochrome> 用：系统会拿它当遮罩、用主题色重新着色，所以这里必须只有一个颜色。
+  文件里出现的颜色值只有 #FFFFFF，透明背景；没有一个像素是别的颜色。
+
+  形状与 icon-mark.svg 的前景完全同坐标（课表卡片轮廓 / 课表网格 / 字母 H / 时钟），
+  唯一的两处简化：
+    1. 白色卡片与浅蓝内胆合并成一条白色描边（若保留实心卡片，卡片内部的三块图形会被自己盖住，
+       单色层就只剩一个大白方块）；
+    2. 深浅三档蓝的课时块、深蓝时针与橙色时针全部变成白色，靠位置与留白区分，不靠颜色。
+  缩到 48dp 依然认得出是同一枚标志：外框 + 方格阵 + 粗 H + 圆环指针。
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="工大小助手 单色前景">
+  <title>工大小助手 · 单色前景（monochrome 层）</title>
+  <desc>纯白 #FFFFFF 单色剪影：课表卡片描边 + 课表网格 + 字母 H + 时钟。</desc>
+
+  <!-- 课表卡片：与 icon-mark.svg 的白色卡片同位置同圆角，这里只留描边（26 宽） -->
+  <rect x="138" y="138" width="748" height="748" rx="88" fill="none" stroke="#FFFFFF" stroke-width="26"/>
+
+  <!-- A 课表网格：3 列 x 2 行，与主图标同坐标 -->
+  <g id="mono-grid" fill="#FFFFFF">
+    <rect x="206" y="206" width="181" height="109" rx="24"/>
+    <rect x="421" y="206" width="181" height="109" rx="24"/>
+    <rect x="636" y="206" width="181" height="109" rx="24"/>
+    <rect x="206" y="349" width="181" height="109" rx="24"/>
+    <rect x="421" y="349" width="181" height="109" rx="24"/>
+    <rect x="636" y="349" width="181" height="109" rx="24"/>
+  </g>
+
+  <!-- B 字母 H：两竖一横，与主图标同坐标 -->
+  <g id="mono-letter-h" fill="#FFFFFF">
+    <rect x="206" y="515" width="78" height="288" rx="18"/>
+    <rect x="390" y="515" width="78" height="288" rx="18"/>
+    <rect x="206" y="620" width="262" height="78" rx="18"/>
+  </g>
+
+  <!-- C 时钟：圆环 + 分针（朝上）+ 时针（朝右）+ 圆心点，三根线全白，靠留白读出表盘 -->
+  <g id="mono-clock" fill="#FFFFFF" stroke="#FFFFFF">
+    <circle cx="676" cy="659" r="108" fill="none" stroke-width="36"/>
+    <line x1="676" y1="659" x2="676" y2="591" stroke-width="28" stroke-linecap="round"/>
+    <line x1="676" y1="659" x2="730" y2="659" stroke-width="28" stroke-linecap="round"/>
+    <circle cx="676" cy="659" r="20" stroke="none"/>
+  </g>
+</svg>

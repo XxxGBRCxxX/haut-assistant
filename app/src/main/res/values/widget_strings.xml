@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- 小组件在「添加小组件」列表里的名字（这张声明的是 2x2，名字里写明尺寸好区分） -->
+    <string name="widget_label">工大课表（2x2）</string>
+
+    <!-- 今日课程卡在「添加小组件」列表里的名字（这张声明的是 4x2） -->
+    <string name="widget_now_label">今日课程（4x2）</string>
+
+    <!-- appwidget-provider 的 android:description，系统选组件时给用户看的一句话 -->
+    <string name="widget_desc">2x2 的课表卡：正在上的课或下一节课的名字、教室和还剩多久，点一下直接打开课表。桌面允许时可以拉成 4x2</string>
+
+    <!-- 今日课程卡（4x2）的 description：说清它显示什么、能拉成多大 -->
+    <string name="widget_now_desc">4x2 的今日课程：课程名、教室、上课或下课时刻和下一节，点一下直接打开课表。可以缩回 2x2</string>
+
+    <!-- 大尺寸那一步的提示行 -->
+    <string name="widget_tap_hint">点一下打开课表</string>
+
+    <!-- 下面几条只给 previewLayout 当样例文字用，运行时一律被真实内容覆盖 -->
+    <string name="widget_preview_status">下一节课</string>
+    <string name="widget_preview_title">高等数学</string>
+    <string name="widget_preview_room">西区 3 号楼 B203</string>
+    <string name="widget_preview_time">上课 08:30</string>
+    <string name="widget_preview_remain">还有 25 分钟</string>
+    <string name="widget_preview_next">下一节 大学物理 10:25</string>
+
+</resources>

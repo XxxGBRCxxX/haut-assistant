@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 基础主题：具体配色由 Compose 的 MD3 动态取色接管，这里只提供启动窗口底子。
+     不依赖 Material 组件库的 XML 主题（本工程界面全部是 Compose）。 -->
+<resources>
+    <style name="Theme.GongdaAssistant" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <!-- 品牌色：Kotlin 侧（ui/theme/Theme.kt）是主要出口，这里让系统自己画的部件
+             （文本选择手柄、光标、无障碍高亮等）也跟品牌色一致，色值唯一来源仍是 colors.xml。 -->
+        <item name="android:colorPrimary">@color/brand_blue_deep</item>
+        <item name="android:colorAccent">@color/brand_blue_bright</item>
+    </style>
+</resources>

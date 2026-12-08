@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HAUT</string>
+
+    <!-- 无障碍服务的说明（系统设置里就显示这一句，写清它到底能干什么） -->
+    <string name="agent_a11y_desc">让「工大 AI」按你的指令点击屏幕上的按钮、滑动列表、往输入框写字、读当前页面上的文字。只在你要求时动作，不会自己乱点；你不开这个服务，AI 就只做本应用内的文件与数据操作。</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 河工大小助手 · maskable 图标（PWA「any maskable」/ apple-touch 用）。
+     整块渐变铺满画布，内容按安全圆缩放后再绕中心缩 90%，任何遮罩形状都切不到。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img">
+  <defs>
+    <!-- 135 度线性渐变：左上 #1e40af -> 右下 #3b82f6 -->
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e40af"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" fill="url(#bg)"/>
+  <g transform="translate(256,256) scale(0.9) translate(-256,-256)">
+    <g transform="translate(-11.307,53.061) scale(0.894)">
+      <rect x="186" y="156" width="34" height="200" fill="#ffffff"/>
+      <rect x="292" y="156" width="34" height="200" fill="#ffffff"/>
+      <rect x="220" y="238" width="72" height="36" fill="#ffffff"/>
+      <polygon points="382,98 389.425,120.575 412,128 389.425,135.425 382,158 374.575,135.425 352,128 374.575,120.575" fill="#ffffff"/>
+    </g>
+  </g>
+</svg>

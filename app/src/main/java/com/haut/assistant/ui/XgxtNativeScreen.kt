@@ -1,0 +1,183 @@
+package com.haut.assistant.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.haut.assistant.campus.XgxtClient
+import com.haut.assistant.campus.XgxtPages
+import com.haut.assistant.ui.common.GdPage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * 请假 / 违纪 / 场地预约的**原生页**（2026-12-08 用户要求：协议写进 app 层，别只套网页）。
+ *
+ * ## 两层
+ *
+ * - 主层是原生列表：由 [XgxtClient] 走一遍学工系统的协议（CAS 落地 → 从它自己的脚本里
+ *   认接口 → 读 JSON），**读到的字段原样画出来**；
+ * - 底层是官方网页（[EmbeddedWebScreen]）：读不到接口、或者用户要**提交**的时候用。
+ *   提交动作永远只在网页那一层发生 —— 这一层一个写请求都没有。
+ *
+ * ## 为什么不是「一进来就直接原生」
+ *
+ * 学工系统那两个页面的接口名不由我们决定，也没有实证过的回包样例。所以这一页
+ * 先跑协议：拿得到就画表，拿不到就直接说「读不到接口」，并给出切到网页的按钮，
+ * **不摆一张空白页假装在读**。
+ */
+@Composable
+fun XgxtNativeScreen(
+    page: XgxtPages.Page,
+    cookieHeader: String,
+    onBack: () -> Unit
+) {
+    // 要不要看官方网页：true 时整页换成 WebView，返回键先退回原生层
+    var showWeb by remember(page.key) { mutableStateOf(false) }
+    var round by remember(page.key) { mutableIntStateOf(0) }
+    var outcome by remember(page.key, round) { mutableStateOf<XgxtClient.Outcome?>(null) }
+
+    LaunchedEffect(page.key, round) {
+        outcome = null
+        outcome = withContext(Dispatchers.IO) { XgxtClient.load(page, cookieHeader) }
+    }
+
+    if (showWeb) {
+        EmbeddedWebScreen(page = page, cookieHeader = cookieHeader, onBack = { showWeb = false })
+        return
+    }
+
+    GdPage(title = page.title, onBack = onBack) { inner ->
+        Box(Modifier.fillMaxSize().padding(inner)) {
+            when (val o = outcome) {
+                null -> Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.height(12.dp))
+                    Text("正在按学校系统的协议读数据…", style = MaterialTheme.typography.bodyMedium)
+                }
+
+                is XgxtClient.Outcome.Ok -> LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        Banner(page.note)
+                        Text(
+                            "读的是学校自己的接口：${o.path}（${o.records.size} 条）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { round++ }) { Text("重读") }
+                            OutlinedButton(onClick = { showWeb = true }) { Text("官方网页（提交用）") }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    items(o.records.size) { i ->
+                        RecordCard(o.records[i])
+                    }
+                    item { Spacer(Modifier.height(20.dp)) }
+                }
+
+                else -> Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    val why = when (o) {
+                        is XgxtClient.Outcome.NeedLogin -> o.why
+                        is XgxtClient.Outcome.NoEndpoint -> o.why
+                        is XgxtClient.Outcome.Failed -> o.why
+                        else -> ""
+                    }
+                    Text(why, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = { round++ }) { Text("重试") }
+                        OutlinedButton(onClick = { showWeb = true }) { Text("打开官方网页") }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        page.banner,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 顶部那句说明：与网页版同一句，免得两个入口说法不一致。 */
+@Composable
+private fun Banner(note: String) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            note,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/**
+ * 一条记录：标题一行、字段若干行。
+ *
+ * 字段名与值**都照后端原样**（见 [XgxtClient.Record] 的说明）：这一层没实证过回包，
+ * 翻译字段名等于替学校编语义。
+ */
+@Composable
+private fun RecordCard(record: XgxtClient.Record) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Text(
+                record.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(6.dp))
+            for ((k, v) in record.fields) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Text(
+                        k,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 10.dp)
+                    )
+                    Text(v, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}

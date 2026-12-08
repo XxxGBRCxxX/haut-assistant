@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FileProvider 的路径白名单：**只借出导出目录、缓存导出目录、以及下载目录**。
+
+  下载目录是新加的（2026-10-23）：下载器下完的文件要给别的应用打开，
+  Android 7 起 file:// 会抛 FileUriExposedException，只能走 FileProvider。
+  仍然不写通配的 `<root-path>` —— `shared_prefs/`、数据库、密钥一个都不借。
+-->
+<paths>
+    <files-path
+        name="exports"
+        path="exports/" />
+    <cache-path
+        name="cache_exports"
+        path="exports/" />
+    <external-files-path
+        name="downloads"
+        path="downloads/" />
+    <!-- 通话模式拍照（2026-12-01）：临时照片写 cache/camera，借给系统相机应用 -->
+    <cache-path
+        name="camera"
+        path="camera/" />
+</paths>

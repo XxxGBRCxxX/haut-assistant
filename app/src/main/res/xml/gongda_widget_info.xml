@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  【工大课表】2x2 那张卡的组件声明。
+
+  Android 的单元格换算固定是「N 格 = 70 * N - 30 dp」，所以
+  2 列 = 110dp、2 行 = 110dp（4 列 = 250dp，见 gongda_widget_now_info.xml）——
+  minWidth / minHeight 必须按这张卡声明的最小格写足，写小了桌面会按更小的格子摆，
+  卡里的字会被裁掉一截。
+
+  targetCellWidth/Height 让 Android 12 以上的桌面按 2x2 直接摆上去；
+  initialLayout / previewLayout 用 2x2 那张（声明是几格就摆几张，选择器里看到的
+  与实际摆上去的是同一张）；允许横竖拉伸是为了让用户能把它拉成 4x2 / 4x4，
+  拉宽拉高之后 TimetableWidget.layoutIdFor 会换成信息量更大的布局。
+
+  **previewImage 不能省**：previewLayout 只有 Android 12 起才认，Android 11 及以下、
+  以及小米那类国产桌面的「添加小组件」列表只读 previewImage 这张静态图 ——
+  只写 previewLayout 的那些机器上，这一项会是没图的空条目（严重的整条不列出来）。
+  图由 design/widget/make_widget_preview.py 生成，内容照抄本卡的最小布局。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/widget_desc"
+    android:initialLayout="@layout/widget_timetable_small"
+    android:minHeight="110dp"
+    android:minWidth="110dp"
+    android:previewImage="@drawable/widget_preview_small"
+    android:previewLayout="@layout/widget_timetable_small"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    tools:targetApi="31" />

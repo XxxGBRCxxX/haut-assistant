@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 前景层：只有 H 形与星星，透明背景。包围盒内接进 66dp 安全圆（圆形遮罩不会切到角）。 -->
+    <group android:scaleX="0.189" android:scaleY="0.189"
+        android:translateX="-2.385" android:translateY="11.193">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M186,156 h34 v200 h-34 z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M292,156 h34 v200 h-34 z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M220,238 h72 v36 h-72 z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M382,98 L389.425,120.575 L412,128 L389.425,135.425 L382,158 L374.575,135.425 L352,128 L374.575,120.575 z"/>
+    </group>
+</vector>

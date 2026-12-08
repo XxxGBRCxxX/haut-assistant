@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 河工大小助手 · 通知栏小图标（24 x 24，单色白，透明背景，无渐变）。
+     通知栏图标由系统着色，所以这里只给形状；工程里对应 drawable/ic_notify_h.xml。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img">
+  <rect x="1.5" y="2.7" width="3.162" height="18.6" fill="#ffffff"/>
+  <rect x="11.358" y="2.7" width="3.162" height="18.6" fill="#ffffff"/>
+  <rect x="4.662" y="10.326" width="6.696" height="3.348" fill="#ffffff"/>
+  <polygon points="19.56,2.55 20.34,4.92 22.71,5.7 20.34,6.48 19.56,8.85 18.78,6.48 16.41,5.7 18.78,4.92" fill="#ffffff"/>
+</svg>

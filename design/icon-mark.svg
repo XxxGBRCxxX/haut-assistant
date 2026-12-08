@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  工大小助手 · 应用主图标（矢量源，1024 x 1024）
+
+  画布 1024 x 1024，圆角方形；图案内容统一收在 12% 安全边距内（123 到 901）。
+  全部为几何图形二次创作，不含任何真实校徽元素。
+
+  三块元素各自代表什么：
+    A 课表网格：白卡片里 3 列 x 2 行圆角课时块，深浅三档蓝表示课程疏密，代表教务课表。
+    B 字母 H：卡片左下角的几何化 H（两竖一横），代表河南工业大学 HAUT 的首字母。
+    C 时钟：卡片右下角的圆环加指针（分针朝上、时针橙色朝右，指向 3 点），代表上课时间与课前提醒。
+
+  取舍：不用渐变、不加投影、除 H 以外没有任何文字，笔画放到 48dp 仍然够粗。
+  缩到 48dp 时三块仍可分辨：网格成小方块阵、H 成粗笔画、时钟成带缺口的圆环。
+
+  自适应图标三层的取法与安全区说明见同目录 README.md。
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="工大小助手 应用图标">
+  <title>工大小助手 · 应用主图标</title>
+  <desc>课表网格 + 字母 H + 时钟，河工大蓝底色，几何化二次创作，不含真实校徽。</desc>
+
+  <!-- 背景层：河工大蓝 #0B4C8C，满幅圆角方块（圆角半径 232，约 22.6%）。
+       做 Android 自适应图标的 background 层时，直接用这个纯色铺满即可。 -->
+  <g id="layer-background">
+    <rect x="0" y="0" width="1024" height="1024" rx="232" fill="#0B4C8C"/>
+  </g>
+
+  <!-- 前景层外壳：课表卡片。白色圆角方是整枚图标的主体轮廓，外沿正好落在 12% 安全边距上。 -->
+  <g id="layer-card">
+    <rect x="138" y="138" width="748" height="748" rx="88" fill="#FFFFFF"/>
+    <!-- 卡片内胆：底色浅蓝白 #E8F1FB，给深蓝图元留出对比，也让卡片不是一块死白 -->
+    <rect x="162" y="162" width="700" height="700" rx="64" fill="#E8F1FB"/>
+  </g>
+
+  <!-- A 课表网格：3 列 x 2 行共 6 个课时块，单元格 181 x 109，间距 34，圆角 24。
+       三档蓝交错排布（深蓝 #0B4C8C / 中蓝 #2E6BA8 / 浅蓝 #7FB2E5），暗示一天里课的疏密。 -->
+  <g id="fg-grid">
+    <rect x="206" y="206" width="181" height="109" rx="24" fill="#0B4C8C"/>
+    <rect x="421" y="206" width="181" height="109" rx="24" fill="#2E6BA8"/>
+    <rect x="636" y="206" width="181" height="109" rx="24" fill="#7FB2E5"/>
+    <rect x="206" y="349" width="181" height="109" rx="24" fill="#2E6BA8"/>
+    <rect x="421" y="349" width="181" height="109" rx="24" fill="#7FB2E5"/>
+    <rect x="636" y="349" width="181" height="109" rx="24" fill="#0B4C8C"/>
+  </g>
+
+  <!-- B 字母 H：两竖一横共三个圆角矩形拼成，竖笔 78 x 288，横笔 262 x 78，圆角 18。
+       左竖 x 206，右竖 x 390，横笔竖向往中心对齐（中心 y = 659）。 -->
+  <g id="fg-letter-h">
+    <rect x="206" y="515" width="78" height="288" rx="18" fill="#0B4C8C"/>
+    <rect x="390" y="515" width="78" height="288" rx="18" fill="#0B4C8C"/>
+    <rect x="206" y="620" width="262" height="78" rx="18" fill="#0B4C8C"/>
+  </g>
+
+  <!-- C 时钟：圆心 (676,659)，表盘圆环半径 108、环宽 36（外沿到 126）。
+       分针朝上 68 长（深蓝），时针朝右 54 长（强调橙 #E8A33D，全图唯一的暖色），最后盖一颗圆心点。 -->
+  <g id="fg-clock">
+    <circle cx="676" cy="659" r="108" fill="none" stroke="#0B4C8C" stroke-width="36"/>
+    <line x1="676" y1="659" x2="676" y2="591" stroke="#0B4C8C" stroke-width="28" stroke-linecap="round"/>
+    <line x1="676" y1="659" x2="730" y2="659" stroke="#E8A33D" stroke-width="28" stroke-linecap="round"/>
+    <circle cx="676" cy="659" r="20" fill="#0B4C8C"/>
+  </g>
+
+  <!--
+    做 Android 自适应图标时的取法（108 x 108 dp 画布，安全圆直径 66 dp）：
+      背景层 = layer-background 的纯色 #0B4C8C 铺满，不裁圆角。
+      前景层 = layer-card + fg-grid + fg-letter-h + fg-clock（去掉最外层圆角底色），
+               因为安全圆比本图内容略小，整组先按 0.86 居中缩小：
+               <g transform="translate(512,512) scale(0.86) translate(-512,-512)"> ... </g>
+               工程里现成的 Android 版是 app/src/main/res/drawable/ic_launcher_foreground.xml。
+      单色层 = icon-mono.svg。
+  -->
+</svg>

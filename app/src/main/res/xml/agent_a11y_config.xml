@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「操作手机」无障碍服务的配置（2026-11-30）。
+
+  只开两件事所需的开关：
+  · 读窗口内容（`canRetrieveWindowContent`）—— 找控件、读屏幕上有什么文字；
+  · 执行手势（`canPerformGestures`）—— 有些控件 ACTION_CLICK 点不动，要按坐标点/滑。
+  不订阅滚动、不订阅输入法、不取按键事件：这个服务只做「AI 让它点一下」这件事。
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/agent_a11y_desc"
+    android:notificationTimeout="100" />

@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  工大小助手 · 宣传展示图（1600 x 900）
+
+  信息层级，从上到下三层，一层只讲一件事：
+    第一层 品牌区（左上）：App 图标 + 主标题「工大小助手」+ 副标题「河南工业大学 · 第三方教务辅助工具」+ 橙色短线。
+    第二层 功能卡片区（正中一条横排四张）：每张卡片内部再分三级：图标 -> 名称（大）-> 一句说明（小）。
+    第三层 页脚：非官方声明与「不含校徽元素」的说明，字号最小，只为评审看。
+  全图留白：上边距 64，卡片上下各留 120 与 220，左右统一 80。
+
+  四张功能卡片的图标全是几何图形手写：课表=方格阵，成绩=柱状条，选课=圆角方框加对勾，通知提醒=铃铛。
+  文字用 font-family="Microsoft YaHei, Segoe UI, sans-serif"，不引用任何外部字体或图片。
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-label="工大小助手 宣传展示图">
+  <title>工大小助手 · 宣传展示图</title>
+  <desc>河工大蓝配色，展示课表、成绩、选课、通知提醒四项功能。</desc>
+
+  <!-- 底色：浅蓝白 #E8F1FB -->
+  <rect x="0" y="0" width="1600" height="900" fill="#E8F1FB"/>
+
+  <!-- 背景装饰：右上角两个同心的浅蓝圆环（呼应主图标里的时钟），只做气氛，不抢主体 -->
+  <g id="deco">
+    <circle cx="1430" cy="150" r="140" fill="none" stroke="#D6E7F8" stroke-width="30"/>
+    <circle cx="1500" cy="262" r="58" fill="none" stroke="#DFEDFA" stroke-width="20"/>
+    <circle cx="1330" cy="70" r="22" fill="#DCE9F8"/>
+  </g>
+
+  <!-- 顶部品牌色条：河工大蓝 -->
+  <rect x="0" y="0" width="1600" height="8" fill="#0B4C8C"/>
+
+  <!-- ===== 第一层：品牌区 ===== -->
+  <!-- App 图标：直接复用 icon-mark.svg 的图元，整组缩放 140/1024 = 0.13671875，落在 (80,64) 起的 140 x 140 -->
+  <g id="app-icon" transform="translate(80,64) scale(0.13671875)">
+    <rect x="0" y="0" width="1024" height="1024" rx="232" fill="#0B4C8C"/>
+    <rect x="138" y="138" width="748" height="748" rx="88" fill="#FFFFFF"/>
+    <rect x="162" y="162" width="700" height="700" rx="64" fill="#E8F1FB"/>
+    <g fill="#0B4C8C">
+      <rect x="206" y="206" width="181" height="109" rx="24"/>
+      <rect x="636" y="206" width="181" height="109" rx="24"/>
+      <rect x="206" y="349" width="181" height="109" rx="24"/>
+    </g>
+    <g fill="#2E6BA8">
+      <rect x="421" y="206" width="181" height="109" rx="24"/>
+    </g>
+    <g fill="#7FB2E5">
+      <rect x="421" y="349" width="181" height="109" rx="24"/>
+      <rect x="636" y="349" width="181" height="109" rx="24"/>
+    </g>
+    <g fill="#0B4C8C">
+      <rect x="206" y="515" width="78" height="288" rx="18"/>
+      <rect x="390" y="515" width="78" height="288" rx="18"/>
+      <rect x="206" y="620" width="262" height="78" rx="18"/>
+    </g>
+    <circle cx="676" cy="659" r="108" fill="none" stroke="#0B4C8C" stroke-width="36"/>
+    <line x1="676" y1="659" x2="676" y2="591" stroke="#0B4C8C" stroke-width="28" stroke-linecap="round"/>
+    <line x1="676" y1="659" x2="730" y2="659" stroke="#E8A33D" stroke-width="28" stroke-linecap="round"/>
+    <circle cx="676" cy="659" r="20" fill="#0B4C8C"/>
+  </g>
+
+  <!-- 主标题 -->
+  <text x="256" y="140" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="76" font-weight="700" letter-spacing="3" fill="#0B4C8C">工大小助手</text>
+  <!-- 副标题 -->
+  <text x="258" y="194" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="29" fill="#2E6BA8">河南工业大学 · 第三方教务辅助工具</text>
+  <!-- 品牌强调短线：强调橙，全图唯一的暖色点缀 -->
+  <rect x="258" y="214" width="104" height="8" rx="4" fill="#E8A33D"/>
+
+  <!-- ===== 第二层：四张功能卡片 =====
+       卡片 x 依次 80 / 448 / 816 / 1184，宽 336，y 从 340 起、高 340。
+       卡片内三级：图标徽章 84 x 84 在 (x+34, 380)；名称基线 y=524；说明两行基线 y=580 / 614。 -->
+
+  <!-- 卡片 1：课表 -->
+  <g id="card-schedule">
+    <rect x="80" y="348" width="336" height="340" rx="26" fill="#D9E7F7"/>
+    <rect x="80" y="340" width="336" height="340" rx="26" fill="#FFFFFF" stroke="#CFE2F5" stroke-width="2"/>
+    <rect x="114" y="380" width="84" height="84" rx="22" fill="#0B4C8C"/>
+    <!-- 图标：3 x 3 方格阵，代表课表 -->
+    <g transform="translate(156,422)" fill="#FFFFFF">
+      <rect x="-28.5" y="-28.5" width="15" height="15" rx="4"/>
+      <rect x="-7.5" y="-28.5" width="15" height="15" rx="4"/>
+      <rect x="13.5" y="-28.5" width="15" height="15" rx="4"/>
+      <rect x="-28.5" y="-7.5" width="15" height="15" rx="4" fill-opacity="0.85"/>
+      <rect x="-7.5" y="-7.5" width="15" height="15" rx="4" fill-opacity="0.85"/>
+      <rect x="13.5" y="-7.5" width="15" height="15" rx="4" fill-opacity="0.85"/>
+      <rect x="-28.5" y="13.5" width="15" height="15" rx="4" fill-opacity="0.7"/>
+      <rect x="-7.5" y="13.5" width="15" height="15" rx="4" fill-opacity="0.7"/>
+      <rect x="13.5" y="13.5" width="15" height="15" rx="4" fill-opacity="0.7"/>
+    </g>
+    <text x="116" y="524" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="40" font-weight="700" fill="#0B4C8C">课表</text>
+    <text x="116" y="580" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="23" fill="#4E708F">今日与本周课程</text>
+    <text x="116" y="614" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="23" fill="#4E708F">打开即见</text>
+  </g>
+
+  <!-- 卡片 2：成绩 -->
+  <g id="card-grades">
+    <rect x="448" y="348" width="336" height="340" rx="26" fill="#D9E7F7"/>
+    <rect x="448" y="340" width="336" height="340" rx="26" fill="#FFFFFF" stroke="#CFE2F5" stroke-width="2"/>
+    <rect x="482" y="380" width="84" height="84" rx="22" fill="#0B4C8C"/>
+    <!-- 图标：三根递增高低的柱子，代表成绩统计 -->
+    <g transform="translate(524,422)" fill="#FFFFFF">
+      <rect x="-26" y="2" width="14" height="20" rx="5"/>
+      <rect x="-7" y="-12" width="14" height="34" rx="5"/>
+      <rect x="12" y="-26" width="14" height="48" rx="5" fill="#E8A33D"/>
+    </g>
+    <text x="484" y="524" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="40" font-weight="700" fill="#0B4C8C">成绩</text>
+    <text x="484" y="580" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="23" fill="#4E708F">学分绩点与历年成绩</text>
+    <text x="484" y="614" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="23" fill="#4E708F">随查随有</text>
+  </g>
+
+  <!-- 卡片 3：选课 -->
+  <g id="card-select">
+    <rect x="816" y="348" width="336" height="340" rx="26" fill="#D9E7F7"/>
+    <rect x="816" y="340" width="336" height="340" rx="26" fill="#FFFFFF" stroke="#CFE2F5" stroke-width="2"/>
+    <rect x="850" y="380" width="84" height="84" rx="22" fill="#0B4C8C"/>
+    <!-- 图标：圆角方框 + 对勾，代表选中一门课 -->
+    <g transform="translate(892,422)">
+      <rect x="-27" y="-27" width="54" height="54" rx="14" fill="none" stroke="#FFFFFF" stroke-width="7"/>
+      <path d="M -14 1 L -4.5 10.5 L 15 -9" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="852" y="524" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="40" font-weight="700" fill="#0B4C8C">选课</text>
+    <text x="852" y="580" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="23" fill="#4E708F">轮次、余量与开放时间</text>
+    <text x="852" y="614" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="23" fill="#4E708F">不再错过</text>
+  </g>
+
+  <!-- 卡片 4：通知提醒 -->
+  <g id="card-notify">
+    <rect x="1184" y="348" width="336" height="340" rx="26" fill="#D9E7F7"/>
+    <rect x="1184" y="340" width="336" height="340" rx="26" fill="#FFFFFF" stroke="#CFE2F5" stroke-width="2"/>
+    <rect x="1218" y="380" width="84" height="84" rx="22" fill="#0B4C8C"/>
+    <!-- 图标：铃铛 + 顶部提钮 + 下方铃舌 -->
+    <g transform="translate(1260,422)">
+      <path d="M 0 -27 C -12.5 -27 -19 -17.5 -19 -5 L -19 4 C -19 8 -21.5 11.5 -24.5 14.5 L -24.5 18 L 24.5 18 L 24.5 14.5 C 21.5 11.5 19 8 19 4 L 19 -5 C 19 -17.5 12.5 -27 0 -27 Z" fill="#FFFFFF"/>
+      <circle cx="0" cy="-29" r="5.5" fill="#FFFFFF"/>
+      <circle cx="0" cy="25" r="7" fill="#E8A33D"/>
+    </g>
+    <text x="1220" y="524" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="40" font-weight="700" fill="#0B4C8C">通知提醒</text>
+    <text x="1220" y="580" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="23" fill="#4E708F">每节课可单独设定</text>
+    <text x="1220" y="614" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="23" fill="#4E708F">提前几分钟响铃</text>
+  </g>
+
+  <!-- ===== 第三层：页脚 ===== -->
+  <rect x="80" y="744" width="1440" height="2" fill="#C9DDF3"/>
+  <text x="80" y="790" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="20" fill="#7E9BBB">第三方非官方工具，与河南工业大学无隶属关系</text>
+  <text x="1520" y="790" text-anchor="end" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="20" fill="#9BB4CE">几何图形二次创作，不含任何校徽元素</text>
+</svg>

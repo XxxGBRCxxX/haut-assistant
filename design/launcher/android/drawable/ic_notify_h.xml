@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 通知栏小图标：单色白 H 形 + 四角星，透明背景，无渐变。 -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M1.5,2.7 h3.162 v18.6 h-3.162 z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M11.358,2.7 h3.162 v18.6 h-3.162 z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4.662,10.326 h6.696 v3.348 h-6.696 z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M19.56,2.55 L20.34,4.92 L22.71,5.7 L20.34,6.48 L19.56,8.85 L18.78,6.48 L16.41,5.7 L18.78,4.92 z"/>
+</vector>

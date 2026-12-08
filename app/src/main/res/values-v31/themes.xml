@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+（API 31）的启动画面：品牌蓝底 + 图标前景层（白色 H + 右上四角星）。
+     系统给图标的可见区域是 192dp 的圆，正等于自适应图标那条 66dp 安全圆的口径，
+     所以这里直接复用 drawable/ic_launcher_foreground（safe 缩放），不会被圆裁掉角。
+     前景是白图形，底色就必须深，否则白图形看不见 ⇒ 底用 brand_blue_deep。
+     API 31 以下没有这两条属性，启动窗口仍走 values/themes.xml 里的基础主题。 -->
+<resources>
+    <style name="Theme.GongdaAssistant" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorPrimary">@color/brand_blue_deep</item>
+        <item name="android:colorAccent">@color/brand_blue_bright</item>
+        <item name="android:windowSplashScreenBackground">@color/brand_blue_deep</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

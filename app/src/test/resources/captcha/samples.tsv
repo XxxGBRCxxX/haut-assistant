@@ -1,0 +1,9 @@
+name	bg	piece	bgW	bgH	pieceW	pieceH	x	serverOk
+s01	s01-bg.png	s01-piece.png	310	155	47	155	144	1
+s02	s02-bg.png	s02-piece.png	310	155	47	155	191	1
+s03	s03-bg.png	s03-piece.png	310	155	47	155	182	1
+s04	s04-bg.png	s04-piece.png	310	155	47	155	188	1
+s05	s05-bg.png	s05-piece.png	310	155	47	155	130	1
+s06	s06-bg.png	s06-piece.png	311	155	47	155	132	1
+s07	s07-bg.png	s07-piece.png	310	155	47	155	173	1
+s08	s08-bg.png	s08-piece.png	311	155	47	155	252	1

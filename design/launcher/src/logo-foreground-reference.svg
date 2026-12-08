@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 河工大小助手 · 图标前景层：透明背景上只有 H 形与星星，无渐变、无弧线。
+     缩放口径：包围盒 186x216 内接进 66dp 安全圆（Android 官方口径，圆形遮罩不会切到角）
+     transform="translate(-44.126,-10.779) scale(1.076)"
+     工程里对应 app/src/main/res/drawable/ic_launcher_foreground.xml。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img">
+  <g transform="translate(-44.126,-10.779) scale(1.076)">
+    <rect x="186" y="156" width="34" height="200" fill="#ffffff"/>
+    <rect x="292" y="156" width="34" height="200" fill="#ffffff"/>
+    <rect x="220" y="238" width="72" height="36" fill="#ffffff"/>
+    <polygon points="340,140 348,164 372,168 354,186 358,210 340,196 322,210 326,186 308,168 332,164" fill="#ffffff"/>
+  </g>
+</svg>
