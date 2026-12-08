@@ -168,13 +168,19 @@
 
 ## 直接下载
 
-成品挂在 GitHub Release（不进 Git 历史）：[haut-assistant-9.31.0.apk](https://github.com/XxxGBRCxxX/haut-assistant/releases/latest)（28,278,484 字节 / 27.0 MB）
+本仓库自带可运行成品：
+
+```
+https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.31.0.apk
+```
+
+[点此直接下载](https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.31.0.apk)（28,278,484 字节 / 26.97 MB）—— 也可以到仓库 dist/ 目录自己取。
 
 ```
 SHA256  79a26551ac76b879734d64a0a66a1c23b1c527b7ae0e7f3c95e6c3eebf23097a
 ```
 
-Android APK，安卓 8 以上，需允许安装未知来源
+Android 8.0 以上直接安装；装在手机上就是那颗悬浮球助手。
 
 ## 快速开始
 
