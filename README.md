@@ -174,11 +174,15 @@
 https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.31.0.apk
 ```
 
-[点此直接下载](https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.31.0.apk)（28,278,484 字节 / 26.97 MB）—— 也可以到仓库 dist/ 目录自己取。
+[点此直接下载](https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.31.0.apk)（28,278,484 字节 / 27.0 MB）—— 也可以到仓库 dist/ 目录自己取。
 
 ```
 SHA256  79a26551ac76b879734d64a0a66a1c23b1c527b7ae0e7f3c95e6c3eebf23097a
 ```
+
+更新于 2026-12-08（文件在仓库里最后一次变化的时间）。
+
+打不开 GitHub 时把下载地址套一层镜像：`https://gh-proxy.com/` + 原地址（服务器直出）。
 
 Android 8.0 以上直接安装；装在手机上就是那颗悬浮球助手。
 
