@@ -213,18 +213,18 @@ gradlew assembleDebug
 
 ## 引用的资源与接口
 
-- [object Object]
-- [object Object]
-- [object Object]
-- [object Object]
-- [object Object]
-- [object Object]
-- [object Object]
-- [object Object]
-- [object Object]
-- [object Object]
-- [object Object]
-- [object Object]
+- [教务系统](https://jwglxt.haut.edu.cn)
+- [统一身份认证](https://mapp.haut.edu.cn/cas/login)
+- [学校 WebVPN](https://webvpn.haut.edu.cn)
+- [图书馆（智慧空间）](https://libspace.haut.edu.cn)
+- [校园地图](https://gis.haut.edu.cn/#/)
+- [工大 AI](https://chat.haut.edu.cn)
+- [学工系统（请假与违纪）](https://xgxt.haut.edu.cn)
+- [宿舍水电（万校园）](https://xqh5.17wanxiao.com)
+- [学习通签到页](https://mobilelearn.chaoxing.com)
+- [快递 100 接口](https://api.kuaidi100.com)
+- [天气接口（Open-Meteo）](https://api.open-meteo.com)
+- [QQ 群入口](https://qm.qq.com/q/4OQImGYN9K)
 
 ## 关于 Vibe Coding
 
