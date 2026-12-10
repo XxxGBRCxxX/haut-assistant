@@ -55,6 +55,11 @@ import com.haut.assistant.ai.Skills
 import com.haut.assistant.ai.Voice
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.data.prefs.SecureStore
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -79,6 +84,9 @@ import kotlin.math.roundToInt
  * 悬浮球用的白名单与「工大 AI」页**同一套**（模式/档位/授权都读设置），
  * 唯一的额外限制是：气泡里只显示最近 6 步，免得把整个屏幕盖住。
  */
+/** 球静止多久变半透明（毫秒）。 */
+private const val BALL_IDLE_MS = 4000L
+
 @Composable
 fun AiBallOverlay(vm: RootViewModel) {
     if (!Prefs.floatingBallOn(LocalContext.current)) return
@@ -96,6 +104,7 @@ fun AiBallOverlay(vm: RootViewModel) {
 
     var offsetX by remember { mutableStateOf(Prefs.ballX(ctx).dp) }
     var offsetY by remember { mutableStateOf(Prefs.ballY(ctx).dp) }
+
     var bubble by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -106,6 +115,22 @@ fun AiBallOverlay(vm: RootViewModel) {
     /** 输入方式：voice / type。 */
     var mode by remember { mutableStateOf(Prefs.ballInputMode(ctx)) }
     var typing by remember { mutableStateOf(false) }
+
+    // 球静止 4 秒变半透明（2026-12-10）：它钉在屏幕左中，压住「我的」「狐友」「抢场地」
+    // 三页的表单标题。挪位置只会挡别处，所以改成「不碰它就淡下去，一碰立刻回来」。
+    // touchTick 只是用来触发下面那个 effect，值本身没有意义。
+    var touchTick by remember { mutableIntStateOf(0) }
+    var ballIdle by remember { mutableStateOf(true) }
+    val ballAlpha by animateFloatAsState(
+        targetValue = if (ballIdle) 0.55f else 1f,
+        animationSpec = tween(durationMillis = 220),
+        label = "ballAlpha"
+    )
+    LaunchedEffect(touchTick, bubble, typing, pending) {
+        ballIdle = false
+        kotlinx.coroutines.delay(BALL_IDLE_MS)
+        ballIdle = true
+    }
     var draft by remember { mutableStateOf("") }
     /** 续跑需要的上下文。 */
     var carry by remember { mutableStateOf("") }
@@ -561,10 +586,11 @@ fun AiBallOverlay(vm: RootViewModel) {
             }
         }
 
-        // 球本体（2026-12-03 重做）：品牌渐变 + 星芒图标 + 右下角登录状态点
+        // 球本体（2026-12-03 重做；2026-12-10 加静止半透明）：品牌渐变 + 星芒图标 + 右下角登录状态点
         Box(
             Modifier
                 .offset { IntOffset(offsetX.roundToPx(), offsetY.roundToPx()) }
+                .graphicsLayer { alpha = ballAlpha }
                 .size(54.dp)
                 .shadow(10.dp, CircleShape)
                 .clip(CircleShape)
@@ -582,6 +608,7 @@ fun AiBallOverlay(vm: RootViewModel) {
                     detectDragGestures(
                         onDrag = { change, drag ->
                             change.consume()
+                            touchTick++
                             offsetX += (drag.x / 3f).dp
                             offsetY += (drag.y / 3f).dp
                         },
@@ -597,6 +624,7 @@ fun AiBallOverlay(vm: RootViewModel) {
                 .pointerInput(mode) {
                     detectTapGestures(
                         onLongPress = {
+                            touchTick++
                             mode = Prefs.ballInputMode(ctx)
                             if (requireAiLogin()) return@detectTapGestures
                             if (mode != Prefs.BALL_MODE_TYPE) {
@@ -605,6 +633,7 @@ fun AiBallOverlay(vm: RootViewModel) {
                             }
                         },
                         onTap = {
+                            touchTick++
                             if (requireAiLogin()) return@detectTapGestures
                             if (typing) { typing = false; return@detectTapGestures }
                             if (bubble.isNotBlank() || pending != null) { bubble = ""; return@detectTapGestures }
