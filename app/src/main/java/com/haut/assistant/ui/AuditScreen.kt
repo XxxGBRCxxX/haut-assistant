@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.haut.assistant.ai.AuditLog
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.ui.common.GdPage
+import com.haut.assistant.ui.common.GdSection
 
 /**
  * **操作审计日志页**（2026-12-01 用户要求）。
@@ -42,7 +43,8 @@ fun AuditScreen(vm: RootViewModel) {
     val shown = remember(tick, onlyFailed) { AuditLog.filter(all, onlyFailed) }
 
     GdPage(title = "操作审计", onBack = { vm.nav.back() }) { inner ->
-        Column(Modifier.fillMaxSize().padding(inner).padding(16.dp)) {
+        Column(Modifier.fillMaxSize().padding(inner).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            GdSection("记录", divider = false)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("只看失败", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.padding(4.dp))
@@ -99,6 +101,7 @@ fun AuditScreen(vm: RootViewModel) {
                     }
                 }
             }
+            GdSection("导出与清理")
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     Prefs.setAuditLog(ctx, "")

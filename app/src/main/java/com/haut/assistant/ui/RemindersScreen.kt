@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.haut.assistant.ui.common.GdSection
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -112,8 +113,14 @@ fun RemindersScreen(vm: RootViewModel) {
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            item(key = "sec-perm") {
+                GdSection("通知权限", divider = false)
+            }
             item(key = "notice") {
                 NotificationNotice(ctx)
+            }
+            item(key = "sec-rule") {
+                GdSection("课前多久提醒")
             }
             item(key = "rule") {
                 RuleNotice(
@@ -123,8 +130,18 @@ fun RemindersScreen(vm: RootViewModel) {
             }
             item(key = "howto") {
                 Text(
-                    text = "打开开关的课，会在课前按你设的分钟数收到一条通知。" +
-                        "关掉的课不会响。改完立刻写进本机，不用点保存。",
+                    text = "这条规则对所有打开的课生效。改完立刻写进本机，不用点保存。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            item(key = "sec-courses") {
+                GdSection("每门课")
+            }
+            item(key = "courses-hint") {
+                Text(
+                    text = if (courses.isEmpty()) "本机还没有课表，先去「课表」页导入或添加课程。"
+                    else "打开开关的课，会在课前按上面的分钟数收到一条通知；关掉的课不会响。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
