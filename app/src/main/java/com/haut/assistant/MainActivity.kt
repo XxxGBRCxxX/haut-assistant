@@ -315,6 +315,9 @@ object OpenRoute {
     const val EXTRA_TOKEN = "com.haut.assistant.extra.TOKEN"
     const val EXTRA_WEBTOKEN = "com.haut.assistant.extra.WEBTOKEN"
 
+    /** 直接进「抢场地」页（2026-12-10）：`--es com.haut.assistant.extra.ROUTE venue`。 */
+    const val VENUE = "venue"
+
     /** 点消息中心的系统通知进来（2026-12-08）。 */
     const val EXTRA_MSG = "com.haut.assistant.extra.MSG"
 

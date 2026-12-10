@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.haut.assistant.ui.common.GdBackPage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -131,17 +132,9 @@ fun VenueBookScreen(vm: RootViewModel) {
     }
 
     Box(Modifier.fillMaxSize()) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(if (name.isBlank()) VenuePreset.labelOf(itemId) else name) },
-                navigationIcon = {
-                    IconButton(onClick = { vm.nav.back() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                }
-            )
-        }
+    GdBackPage(
+        nav = vm.nav,
+        title = if (name.isBlank()) VenuePreset.labelOf(itemId) else name
     ) { pad ->
         Column(
             Modifier

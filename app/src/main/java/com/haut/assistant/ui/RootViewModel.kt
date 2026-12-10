@@ -783,6 +783,7 @@ class RootViewModel(app: Application) : AndroidViewModel(app) {
             // 场地预约（2026-12-08）：计划页 / 直接落到官方预约页
             com.haut.assistant.OpenRoute.RESERVE -> nav.push(Route.Reserve)
             com.haut.assistant.OpenRoute.SPORTS -> nav.push(Route.WebEmbed("sports"))
+            com.haut.assistant.OpenRoute.VENUE -> nav.push(Route.VenueBook)
             // 快递（2026-12-10）：消息中心里「快递动了」那条点的就是这个 key ——
             // 之前这里没这支，点了等于没点。
         }

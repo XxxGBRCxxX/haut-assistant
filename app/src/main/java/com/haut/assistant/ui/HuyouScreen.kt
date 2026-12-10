@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import com.haut.assistant.ui.common.GdBackPage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,18 +71,7 @@ fun HuyouScreen(vm: RootViewModel) {
     val speed = HuyouBrush.speedOf(speedKey)
     val need = target.toIntOrNull()?.coerceIn(0, HuyouBrush.MAX_TARGET) ?: 0
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("狐友刷浏览", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { vm.nav.back() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                }
-            )
-        }
-    ) { pad ->
+    GdBackPage(nav = vm.nav, title = "狐友刷浏览") { pad ->
         Column(
             Modifier
                 .fillMaxSize()
