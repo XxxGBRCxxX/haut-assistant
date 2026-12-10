@@ -2550,7 +2550,7 @@ private fun ProtocolDiagCard(token: String, deviceId: String, onNotice: (String)
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(12.dp)) {
-            Text("协议诊断（8.7.9）", style = MaterialTheme.typography.titleSmall)
+            Text("协议诊断（8.8.1）", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(4.dp))
             Text(
                 "查账号的人脸底图与开关，以及本学期规则；只读，不会改任何东西。",

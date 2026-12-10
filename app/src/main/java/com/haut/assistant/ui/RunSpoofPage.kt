@@ -27,7 +27,7 @@ import com.haut.assistant.run.SdProfile
  * 伪造页：把闪动 App 的「身份」八项改成任意值。
  *
  * 改的是 [SdProfile]，落到偏好里；下一次请求就带着新值。
- * 默认值是真机抓包那套（三星 SM-A5460 / Android 13 / 8.7.9 / xiaomi 渠道），
+ * 默认值是真机抓包那套（三星 SM-A5460 / Android 13 / 8.8.1 版本号 / xiaomi 渠道），
  * 所以什么都不改时与以前完全一致。
  *
  * 这些字段影响什么：

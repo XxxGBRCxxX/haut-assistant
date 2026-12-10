@@ -30,14 +30,14 @@ enum class RankKind(val label: String) {
     PROGRESS("达标榜")
 }
 
-/** * 闪动校园（com.huachenjie.shandong_school）8.7.9 协议客户端。
+/** * 闪动校园（com.huachenjie.shandong_school）8.8.1 协议客户端。
  *
  * ## 请求约定（真机抓包核对过）
  * ```
  * POST https://api.huachenjie.com/run-front{path}
  * body   = {"modelName","appVersion","buildVersion","channel","appCode","deviceId",
  *           "systemVersion","platform","timestamp", …业务字段}
- * header = User-Agent: ShanDong/8.7.9 (samsung;Android 13)
+ * header = User-Agent: ShanDong/8.8.1 (samsung;Android 13)
  *          timestamp / Authorization(=token) / token / satoken / v / api / sign
  *          表单式接口再加：app: run-front / pv: 2 / e: 1 / k: ""
  * ```
