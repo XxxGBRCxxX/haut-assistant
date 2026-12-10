@@ -41,6 +41,7 @@ import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdEmpty
 import com.haut.assistant.ui.common.GdLineChart
 import com.haut.assistant.ui.common.GdLoading
+import com.haut.assistant.ui.common.GdSection
 import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
@@ -170,6 +171,7 @@ fun StatsScreen(vm: RootViewModel) {
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            GdSection("这学期", divider = false)
             TodayPhaseCard(vm, loadedCourses)
             Spacer(Modifier.height(12.dp))
             // **学期进度**（2026-11-30 用户要求）：今天是本学期第几天、一共多少天、
@@ -226,11 +228,13 @@ fun StatsScreen(vm: RootViewModel) {
                 Spacer(Modifier.height(20.dp))
             }
 
+            GdSection("曲线")
             GdLineChart(classSeries)
             Spacer(Modifier.height(28.dp))
             GdLineChart(gpaSeries)
             Spacer(Modifier.height(20.dp))
 
+            GdSection("导出")
             Text(
                 text = "可以把这一页导出成一张 PNG 图片：今日进度、上面两条曲线和图上的口径都画进去，" +
                     "上面没有姓名、学号与身份证号，可以直接发给别人。",

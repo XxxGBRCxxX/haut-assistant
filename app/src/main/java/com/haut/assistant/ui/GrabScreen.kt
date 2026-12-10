@@ -49,6 +49,7 @@ import com.haut.assistant.ui.common.GdEmpty
 import com.haut.assistant.ui.common.GdError
 import com.haut.assistant.ui.common.GdLoading
 import com.haut.assistant.ui.common.GdPage
+import com.haut.assistant.ui.common.GdSection
 import com.haut.assistant.grab.GrabDecision
 import com.haut.assistant.grab.GrabEngine
 import com.haut.assistant.grab.GrabWindow
@@ -657,7 +658,7 @@ fun GrabScreen(vm: RootViewModel) {
 
             is FetchState.Loaded -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(pad),
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
@@ -691,14 +692,7 @@ fun GrabScreen(vm: RootViewModel) {
                     }
                 }
 
-                item {
-                    Text(
-                        text = "待选教学班（${f.items.size}）",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
-                    )
-                }
+                item { GdSection("待选教学班（${f.items.size}）", divider = false) }
 
                 if (f.items.isEmpty()) {
                     item {
@@ -735,6 +729,7 @@ fun GrabScreen(vm: RootViewModel) {
                     }
                 }
 
+                item { GdSection("怎么用") }
                 item { HowItWorksCard() }
             }
         }
