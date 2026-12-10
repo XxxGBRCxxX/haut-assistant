@@ -4,6 +4,7 @@ import android.provider.AlarmClock
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -48,7 +49,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -277,7 +277,10 @@ fun ProfileScreen(vm: RootViewModel) {
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("登录状态", style = MaterialTheme.typography.bodyMedium)
-                                Text("教务 / 学习通 / AI / 图书馆 / 完美校园 / 校园跑",
+                                // 六个平台名一行排不下会把「校园跑」拆成「校」+「园跑」两行
+                                // （2026-12-10 深色复核截图里就是这样）。这里显式分两行，
+                                // 断点落在平台之间，不在词中间。
+                                Text("教务 · 学习通 · AI\n图书馆 · 完美校园 · 校园跑",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -292,7 +295,7 @@ fun ProfileScreen(vm: RootViewModel) {
                 // 「上次被弹回登录页」也是当场问一次（它由最近一次经代理的请求记账，
                 // 见 lib/LibHttp.kt 的 lastWebVpnNeedsRelogin）。
                 webVpn = {
-                    ProfileWebVpnSwitch(
+                    ProfileWebVpnGdSwitch(
                         enabled = webVpnOn,
                         ticket = vm.lib.hasWebVpnTicket(),
                         stale = vm.lib.webVpnNeedsRelogin(),
@@ -995,7 +998,7 @@ private fun CacheRow(
  * 说明句里不写冒号、不出现网址（硬约定）。
  */
 @Composable
-private fun ProfileWebVpnSwitch(
+private fun ProfileWebVpnGdSwitch(
     enabled: Boolean,
     ticket: Boolean,
     stale: Boolean,
@@ -1008,7 +1011,7 @@ private fun ProfileWebVpnSwitch(
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f)
             )
-            Switch(checked = enabled, onCheckedChange = onToggle)
+            GdSwitch(checked = enabled, onCheckedChange = onToggle)
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(

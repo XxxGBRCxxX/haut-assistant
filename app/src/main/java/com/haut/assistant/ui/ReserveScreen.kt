@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -27,7 +28,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -136,7 +136,7 @@ fun ReserveScreen(vm: RootViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
+                        GdSwitch(
                             checked = p.enabled,
                             onCheckedChange = { on ->
                                 persist(plans.toMutableList().also { it[i] = p.copy(enabled = on) })
@@ -251,7 +251,7 @@ private fun PlanDialog(
                 androidx.compose.foundation.layout.Row(
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
-                    androidx.compose.material3.Switch(checked = autoOpen, onCheckedChange = { autoOpen = it })
+                    GdSwitch(checked = autoOpen, onCheckedChange = { autoOpen = it })
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "应用开着时，到点直接把预约页推出来",

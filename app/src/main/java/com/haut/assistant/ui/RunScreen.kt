@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
@@ -24,7 +25,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -2429,7 +2429,7 @@ fun RunScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f)
                     )
-                    Switch(checked = showCampusMap, onCheckedChange = { showCampusMap = it })
+                    GdSwitch(checked = showCampusMap, onCheckedChange = { showCampusMap = it })
                 }
                 // 生成后的预览也用真实底图（OSM），围栏/轨迹/打卡点按经纬度落位。
                 // 底图拉不到时仍画轨迹与围栏 —— 不因为没网就让人看不到形状。

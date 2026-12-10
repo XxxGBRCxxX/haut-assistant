@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -178,7 +178,7 @@ fun GrabRulesScreen(vm: RootViewModel) {
                 // ---------------------------------------------------------- 随机延迟（抖动）
                 GdSection("随机延迟（抖动）")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(
+                    GdSwitch(
                         checked = jitterMs > 0L,
                         onCheckedChange = { on ->
                             // 拨到「开」时用上次的值；第一次开就是出厂默认（没记过上次的值，不假装有）。
@@ -246,7 +246,7 @@ fun GrabRulesScreen(vm: RootViewModel) {
                 // ---------------------------------------------------------- 自动接着抢下一门
                 GdSection("没抢到就自动接着抢下一门")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(
+                    GdSwitch(
                         checked = autoNext,
                         onCheckedChange = { on ->
                             autoNext = on

@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +31,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -555,7 +555,7 @@ fun TimetableScreen(vm: RootViewModel) {
                             showBreaks = !showBreaks
                             Prefs.setShowBreaks(ctx, showBreaks)
                         },
-                        trailingIcon = { Switch(checked = showBreaks, onCheckedChange = null) }
+                        trailingIcon = { GdSwitch(checked = showBreaks, onCheckedChange = null) }
                     )
                     DropdownMenuItem(
                         text = { Text("显示校历事件") },
@@ -564,7 +564,7 @@ fun TimetableScreen(vm: RootViewModel) {
                             showEvents = !showEvents
                             Prefs.setShowCalendarEvents(ctx, showEvents)
                         },
-                        trailingIcon = { Switch(checked = showEvents, onCheckedChange = null) }
+                        trailingIcon = { GdSwitch(checked = showEvents, onCheckedChange = null) }
                     )
                     // 下面这些是**这一页自己的事**（看表方式、单位说明、导出），所以留着。
                     // 「课前提醒」「抢课任务」「抢课设置」原来也在这一份菜单里，现在删了（第 3/15 项）：

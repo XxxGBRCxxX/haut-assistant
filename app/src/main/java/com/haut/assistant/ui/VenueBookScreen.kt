@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -196,7 +196,7 @@ fun VenueBookScreen(vm: RootViewModel) {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("允许真提交", style = MaterialTheme.typography.bodySmall)
-                Switch(
+                GdSwitch(
                     checked = realGrab,
                     onCheckedChange = {
                         realGrab = it

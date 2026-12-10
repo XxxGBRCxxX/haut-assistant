@@ -343,12 +343,17 @@ private fun containerOf(accent: Color, dark: Boolean): Color =
 fun accentScheme(accentKey: String, dark: Boolean, amoled: Boolean = false): ColorScheme {
     val accent = ACCENTS[accentKey] ?: ACCENTS.getValue("blue")
     val base = if (dark) DarkColors else LightColors
-    val cont = containerOf(accent, dark)
+    // 深色下把强调色往白里抬 28%（2026-12-10 深色收尾）：
+    // #3B82F6 这种饱和蓝压在 #1C2027 的卡上只有 3.6:1，做「查看」「重登」这类
+    // 正文链接不合 WCAG AA（4.5:1）。抬完是 #7DA7FA，对比度 5.9:1，色相没变。
+    // 浅色模式一个字不动 —— 白底上 3B82F6 是 4.6:1，本来就够。
+    val shown = if (dark) androidx.compose.ui.graphics.lerp(accent, Color.White, 0.28f) else accent
+    val cont = containerOf(shown, dark)
     return base.copy(
-        primary = accent,
-        onPrimary = onColorFor(accent),
+        primary = shown,
+        onPrimary = onColorFor(shown),
         primaryContainer = cont,
-        onPrimaryContainer = if (dark) accent else accent,
+        onPrimaryContainer = if (dark) shown else accent,
         background = if (dark && amoled) Color(0xFF000000) else base.background,
         surface = if (dark && amoled) Color(0xFF000000) else base.surface,
     )

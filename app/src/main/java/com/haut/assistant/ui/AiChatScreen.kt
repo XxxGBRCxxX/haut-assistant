@@ -1,6 +1,7 @@
 package com.haut.assistant.ui
 
 import android.net.Uri
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -102,7 +103,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -5134,7 +5134,7 @@ fun AiChatScreen(vm: RootViewModel) {
                         Modifier.fillMaxWidth().padding(top = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        androidx.compose.material3.Switch(
+                        GdSwitch(
                             checked = speakOn,
                             onCheckedChange = { v -> speakOn = v; Prefs.setAgentSpeakAnswer(ctx, v) }
                         )
@@ -5206,7 +5206,7 @@ fun AiChatScreen(vm: RootViewModel) {
                         "极速模式",
                         "让上游少写推理过程、只读工具并发跑、不弹计划卡；答案还是一样做事。"
                     ) {
-                        Switch(checked = fastOn, onCheckedChange = {
+                        GdSwitch(checked = fastOn, onCheckedChange = {
                             fastOn = it
                             Prefs.setFastThink(ctx, it)
                         })
@@ -5217,7 +5217,7 @@ fun AiChatScreen(vm: RootViewModel) {
                         "进入软件后自动登录一次",
                         "只登本机存过密码的账号（学习通多账号、闪动校园）；没存密码的跳过，不弹窗打扰。"
                     ) {
-                        Switch(checked = autoOn, onCheckedChange = {
+                        GdSwitch(checked = autoOn, onCheckedChange = {
                             autoOn = it
                             Prefs.setAutoLoginOnce(ctx, it)
                         })
@@ -5228,7 +5228,7 @@ fun AiChatScreen(vm: RootViewModel) {
                         "打开后，刷跑提交前会把轨迹做一次平滑、去掉 GPS 跳点（本地算法，不改里程）；" +
                             "跑完再用工大 AI（要教务登录的那个）把这段跑成一句人话说明。关掉就是原始轨迹 + 本地说明。"
                     ) {
-                        Switch(checked = aiOn, onCheckedChange = {
+                        GdSwitch(checked = aiOn, onCheckedChange = {
                             aiOn = it
                             Prefs.setAiAssist(ctx, it)
                         })
@@ -5240,7 +5240,7 @@ fun AiChatScreen(vm: RootViewModel) {
                         "连着 Wi-Fi 但出不去网时记一条消息并弹通知，点通知进学校认证页。" +
                             "只做提醒，不替你发认证请求（认证参数每次都不一样，写死会假装成功）。"
                     ) {
-                        Switch(checked = netOn, onCheckedChange = { v ->
+                        GdSwitch(checked = netOn, onCheckedChange = { v ->
                             netOn = v
                             Prefs.setNetAutoReconnect(ctx, v)
                             if (v) com.haut.assistant.campusnet.ReconnectService.start(ctx)
@@ -5253,7 +5253,7 @@ fun AiChatScreen(vm: RootViewModel) {
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        androidx.compose.material3.Switch(
+                        GdSwitch(
                             checked = askOn,
                             onCheckedChange = { v -> askOn = v; Prefs.setAgentAskUser(ctx, v) }
                         )
@@ -5275,7 +5275,7 @@ fun AiChatScreen(vm: RootViewModel) {
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        androidx.compose.material3.Switch(
+                        GdSwitch(
                             checked = subOn,
                             onCheckedChange = { v -> subOn = v; Prefs.setAgentSubAgentOn(ctx, v) }
                         )
@@ -5306,7 +5306,7 @@ fun AiChatScreen(vm: RootViewModel) {
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            androidx.compose.material3.Switch(
+                            GdSwitch(
                                 checked = subTools,
                                 onCheckedChange = { v -> subTools = v; Prefs.setAgentSubAgentToolsOn(ctx, v) }
                             )
@@ -5710,7 +5710,7 @@ fun AiChatScreen(vm: RootViewModel) {
 
                     sectionTitle("悬浮球")
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Switch(
+                        GdSwitch(
                             checked = ballOn,
                             onCheckedChange = { v ->
                                 if (v && !com.haut.assistant.floatball.FloatingBallService.canOverlay(ctx)) {
@@ -5734,13 +5734,13 @@ fun AiChatScreen(vm: RootViewModel) {
                         }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Switch(
+                        GdSwitch(
                             checked = speakBall,
                             onCheckedChange = { v -> speakBall = v; Prefs.setSpeakFloating(ctx, v) }
                         )
                         Spacer(Modifier.width(8.dp))
                         Text("悬浮球朗读", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        androidx.compose.material3.Switch(
+                        GdSwitch(
                             checked = speakFeature,
                             onCheckedChange = { v -> speakFeature = v; Prefs.setSpeakFeature(ctx, v) }
                         )
@@ -5778,7 +5778,7 @@ fun AiChatScreen(vm: RootViewModel) {
                     var allFiles by remember { mutableStateOf(Prefs.allFilesOn(ctx)) }
                     val allOk = com.haut.assistant.files.AllFiles.can(ctx)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Switch(
+                        GdSwitch(
                             checked = allFiles,
                             onCheckedChange = { v ->
                                 allFiles = v
@@ -6021,7 +6021,7 @@ fun AiChatScreen(vm: RootViewModel) {
                     sectionTitle("脚本")
                     var shellOn by remember { mutableStateOf(Prefs.agentShellOn(ctx)) }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Switch(
+                        GdSwitch(
                             checked = shellOn,
                             onCheckedChange = { v -> shellOn = v; Prefs.setAgentShellOn(ctx, v) }
                         )
@@ -6071,7 +6071,7 @@ private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.width(4.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+        GdSwitch(checked = checked, onCheckedChange = onChange)
     }
 }
 

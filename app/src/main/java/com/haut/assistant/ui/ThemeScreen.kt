@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -25,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -201,7 +201,7 @@ fun ThemeScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("深色时用纯黑底", modifier = Modifier.weight(1f))
-                    Switch(
+                    GdSwitch(
                         checked = amoled,
                         onCheckedChange = {
                             amoled = it
@@ -237,7 +237,7 @@ fun ThemeScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    Switch(
+                    GdSwitch(
                         checked = dynamic && supportsDynamic,
                         enabled = supportsDynamic,
                         onCheckedChange = { on ->

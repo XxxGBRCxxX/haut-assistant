@@ -1,6 +1,7 @@
 package com.haut.assistant.ui
 
 import android.content.Context
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +15,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,7 +56,7 @@ fun AutoSignCard(ctx: Context) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                GdSwitch(
                     checked = on,
                     onCheckedChange = { v ->
                         on = v
@@ -118,7 +118,7 @@ fun AutoRunCard(ctx: Context) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                GdSwitch(
                     checked = on,
                     onCheckedChange = { v ->
                         on = v

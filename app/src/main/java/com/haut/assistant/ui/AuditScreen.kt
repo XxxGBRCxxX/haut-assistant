@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,7 +46,7 @@ fun AuditScreen(vm: RootViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("只看失败", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.padding(4.dp))
-                Switch(checked = onlyFailed, onCheckedChange = { onlyFailed = it })
+                GdSwitch(checked = onlyFailed, onCheckedChange = { onlyFailed = it })
                 Spacer(Modifier.weight(1f))
                 Text(all.size.toString() + " 条", style = MaterialTheme.typography.labelSmall)
             }

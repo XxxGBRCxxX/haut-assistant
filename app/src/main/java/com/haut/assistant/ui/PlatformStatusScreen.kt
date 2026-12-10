@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +15,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -145,7 +145,7 @@ fun PlatformStatusScreen(vm: RootViewModel) {
                                 Text("统一登录")
                             }
                             Text("记住", style = MaterialTheme.typography.bodySmall)
-                            Switch(
+                            GdSwitch(
                                 checked = rememberMap[r.rememberKey] ?: true,
                                 onCheckedChange = { setRemember(r.rememberKey, it) }
                             )

@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -1213,7 +1213,7 @@ private fun AutoGrabDialog(
                 Spacer(Modifier.height(14.dp))
                 Text("随机延迟（抖动）", style = MaterialTheme.typography.titleSmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(
+                    GdSwitch(
                         // 开关拨到开时**恢复**上次的抖动值（上限是 0 就等于关着）。
                         checked = jitter > 0L,
                         onCheckedChange = { on ->
@@ -1295,7 +1295,7 @@ private fun AutoGrabDialog(
                 Spacer(Modifier.height(14.dp))
                 Text("没抢到就自动接着抢下一门", style = MaterialTheme.typography.titleSmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = autoNext, onCheckedChange = onAutoNextChange)
+                    GdSwitch(checked = autoNext, onCheckedChange = onAutoNextChange)
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (autoNext) "开着" else "关着",

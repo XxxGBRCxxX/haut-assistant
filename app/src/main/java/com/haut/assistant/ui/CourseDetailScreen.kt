@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +27,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -558,7 +558,7 @@ fun CourseDetailScreen(vm: RootViewModel, r: Route.CourseDetail) {
 
                 GdSection("课前提醒")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(
+                    GdSwitch(
                         checked = c.remindEnabled,
                         enabled = !busy,
                         onCheckedChange = { on ->

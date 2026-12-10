@@ -117,7 +117,18 @@ fun GdPage(
     // 顶栏跟着**主题色**走（2026-12-03 用户要求「主题色修改包括顶部的蓝色」）：
     // 以前固定 BrandDeep → BrandBright 的蓝渐变，换主色调时顶栏纹丝不动。
     // 现在取 colorScheme.primary（动态取色 / 预设色板都由它决定），文字用 onPrimary。
-    val barColor = MaterialTheme.colorScheme.primary
+    // 深色模式（2026-12-10 Phase 7）：顶栏还是蓝的，但把那支蓝**压向页面底色** ——
+    // 纯 primary 在深底上是一块发光的蓝板，压到 62% 之后是深海军蓝，白字对比度 8:1 以上。
+    // 浅色模式一个字不变。
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.35f
+    val barColor = if (darkTheme) {
+        androidx.compose.ui.graphics.lerp(
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.background,
+            0.62f
+        )
+    } else MaterialTheme.colorScheme.primary
+    val onBar = if (darkTheme) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
     val barBrush = Brush.linearGradient(listOf(barColor, barColor))
     // 顶栏外面再套一层仿毛玻璃（顶部高光加一圈淡白描边），配方与它**不是**真模糊这件事
     // 写在 ui/common/Glass.kt 顶上那段说明里。渐变本身保持不透明 —— 白字压在上面，
@@ -139,7 +150,7 @@ fun GdPage(
                     Modifier.fillMaxWidth()
                         .gdGlassBrush(
                             brush = barBrush,
-                            borderColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.20f)
+                            borderColor = onBar.copy(alpha = 0.20f)
                         )
                         .statusBarsPadding()
                         .height(compactBarHeight),
@@ -150,7 +161,7 @@ fun GdPage(
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "返回",
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = onBar,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -161,7 +172,7 @@ fun GdPage(
                         modifier = Modifier.weight(1f).padding(start = 6.dp),
                         maxLines = 1,
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onPrimary
+                        color = onBar
                     )
                     actions()
                 }
@@ -169,7 +180,7 @@ fun GdPage(
             TopAppBar(
                 modifier = Modifier.gdGlassBrush(
                     brush = barBrush,
-                    borderColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.20f)
+                    borderColor = onBar.copy(alpha = 0.20f)
                 ),
                 // 顶栏压到 56dp（2026-12-10 Phase 6）：Material 默认 64dp，比 LSPosed / Magisk
                 // 的大标题栏厚一截，页面内容要往下躲 8dp。标题字号不缩 —— 缩字号省高度
@@ -186,9 +197,9 @@ fun GdPage(
                 actions = { actions() },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
+                    titleContentColor = onBar,
+                    navigationIconContentColor = onBar,
+                    actionIconContentColor = onBar
                 )
             )
             LocalSubBar.current?.let { bar ->
@@ -508,7 +519,7 @@ fun GdSwitchRow(
             )
         }
         Spacer(Modifier.width(GdLook.GapM))
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        GdSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
 
@@ -671,4 +682,37 @@ fun GdSubBar(
             )
         }
     }
+}
+
+/**
+ * 全工程统一的开关（2026-12-10 深色模式收尾）。
+ *
+ * 为什么包一层：Material3 的 [Switch] 在深色主题下把「已打开」的圆点画成 `onPrimary`
+ * —— 本工程深色主题的 `onPrimary` 是 `#00325B`（深藏蓝），压在一颗亮蓝轨道上就是
+ * 「蓝底黑点」，看着像坏了。这里把圆点钉成白色、轨道用主题 primary，
+ * 关闭态用 outline + surfaceVariant，深浅两套主题都稳。
+ *
+ * 参数只留最常用的四个：工程里 48 处调用没有一处传过自定义 colors。
+ */
+@Composable
+fun GdSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    androidx.compose.material3.Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        colors = androidx.compose.material3.SwitchDefaults.colors(
+            checkedThumbColor = androidx.compose.ui.graphics.Color.White,
+            checkedTrackColor = MaterialTheme.colorScheme.primary,
+            checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent
+        )
+    )
 }

@@ -1,5 +1,6 @@
 package com.haut.assistant.ui.lib
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -290,7 +290,7 @@ private fun BookTaskCard(
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
-                Switch(checked = task.enabled, onCheckedChange = onToggle)
+                GdSwitch(checked = task.enabled, onCheckedChange = onToggle)
                 LibLink("改") { onEdit() }
                 LibLink("删") { onDelete() }
             }
@@ -730,7 +730,7 @@ private fun SwitchRow(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        GdSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 

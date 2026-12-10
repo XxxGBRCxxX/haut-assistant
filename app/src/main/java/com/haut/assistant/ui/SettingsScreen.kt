@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.ui.common.GdInfoCard
 import com.haut.assistant.ui.common.GdLinkRow
 import com.haut.assistant.ui.common.GdSection
+import com.haut.assistant.ui.common.GdSwitch
 import com.haut.assistant.ui.common.GdSwitchRow
 import com.haut.assistant.ui.common.PageScrollHost
 import kotlinx.coroutines.Dispatchers
@@ -191,7 +191,7 @@ fun SettingsScreen(
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    Switch(
+                    GdSwitch(
                         checked = showBreaks,
                         onCheckedChange = { on ->
                             showBreaks = on
@@ -378,7 +378,7 @@ fun SettingsScreen(
                             )
                         }
                         Spacer(Modifier.width(12.dp))
-                        Switch(
+                        GdSwitch(
                             checked = examNotify,
                             onCheckedChange = { on ->
                                 examNotify = on
@@ -506,7 +506,7 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Switch(
+                        GdSwitch(
                             checked = webVpn,
                             onCheckedChange = { on ->
                                 webVpn = on

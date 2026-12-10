@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,12 +62,12 @@ fun PangguaiFreeBar(machineIdFromPage: String, nameFromPage: String, hasToken: B
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                GdSwitch(
                     checked = on,
                     onCheckedChange = { want ->
                         if (want) {
-                            if (!hasToken) return@Switch
-                            if (id.isBlank()) return@Switch
+                            if (!hasToken) return@GdSwitch
+                            if (id.isBlank()) return@GdSwitch
                             FreeWatch.start(ctx, id, name)
                             PangguaiFreeService.start(ctx)
                             on = true
