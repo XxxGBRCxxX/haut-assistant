@@ -59,37 +59,37 @@ internal val BrandBright = Color(0xFF3B82F6)
 internal object GdLook {
     // ---- 圆角，与 GdShapes 一一对应 ----
     /** 卡片圆角，对应 `MaterialTheme.shapes.medium`。 */
-    val RadiusCard = 20.dp
+    val RadiusCard = GdRadius.card
 
     /** 分区标签与 chips 的圆角，对应 `MaterialTheme.shapes.small`。 */
-    val RadiusSection = 14.dp
+    val RadiusSection = 10.dp
 
     /** 输入框那一档，对应 `MaterialTheme.shapes.extraSmall`。 */
-    val RadiusSmall = 10.dp
+    val RadiusSmall = GdRadius.field
 
     /** 大块与内置卡片，对应 `MaterialTheme.shapes.large`。 */
-    val RadiusLarge = 24.dp
+    val RadiusLarge = 16.dp
 
     /** 弹窗与底部弹出的那两张，对应 `MaterialTheme.shapes.extraLarge`。 */
-    val RadiusDialog = 30.dp
+    val RadiusDialog = GdRadius.dialog
 
     // ---- 间距阶梯，4 的倍数 ----
-    val GapXs = 4.dp
-    val GapS = 8.dp
-    val GapM = 12.dp
-    val GapL = 16.dp
+    val GapXs = GdSpace.s1
+    val GapS = GdSpace.s2
+    val GapM = GdSpace.s3
+    val GapL = GdSpace.s4
     val GapXl = 20.dp
-    val GapXxl = 24.dp
+    val GapXxl = GdSpace.s6
 
     // ---- 卡片 ----
     /** 卡片之间的竖直间距，也是卡片自己带的上边距。 */
     val CardGap = 8.dp
 
-    val CardPadH = 14.dp
+    val CardPadH = GdSpace.s3
     val CardPadV = 10.dp
 
     /** 行式卡片（`GdInfoCardRow` 与设置页那些行）的上下留白。 */
-    val RowPadV = 12.dp
+    val RowPadV = GdSpace.s3
 
     /** 卡片描边与全工程所有细线的宽度。 */
     val Hairline = 1.dp

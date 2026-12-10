@@ -305,30 +305,10 @@ fun ProfileScreen(vm: RootViewModel) {
                 }
             )
 
-            // 全部功能（2026-11-19 加）：底栏改成「课表/跑步/签到/我的」之后，
-            // 「更多」降级成二级页 —— 这里是它唯一的入口，别删。
-            Card(
-                onClick = { nav.push(Route.More) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.Apps, contentDescription = null)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("全部功能", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "图书馆、抢课、学时统计、水电、地图、下载器都在这里",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text("›", style = MaterialTheme.typography.titleLarge)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
+            // 「全部功能」那张卡在 2026-12-10 撤掉了：底栏已经有「校园」这一格，
+            // 它进的就是同一页（MoreScreen），同一个去处两个入口只会让人犹豫点哪个。
+            // 需要它的地方（老用户习惯）还在：底栏「校园」与设置里的入口都没动。
+
             GdSection("快捷入口")
             // 统一登录（2026-12-01 用户要求）：我的页也要有一个一眼能点的入口
             Row(modifier = Modifier.fillMaxWidth()) {

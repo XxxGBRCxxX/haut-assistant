@@ -18,6 +18,26 @@ import com.haut.assistant.core.time.TimeEngine
  * `CourseDetail(courseId)` 这种带参数的页，参数就写在 data class 里 —— 这样
  * 「返回之后重新渲染」拿到的还是原来那个 id，不需要再去别处查「当前选中的是哪门课」。
  */
+/**
+ * 设置分类的显示名（2026-12-10）。
+ *
+ * 单独拎成顶层函数，是为了让 `Route.SettingsCat.title` 与设置页顶栏**只有一份名字**：
+ * 页面里如果也写一遍 `Route.SettingsCat(id)`，会被 `AboutTextTest` 那条
+ * 「同一个去处两个入口」判成重复（它按整串数 token）。
+ */
+fun settingsCatTitle(id: String): String = when (id) {
+    "timetable" -> "课表"
+    "grab" -> "抢课"
+    "ai" -> "工大 AI"
+    "look" -> "外观"
+    "notify" -> "通知"
+    "lib" -> "图书馆"
+    "other" -> "其他"
+    "debug" -> "调试"
+    "about" -> "关于"
+    else -> "设置"
+}
+
 sealed interface Route {
 
     /** 一级 Tab：底部导航栏上那五格 */
@@ -195,6 +215,19 @@ sealed interface Route {
     data object Settings : Tab
 
     /**
+     * 设置里的一个分类（2026-12-10）。
+     *
+     * 为什么不再用一页长滚动：设置原来是一条 540 行的长页，九个分组首尾相连，
+     * 想找「图书馆的续借天数」得先滑过课表、抢课、AI、外观、通知 —— 用户反馈是「找不到」。
+     * 改成「分类卡 → 单页详情」：进来先看见九张卡，点哪张只看那一段。
+     *
+     * `id` 与 `SettingsScreen` 里的 `CAT_*` 常量一一对应，别写字面量。
+     */
+    data class SettingsCat(val id: String) : Route {
+        val title: String get() = settingsCatTitle(id)
+    }
+
+    /**
      * 「权限说明」：第一次使用时逐条讲清要什么权限、为什么、不给会怎样。
      *
      * 第一次启动会自动摆出来（`Prefs.permissionIntroSeen` 为 false 时），
@@ -278,7 +311,6 @@ sealed interface Route {
      *
      * 它不在底部五格上，入口在「更多 → 生活」。
      */
-    data object Express : Route
 
     /**
      * 「抢场地」：超星预约应用的手机端（乒乓球馆 / 羽毛球馆），查验余量并一键预约。
@@ -287,6 +319,14 @@ sealed interface Route {
      * （页面里 `<base href>` 把相对路径按到了根，所以不是 `/front/...`）。入口在「更多 → 校园」。
      */
     data object VenueBook : Route
+
+    /**
+     * 「狐友刷浏览」：匿名埋点上报，一次请求记 1 条或 batch 条，不登录、不装狐友。
+     *
+     * 接口与实测结论来自 `tools/01-qqbot/.../huyou_proto.py`；判据在 `huyou/HuyouBrush.kt`。
+     * 入口在「更多 → 狐友」。
+     */
+    data object Huyou : Route
 
     /**
      * 「学时统计」：第二课堂学时（思想政治 / 科技学术 / 社会实践 / 文体艺术 / 社团 / 技能）。

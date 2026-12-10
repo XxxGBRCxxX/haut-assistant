@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Settings
+import com.haut.assistant.ui.theme.GdRadius
+import com.haut.assistant.ui.theme.GdSpace
 import com.haut.assistant.ai.VoiceErr
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VolumeUp
@@ -112,6 +114,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -2756,8 +2759,17 @@ fun AiChatScreen(vm: RootViewModel) {
         }
     }
 
+    // 键盘弹起时的两档收紧（2026-12-10 实测横屏 360dp 高、竖屏 640dp 高两种机器）：
+    // - compactInput（< 640dp）：动作行收掉，输入条变单行；
+    // - hideBar（< 520dp）：顶栏也让位 —— 只有横屏这种高度才需要。
+    val vpH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val compactInput = InputFit.compactInput(vpH, imeUp)
+    val tightInput = InputFit.hideBar(vpH, imeUp)
+
     GdPage(
         title = barTitle,
+        // 横屏 + 键盘：顶栏让位给消息区（见 GdPage.hideBar 的注释）
+        hideBar = tightInput,
         // 左上角**返回上一级**（2026-12-03 用户要求）：
         // 从别的 Tab 进来时退回那一格（Nav.lastTab）；从深链/悬浮球压栈进来的正常退栈。
         onBack = { if (!vm.nav.back()) vm.nav.leaveAi() },
@@ -3121,7 +3133,7 @@ fun AiChatScreen(vm: RootViewModel) {
                                         color = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier
                                             .widthIn(max = 300.dp)
-                                            .clip(RoundedCornerShape(18.dp))
+                                            .clip(RoundedCornerShape(GdRadius.bubble))
                                             .background(MaterialTheme.colorScheme.primary)
                                             .padding(horizontal = 14.dp, vertical = 10.dp)
                                     )
@@ -3204,7 +3216,7 @@ fun AiChatScreen(vm: RootViewModel) {
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
+                                        .clip(RoundedCornerShape(GdRadius.bubble))
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
                                         .padding(horizontal = 14.dp, vertical = 12.dp)
                                 )
@@ -3738,7 +3750,7 @@ fun AiChatScreen(vm: RootViewModel) {
                 androidx.compose.material3.Surface(
                     color = MaterialTheme.colorScheme.inverseSurface,
                     contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(GdRadius.dialog),
                     tonalElevation = 3.dp
                 ) {
                     Text(
@@ -3754,11 +3766,14 @@ fun AiChatScreen(vm: RootViewModel) {
             }
 
             // ── 输入条（DeepSeek 那种圆角盒子：上面打字，下面一排开关与按钮）
+            // 输入条按设计令牌重排（2026-12-10 Phase 3）：圆角走 GdRadius.dialog、内边距走 GdSpace，
+            // 与「更多」页、底栏同一套数字；以前 22/8/6 三个数各写各的，换一页就换一种手感。
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = GdSpace.s2, vertical = GdSpace.s1)
+                    .clip(RoundedCornerShape(GdRadius.dialog))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = GdSpace.s2, vertical = GdSpace.s1)
             ) {
                 // 登录失败时的显眼出口（2026-12-01）：CAS 要验证码时，只有网页登录能过
             if (loginNote.contains("验证码") || loginNote.contains("没换到 Web 票")) {
@@ -3779,9 +3794,9 @@ fun AiChatScreen(vm: RootViewModel) {
                     // 按下开始听、松手交卷：识别成句就发；AI 正忙就按原来那条路排到队首。
                     Box(
                         Modifier.fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                            .height(46.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .padding(horizontal = GdSpace.s1, vertical = 2.dp)
+                            .height(GdSpace.fieldHeight)
+                            .clip(RoundedCornerShape(GdRadius.field))
                             .background(
                                 if (holding) MaterialTheme.colorScheme.primaryContainer
                                 else MaterialTheme.colorScheme.surfaceVariant
@@ -3862,8 +3877,16 @@ fun AiChatScreen(vm: RootViewModel) {
 
                 // 动作行（2026-12-03 压缩成一行，贴齐 DeepSeek 输入条）：
                 // 左边是小胶囊「智能搜索」，中间图标，右边发送。
+                //
+                // 横屏 + 键盘弹起时**整行收成 0 高**（2026-12-10 实测）：800×360dp 的横屏里，
+                // 键盘占掉两百多 dp，顶栏 56 + 输入卡两行 90 之后消息区只剩十几 dp，
+                // 对话框里的字被输入卡盖住，等于看不见。收掉这一行后消息区回到能看到两行。
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 1.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (compactInput) 0.dp else 1.dp)
+                        .height(if (compactInput) 0.dp else 28.dp)
+                        .clipToBounds(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -4077,7 +4100,7 @@ fun AiChatScreen(vm: RootViewModel) {
     if (showPaste) {
         AlertDialog(
             onDismissRequest = { showPaste = false },
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(GdRadius.dialog),
             title = { Text("粘贴工大 AI 凭证") },
             text = {
                 Column {
@@ -4837,7 +4860,7 @@ fun AiChatScreen(vm: RootViewModel) {
     if (showConvs) {
         AlertDialog(
             onDismissRequest = { showConvs = false },
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(GdRadius.dialog),
             title = { Text("会话") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {

@@ -88,6 +88,9 @@ object AutoLogin {
             notes.add("闪动校园：没存手机号或密码，跳过")
         }
 
+        // ③ 教务（多账号）：密码在保险柜里才登，没存就跳过
+        runCatching { loginJw(ctx, notes) }.onFailure { notes.add("教务：自动登录出错 —— " + it.message) }
+
         // ③ 落一条消息中心记录：成功也记，用户才知道「它替我登过了」
         runCatching {
             val okCount = notes.count { it.contains("成功") }
@@ -101,6 +104,63 @@ object AutoLogin {
             )
         }
         return notes
+    }
+
+
+    /**
+     * ③ 教务（多账号）：盘上还有 Cookie 就算「会话还在」；没有才用保险柜里的密码重登。
+     *
+     * 与 `GrabEngine.sessionFor` 同一套顺序：内存 → 盘上 Cookie → 密码重登。
+     * 密码错就如实说密码错 —— 不重试、不改写、不拿别的凭据顶。
+     * 会话建在**本地一份新 SessionStore** 里，不碰当前界面那个 VM 的会话表。
+     */
+    private fun loginJw(ctx: Context, notes: MutableList<String>) {
+        val db = com.haut.assistant.data.db.AppDb.get(ctx)
+        val accounts = runCatching {
+            kotlinx.coroutines.runBlocking { com.haut.assistant.data.repo.AccountRepo(db).all() }
+        }.getOrDefault(emptyList())
+        if (accounts.isEmpty()) {
+            notes.add("教务：本机还没有账号")
+            return
+        }
+        val store = com.haut.assistant.net.SessionStore()
+        for (a in accounts) {
+            val jar = runCatching { com.haut.assistant.net.AccountCookieJar() }.getOrNull() ?: continue
+            val s = store.open(a.id, a.studentNo, a.host, jar)
+            s.route = runCatching { com.haut.assistant.data.prefs.Prefs.route(ctx, a.id) }.getOrDefault("")
+            val restored = runCatching {
+                com.haut.assistant.data.prefs.SessionRepo.load(ctx, a.id, jar)
+            }.getOrDefault(0)
+            if (restored > 0) {
+                s.loggedIn = true
+                notes.add("教务 " + a.studentNo + "：本地会话还在，没重复登")
+                continue
+            }
+            val key = a.credentialKey.ifBlank { "pwd_" + a.id }
+            val pwd = runCatching { com.haut.assistant.data.crypto.CredentialVault.load(ctx, key) }
+                .getOrNull().orEmpty()
+            if (pwd.isBlank()) {
+                notes.add("教务 " + a.studentNo + "：本机没存密码，跳过")
+                continue
+            }
+            when (val r = runCatching {
+                com.haut.assistant.net.LoginApi(s).login(
+                    com.haut.assistant.net.LoginApi.Input(studentNo = a.studentNo, password = pwd)
+                )
+            }.getOrNull()) {
+                is com.haut.assistant.net.LoginApi.Outcome.Ok -> {
+                    s.loggedIn = true
+                    s.loginAt = System.currentTimeMillis()
+                    runCatching { com.haut.assistant.data.prefs.SessionRepo.save(ctx, a.id, jar) }
+                    notes.add("教务 " + a.studentNo + "：登录成功")
+                }
+                is com.haut.assistant.net.LoginApi.Outcome.BadCredential ->
+                    notes.add("教务 " + a.studentNo + "：学号或密码不对（" + r.message + "）")
+                is com.haut.assistant.net.LoginApi.Outcome.Error ->
+                    notes.add("教务 " + a.studentNo + "：没登上 —— " + r.message)
+                else -> notes.add("教务 " + a.studentNo + "：没等到结果")
+            }
+        }
     }
 
     private fun loginXxt(ctx: Context, uname: String, pwd: String): String {

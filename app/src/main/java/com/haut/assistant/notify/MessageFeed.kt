@@ -29,7 +29,6 @@ object MessageFeed {
         XXT("学习通", "xxt"),
         UTILITY("宿舍电费", "utility"),
         PANG("胖乖设备", "pang"),
-        EXPRESS("快递", "express"),
         DOWNLOAD("下载器", "download"),
         SYSTEM("系统", "system");
 
@@ -127,7 +126,6 @@ object MessageFeed {
         Kind.XXT -> "还没有学习通消息。签到、作业、考试通知会在这里。"
         Kind.UTILITY -> "电费还够用。低于阈值时这里会提醒。"
         Kind.PANG -> "还没有设备消息。盯着的设备空出来后这里会提醒。"
-        Kind.EXPRESS -> "还没有快递消息。运单到派送点、签收或出问题时这里会记一条。"
         Kind.DOWNLOAD -> "还没有下载消息。下载完成或被中断时会记一条。"
         Kind.SYSTEM -> "没有系统消息。"
     }

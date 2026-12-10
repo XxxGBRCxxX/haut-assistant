@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,12 +27,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Call
@@ -80,6 +84,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,7 +95,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.haut.assistant.ui.theme.GdContentMaxWidth
+import com.haut.assistant.ui.theme.GdRadius
+import com.haut.assistant.ui.theme.GdSpace
 import com.haut.assistant.BuildConfig
 import com.haut.assistant.MainActivity
 import com.haut.assistant.data.db.GrabTaskEntity
@@ -182,8 +191,28 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
     // 那一组根本不出现在这张表里 —— 不摆空栏目头。
     // 2026-12-01 用户要求：同类功能合在一起、大类再分类。
     // 分组口径 = 「这是哪个平台 / 哪件事」，而不是「这个功能属于哪个系统」。
+    // 分组口径 = 《协议文档》那 8 篇（D:/DeepSeek Works/docs/协议文档/）。
+    // 点开哪一篇，下面就是那一篇里的入口 —— 找功能时按「这是哪个平台」翻，比按「这功能属于谁」快。
+    // 2026-12-10 用户要求：按协议文档分类，别再按 6 个自造的大类摊着。
     val featureGroups = listOf(
-        "学习 · 教务" to listOf(
+        "狐友" to listOf(
+            Entry(Icons.Filled.Favorite, "刷浏览", "贴链接、设目标，匿名上报；不登录也不装狐友") { nav.push(Route.Huyou) }
+        ),
+        "学习通" to listOf(
+            Entry(Icons.Filled.School, "签到", "填活动 id 与经纬度直接签") { nav.push(Route.Xxt) },
+            Entry(Icons.Filled.Assignment, "待办与成绩", "作业 / 考试 / 成绩，只读") { nav.push(Route.XxtWork) }
+        ),
+        "闪动校园" to listOf(
+            Entry(Icons.Filled.BarChart, "自动校园跑", "生成轨迹、自检、直接提交") { nav.push(Route.Runs) },
+            Entry(Icons.Filled.Leaderboard, "跑步数据", "排行榜与我的记录（只读）") { nav.push(Route.RunData) }
+        ),
+        "完美校园" to listOf(
+            Entry(Icons.Filled.Home, "宿舍水电", "余额与每天用了多少度") { nav.push(Route.Utilities) }
+        ),
+        "胖乖生活" to listOf(
+            Entry(Icons.Filled.LocalLaundryService, "洗衣热水", "登录后查设备状态、看空闲") { nav.push(Route.Pangguai) }
+        ),
+        "教务 · 校园 AI" to listOf(
             Entry(Icons.Filled.School, "教务", "成绩、信息、页面与校历都从这儿进") { nav.push(Route.Jw) },
             Entry(Icons.Filled.Description, "教务里的页面", "十六个页面，原文照搬") { nav.push(Route.InfoList) },
             Entry(Icons.Filled.List, "教务菜单", "教务左栏那张菜单") { nav.push(Route.JwMenu) },
@@ -194,43 +223,28 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.BarChart, "学习统计", "每天上了多久课、绩点怎么走") { nav.push(Route.Stats) },
             Entry(Icons.Filled.Search, "抢课", "选课季狂点那几天用") { nav.push(Route.Grab) },
             Entry(Icons.Filled.EventAvailable, "抢场地", "乒乓球、羽毛球：看余量、点一下约") { nav.push(Route.VenueBook) },
-            Entry(Icons.Filled.Videocam, "视频通话", "对着镜头问，能共享屏幕、也能只说话") { nav.push(Route.Call) },
             Entry(Icons.Filled.Event, "选课冲突预演", "填一节，看会和已选课撞哪几周") { nav.push(Route.GrabConflict) },
-            Entry(Icons.Filled.LocalLibrary, "图书馆", "书目检索、座位预约、研讨间、我的借阅") { nav.push(Route.Lib) }
-        ),
-        "学习通" to listOf(
-            Entry(Icons.Filled.School, "签到", "填活动 id 与经纬度直接签") { nav.push(Route.Xxt) },
-            Entry(Icons.Filled.Assignment, "待办与成绩", "作业 / 考试 / 成绩，只读") { nav.push(Route.XxtWork) }
-        ),
-        "校园跑" to listOf(
-            Entry(Icons.Filled.BarChart, "自动校园跑", "生成轨迹、自检、直接提交") { nav.push(Route.Runs) },
-            Entry(Icons.Filled.Leaderboard, "跑步数据", "排行榜与我的记录（只读）") { nav.push(Route.RunData) }
-        ),
-        "学时" to listOf(
+            Entry(Icons.Filled.LocalLibrary, "图书馆", "书目检索、座位预约、研讨间、我的借阅") { nav.push(Route.Lib) },
             Entry(Icons.Filled.Assignment, "学时统计", "第二课堂学时：记一条、看总数、导出汇总表与材料包") { nav.push(Route.Xueshi) },
-            Entry(Icons.Filled.Upload, "粘贴导入学时", "贴活动文案，自动分类后入库") { nav.push(Route.XsPaste) }
-        ),
-        "生活" to listOf(
-            Entry(Icons.Filled.Place, "校园地图", "学校自己的地图站") { nav.push(Route.CampusMap) },
-            Entry(Icons.Filled.Home, "宿舍水电", "余额与每天用了多少度") { nav.push(Route.Utilities) },
-            Entry(Icons.Filled.QrCodeScanner, "扫一扫", "相机扫二维码/条码，识别后可复制") { nav.push(Route.QrScan) },
-            Entry(Icons.Filled.Call, "常用电话", "紧急与校内部门，点一下进拨号盘") { nav.push(Route.PhoneBook) },
-            Entry(Icons.Filled.LocalLaundryService, "胖乖生活", "洗衣热水设备，登录后查状态") { nav.push(Route.Pangguai) },
-            Entry(Icons.Filled.Email, "快递查询", "一个单号，五个平台接力查（自己填 key）") { nav.push(Route.Express) },
-            Entry(Icons.Filled.DateRange, "场地预约", "放号时刻提醒你，点一下直达预约页") { nav.push(Route.Reserve) },
-            Entry(Icons.Filled.WbSunny, "工大新闻 · 天气", "两个校区天气 + 官网新闻与教务通知") { nav.push(Route.NewsWeather) },
-            // 学校网页那三页（2026-12-08）：只把官网装进来，应用不替你提交
-            Entry(Icons.Filled.EventNote, "请假", "看审批进度；提交在学校系统里完成") {
-                nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.LEAVE.key))
-            },
+            Entry(Icons.Filled.Upload, "粘贴导入学时", "贴活动文案，自动分类后入库") { nav.push(Route.XsPaste) },
             Entry(Icons.Filled.Warning, "违纪查询", "有没有记录、处理到哪一步") {
                 nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.DISCIPLINE.key))
             },
+            Entry(Icons.Filled.DateRange, "场地预约提醒", "放号时刻提醒你，点一下直达预约页") { nav.push(Route.Reserve) },
             Entry(Icons.Filled.Place, "体育场地预约", "乒乓球 / 羽毛球场，超星那套预约") {
                 nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.SPORTS.key))
+            },
+            Entry(Icons.Filled.Videocam, "视频通话", "对着镜头问，能共享屏幕、也能只说话") { nav.push(Route.Call) }
+        ),
+        "校园资讯 · 机器人" to listOf(
+            Entry(Icons.Filled.WbSunny, "工大新闻 · 天气", "两个校区天气 + 官网新闻与教务通知") { nav.push(Route.NewsWeather) },
+            Entry(Icons.Filled.Call, "常用电话", "紧急与校内部门，点一下进拨号盘") { nav.push(Route.PhoneBook) },
+            Entry(Icons.Filled.Place, "校园地图", "学校自己的地图站") { nav.push(Route.CampusMap) },
+            Entry(Icons.Filled.EventNote, "请假", "看审批进度；提交在学校系统里完成") {
+                nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.LEAVE.key))
             }
         ),
-        "工具" to listOf(
+        "跨平台通用" to listOf(
             Entry(Icons.Filled.VpnKey, "统一登录", "一张表登多个平台：教务 / 学习通 / 闪动 / 胖乖") { nav.push(Route.UnifiedLogin) },
             Entry(Icons.Filled.Person, "登录状态", "六个平台各自的状态、重登与记住开关") { nav.push(Route.PlatformStatus) },
             Entry(Icons.Filled.Key, "平台凭证", "胖乖 / 闪动 / 完美校园的 token") { nav.push(Route.PlatformCred) },
@@ -240,7 +254,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.Dashboard, "仪表盘", "校园网、电费、考试、天气一次查完") { nav.push(Route.Dashboard) },
             Entry(Icons.Filled.Apps, "校内应用", "学校那些系统与网站") { nav.push(Route.SchoolApps) },
             Entry(Icons.Filled.Image, "生成图片", "成绩单、统计、教务页都画成图") { nav.push(Route.ImageExport) },
-            // 2026-12-01 新增的两页：权限体检（缺权限一切"看起来坏了"）与操作审计（AI 干过什么）
+            Entry(Icons.Filled.QrCodeScanner, "扫一扫", "相机扫二维码/条码，识别后可复制") { nav.push(Route.QrScan) },
             Entry(Icons.Filled.Lock, "权限体检", "麦克风/相机/无障碍/悬浮窗…缺哪项、怎么开") { nav.push(Route.PermCheck) },
             Entry(Icons.Filled.List, "操作审计", "AI 做过的写操作：工具、参数（已打码）、结果") { nav.push(Route.Audit) }
         )
@@ -284,7 +298,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
                     val shown = if (q.isBlank()) featureGroups else featureGroups
                         .map { (g, list) -> g to list.filter { it.title.contains(q, true) || it.subtitle.contains(q, true) } }
                         .filter { it.second.isNotEmpty() }
-                    GroupList(shown)
+                    GroupList(shown, vm)
                     MoreFooter()
                 }
             }
@@ -293,7 +307,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
 
     if (confirmLogout) {
         AlertDialog(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(GdRadius.dialog),
             onDismissRequest = { confirmLogout = false },
             title = { Text("退出登录？") },
             text = { Text("会清掉本机保存的会话与密码，云端数据不动。下次要用再登一次。") },
@@ -320,7 +334,7 @@ private const val TAB_FADE_MS = 180
 private const val TAB_SWITCH_SCALE_FROM = 0.98f
 
 /** 顶上那条栏的标题。设置那一格用的是设置页自己的标题，与这个常量无关。 */
-private const val MORE_TITLE = "更多"
+private const val MORE_TITLE = "校园"
 
 /**
  * 底下那条三格导航（功能 / 账号 / 设置）。
@@ -379,14 +393,21 @@ private val MORE_TAB_ICONS = listOf(
 @Composable
 private fun MorePane(onBack: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
     GdPage(title = MORE_TITLE, onBack = onBack) { inner ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(inner)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            content = content
-        )
+        // 内容最宽 720dp、居中（2026-12-10）：平板/折叠屏展开时一行字横跨整屏会很难读；
+        // 手机上 720dp 远大于屏宽，等于没加限制。
+        Box(
+            modifier = Modifier.fillMaxSize().padding(inner),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = GdContentMaxWidth)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = GdSpace.s4),
+                content = content
+            )
+        }
     }
 }
 
@@ -396,9 +417,39 @@ private fun MorePane(onBack: (() -> Unit)?, content: @Composable ColumnScope.() 
  * **空分组不摆**：整页都是空标题，比少一组更难看（老规矩）。
  */
 @Composable
-private fun GroupList(groups: List<Pair<String, List<Entry>>>) {
+private fun GroupList(groups: List<Pair<String, List<Entry>>>, vm: RootViewModel) {
+    val ctx = LocalContext.current
+    // 读的状态里有一项要过 AndroidKeyStore（胖乖的 token）—— **绝不能在组合线程上做**：
+    // 模拟器上软件 Keystore 一次解密能卡几十秒，卡的是整个首帧，表现就是「一直停在启动图」。
+    // 所以先拿「偏好里那几项」画出来，token 那一项在 IO 线程补上（补上时只重组这几个字）。
+    var pang by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val t = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.haut.assistant.pangguai.FreeWatch.token(ctx) }.getOrNull().orEmpty()
+        }
+        pang = t.isNotBlank()
+    }
+    val snap = MoreGroupStatus.Snapshot(
+        loggedIn = vm.ui.loggedIn,
+        xxt = Prefs.xxtUname(ctx),
+        sd = Prefs.shandongMobile(ctx),
+        wanxiao = Prefs.wanxiaoSid(ctx),
+        pang = pang
+    )
     for ((title, entries) in groups) {
-        if (entries.isNotEmpty()) Group(title = title, entries = entries)
+        if (entries.isEmpty()) continue
+        val badge = MoreGroupStatus.badge(title, snap)
+        Group(
+            title = title,
+            entries = entries,
+            badge = badge,
+            // 一律 push：`switchTab` 只认底栏那四格，把它指向「学习通」这种
+            // 不在底栏里的页，会得到一个只剩底栏的空白页（2026-12-10 模拟器实测）。
+            onBadge = {
+                MoreGroupStatus.routeOf(badge?.action ?: MoreGroupStatus.Action.NONE)
+                    ?.let { vm.nav.push(it) }
+            }
+        )
     }
 }
 
@@ -455,84 +506,137 @@ private data class Entry(
 )
 
 /**
- * 一个分组：栏目名 + **每行两个**的正方形卡片。
+ * 一个分组：**栏目名 + 一张列表卡片**（2026-12-10 按 Magisk / LSPosed 的观感重排）。
  *
- * 这里用 `Column` 套 `Row` 手排，而不是 `LazyVerticalGrid`：本页外层已经是
- * `verticalScroll` 的 `Column`，再嵌一个会滚的网格等于两个滚动容器打架。
- * 条目只有二十来个，一次性摆出来没有性能问题。
+ * 以前是「每行两张圆角正方形卡」，二十来个入口要在屏幕上滑三四屏才看完；而且方形卡里
+ * 能写的说明只有两行，像「乒乓球、羽毛球：看余量、点一下约」这种话被截成省略号。
+ * 现在是**一栏一行**：左边一个 24dp 图标，中间标题加一句说明，右边一个「›」。
+ * 一屏能看到的分组从 2 组变成 4 组，且每行的说明都能放开写。
+ *
+ * 分组内部用一根发丝线分隔，而不是每行各套一张卡：一栏十几行各套一张卡，
+ * 屏幕会被切成一堆碎片（LSPosed 也是整块卡片 + 分隔线）。
  */
 @Composable
-private fun Group(title: String, entries: List<Entry>) {
+private fun Group(
+    title: String,
+    entries: List<Entry>,
+    badge: MoreGroupStatus.Badge? = null,
+    onBadge: () -> Unit = {}
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-        )
-        // chunked(2) 只决定「哪两个配成一行」；落单那一个右边留空（见类头）
-        for (pair in entries.chunked(2)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                for (e in pair) {
-                    Box(modifier = Modifier.weight(1f)) { Tile(e) }
+        Spacer(modifier = Modifier.height(GdSpace.s6))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = GdSpace.s1, end = GdSpace.s1, bottom = GdSpace.s2),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            if (badge != null) {
+                // 状态本身就是按钮：点「未登录」去登录，点「已登录」看这套会话的详情。
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(GdRadius.pill))
+                        .clickable(enabled = badge.action != MoreGroupStatus.Action.NONE, onClick = onBadge)
+                        .padding(horizontal = GdSpace.s2, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(RoundedCornerShape(GdRadius.pill))
+                            .background(
+                                if (badge.ok) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outline
+                            )
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = badge.text,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (badge.ok) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(GdRadius.card))
+                // 深色主题下同一档透明度会糊成一团灰（surfaceVariant 本身就深），
+                // 所以深色抬到 0.42：两张卡之间仍能看出边界，且不会亮得像块白板。
+                .background(
+                    MaterialTheme.colorScheme.surfaceVariant.copy(
+                        alpha = if (androidx.compose.foundation.isSystemInDarkTheme()) 0.42f else 0.28f
+                    )
+                )
+        ) {
+            entries.forEachIndexed { index, e ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = GdSpace.s3 + GdSpace.iconSize + GdSpace.s2),
+                        thickness = 0.6.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    )
+                }
+                EntryRow(entry = e)
             }
         }
     }
 }
 
 /**
- * 一个功能入口的卡片：**圆角正方形**，从上到下是图标、标题、两行以内的小字。
+ * 列表里的一行：图标 + 标题 + 一句说明 + 右箭头，整行可点。
  *
- * 正方形靠 `aspectRatio(1f)`（宽高比 1）而不是写死一个 dp：屏幕宽了卡片跟着变大，
- * 手机上不至于把说明挤成一行省略号、平板上也不会拉成一条横幅。
- *
- * ## 为什么这里的可点修饰符是 [gdPressable] 而不是 `clickable`
- * 这一整块的可点区就是卡片自己那块圆角矩形，按下时只有 Material 卡片默认那点反馈
- * （下面那张卡片的涟漪还常被 `Card` 的裁剪切掉一圈），手指落上去界面几乎没反应 ——
- * 二十来个功能卡里最容易「点了不确定点上没点上」的就是这一处。
- * [gdPressable] 给的是按下去缩到 0.97、抬手弹回来（110/160 毫秒），
- * 并且**不动布局**（缩放画在绘制层上），所以同一行的另一张卡不会被挤歪。
- * 注意它**自带点击**：用了它就别再叠 `clickable`，两套反馈叠着会各点一次。
+ * 高度固定 [GdSpace.rowHeight]，**说明只许一行**（`maxLines = 1` + 省略号）：
+ * 说明写成两句就会把行撑高，一列行高参差比少写半句话难看得多。
+ * 可点反馈用 [gdPressable]（自带点击、按下缩到 0.97），别再叠 `clickable`。
  */
 @Composable
-private fun Tile(entry: Entry) {
-    Card(
+private fun EntryRow(entry: Entry) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1f)
-            .gdPressable(onClick = entry.onClick),
-        shape = RoundedCornerShape(20.dp)
+            .height(GdSpace.rowHeight)
+            .gdPressable(onClick = entry.onClick)
+            .padding(horizontal = GdSpace.s3),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-            Icon(
-                imageVector = entry.icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
-            )
-            Spacer(modifier = Modifier.weight(1f))
+        Icon(
+            imageVector = entry.icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(GdSpace.iconSize)
+        )
+        Spacer(modifier = Modifier.width(GdSpace.s3))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = entry.title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = entry.subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 

@@ -17,13 +17,22 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -40,6 +49,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -61,7 +71,7 @@ import androidx.compose.ui.unit.dp
 import com.haut.assistant.MainActivity
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.ui.xueshi.XsScreen
-import com.haut.assistant.ui.common.gdGlass
+import com.haut.assistant.ui.theme.GdSpace
 import com.haut.assistant.ui.lib.LibDetailScreen
 import com.haut.assistant.ui.lib.LibHomeScreen
 
@@ -83,15 +93,18 @@ private data class TabItem(
  * 「图书馆」是用户 m14306 要的：原来这一格是「教务」（用户 m09842 第 18 项从「更多」里
  * 拆出来的独立标签页），现在把教务整体挪回「更多」页，这一格让给图书馆。
  */
+/** TABS 的路由集合：判断「这一页是不是一级页」只认它，不认 `is Route.Tab`。 */
+internal val TAB_ROUTES: Set<Route> get() = TABS.map { it.route }.toSet()
+
 private val TABS = listOf(
-    // 2026-12-02 用户要求：**五格，AI 放最中间**（课表 / 更多 / AI / 我的 / 设置）。
-    // 以前 AI 只是「更多」里的一个入口，同时在「我的」「设置」「登录状态」里还有三条路，
-    // 同一个功能四个入口 —— 现在只留底部这一格，别的重复入口都删了。
+    // 2026-12-10 用户要求（m07802 决策）：**四格 —— 课表 / AI / 校园 / 我的**。
+    // 「更多」改叫「校园」（它本来就是各平台功能入口，叫「更多」等于没说是什么）；
+    // 「设置」不再占一级格，改从「我的」页顶部齿轮进 —— 一天用不到一次的东西不配占一格。
+    // 四格还有个好处：屏幕宽 2624px，五格时每格 525px，四格时 656px，拇指更容易点中。
     TabItem(Route.Timetable, "课表", Icons.Filled.DateRange),
-    TabItem(Route.More, "更多", Icons.Filled.MoreHoriz),
     TabItem(Route.AiChat, "AI", Icons.Filled.AutoAwesome),
-    TabItem(Route.Home, "我的", Icons.Filled.Person),
-    TabItem(Route.Settings, "设置", Icons.Filled.Settings)
+    TabItem(Route.More, "校园", Icons.Filled.School),
+    TabItem(Route.Home, "我的", Icons.Filled.Person)
 )
 
 // ---------------------------------------------------------------- 换页动画的参数
@@ -187,6 +200,21 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
     // 二级页不摆、图书馆那一摊不摆、「更多」页不摆（它自己那条三格子导航栏要出系统栏内边距）。
     val showMainBar = mainBarVisible(current)
 
+    /**
+     * 悬浮导航栏（2026-12-10 用户要求，参考明途助手）。
+     *
+     * 开着时底部主栏**不摆**，改由 [FloatNavBar] 浮在内容上方；关着与以前一模一样。
+     * 只在「一级页」上出现 —— 二级页与 AI 页各自要整屏，浮一颗胶囊在上面反而碍事。
+     */
+    // 开关状态放在 [FloatNavPref] 里而不是本页 remember：用户是在「设置」页拨的，
+    // 那一页与 Shell 不是同一棵子树，`remember` 收不到那边的改动。
+    if (!FloatNavPref.ready) {
+        FloatNavPref.on = Prefs.floatNav(ctx)
+        FloatNavPref.ready = true
+    }
+    val floatNav = FloatNavPref.on
+    val floatNavHere = floatNav && current in TAB_ROUTES && current != Route.AiChat
+
     // 图书馆里没有路由可退时，返回键是「返回上级」（退到进图书馆之前那个一级标签）。
     // 返回键统一「返回上一级」（2026-12-01 用户反馈修）：
     // 原来只在「栈里有上一页」或「在图书馆里」时才接管，于是停在 更多 / 我的 / 设置
@@ -239,6 +267,23 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
         Prefs.setPrivacyNoticeSeen(ctx, true)
     }
 
+    // 新版三屏引导（2026-12-10）：新装用户先看这三屏，再走权限页与登录。
+    // 三屏里已经逐条讲过权限，所以看完就把「权限说明」也记成看过 —— 同一件事不重复讲两遍。
+    // 老用户升级时 `onboardV2Seen` 是 false，但 `permissionIntroSeen` 已经是 true：
+    // 那种情况不弹这一屏（见下面 `shouldShowOnboard`），免得升级当天被突然拽过去。
+    var onboardSeen by remember { mutableStateOf(Prefs.onboardV2Seen(ctx)) }
+    val shouldShowOnboard = !onboardSeen && !permSeen
+    if (shouldShowOnboard) {
+        OnboardingV2 { login ->
+            Prefs.setOnboardV2Seen(ctx, true)
+            Prefs.setPermissionIntroSeen(ctx, true)
+            permSeen = true
+            onboardSeen = true
+            if (login && vm.nav.current != Route.UnifiedLogin) vm.nav.push(Route.UnifiedLogin)
+        }
+        return
+    }
+
     if (PermissionPlan.shouldShow(permSeen)) {
         // 「请勿外传」之后紧接着讲权限：先说清这是什么软件，再说它要什么权限。
         // 这一页全屏替代下面的 Scaffold —— 权限这件事在首页上弹个小框讲不清，
@@ -274,7 +319,7 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
             // 栏高会算进 Scaffold 的 innerPadding，叠上 imePadding 就是双层让位。
             val imeVisible = WindowInsets.isImeVisible
             AnimatedVisibility(
-                visible = showMainBar && !imeVisible,
+                visible = showMainBar && !imeVisible && !floatNavHere,
                 // 退场与入场都往屏幕下边缘的方向走（进是 +全高、出是 +全高），
                 // 所以看到的就是那条栏「滑下去 / 滑上来」，而不是从中间淡出来。
                 enter = slideInVertically(
@@ -286,30 +331,24 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
                     animationSpec = tween(BAR_SLIDE_MS, easing = FastOutSlowInEasing)
                 ) + fadeOut(tween(BAR_SLIDE_MS, easing = FastOutSlowInEasing))
             ) {
-                // 悬浮圆角玻璃条（2026-12-08）：不再贴屏幕左右两侧，而是缩进一圈、
-                // 四角大圆角；底仍是 gdGlass（半透明 + 细描边 + 顶部高光），不是真模糊。
-                Box(
+                // 底部栏改成「整宽、平底、顶上一根发丝线」（2026-12-10 UI 重构 Phase 2）：
+                // 以前是缩进一圈的悬浮玻璃药丸，那是 2025 年的观感；Magisk / LSPosed 的
+                // 底栏是贴着屏幕底边的一条，靠一条 0.6dp 的描边与内容分开 —— 更省高度，
+                // 手指也不用去够「悬空」的那一条。内边距仍由外面这层出，栏自己不出。
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(com.haut.assistant.ui.theme.GdLook.RadiusDialog))
                 ) {
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
                 NavigationBar(
-                    // ---- 以下三行是**纯外观**（2026-10-18 这一批），
-                    // 这条栏「摆不摆」的判据（showMainBar / mainBarVisible）与上面那套
-                    // 动画参数一个字都没有动 ----
-                    // 底由 gdGlass 自己画（半透明底 + 一圈细描边 + 顶部高光），
-                    // 所以这里要把 Material 自己的底色让出来（Transparent）。
-                    // 它**不是**背景模糊，实现方式与它在 API 31 以下的真实效果写在
-                    // ui/common/Glass.kt 顶上那段说明里。
-                    modifier = Modifier.gdGlass(
-                        // 与页面底差一档，且与卡片（surfaceContainerHighest）再差一档，
-                        // 三级的取值都在 ui/theme/Theme.kt
-                        tint = MaterialTheme.colorScheme.surfaceContainer,
-                        borderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    containerColor = Color.Transparent,
+                    // 栏高固定 64dp（与列表行同一档），底色直接用 surface：
+                    // Magisk 的底栏本来就是一块不透明的面，半透明玻璃在深色壁纸上会发灰。
+                    modifier = Modifier.fillMaxWidth().height(GdSpace.rowHeight),
+                    containerColor = MaterialTheme.colorScheme.surface,
                     tonalElevation = 0.dp,
                     // 系统栏内边距由外面那层 navigationBarsPadding 出，这里再出一次就是双层空白
                     windowInsets = WindowInsets(0)
@@ -320,8 +359,8 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
                             selected = selected,
                             onClick = {
                                 // 进图书馆之前先记下「从哪一格来的」，左上返回上级要回到那儿
-                                if (t.route == Route.Lib && current is Route.Tab) {
-                                    vm.libEnterFrom(current)
+                                if (t.route == Route.Lib) {
+                                    (current as? Route.Tab)?.let { vm.libEnterFrom(it) }
                                 }
                                 nav.switchTab(t.route)
                             },
@@ -379,12 +418,12 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
             // **Tab 常驻**（2026-12-02）：五个一级页留在组合里，切 Tab 只切可见性，
             // 不再整页重建（课表滚动位置、AI 输入框、更多页的分栏都在）。
             // 副作用按 `LocalPageVisible` 判可见（见 ui/PageVisible.kt）。
-            if (current is Route.Tab) {
+            if (current in TAB_ROUTES) {
                 var visited by androidx.compose.runtime.remember {
                     androidx.compose.runtime.mutableStateOf(setOf<Route>(current))
                 }
                 androidx.compose.runtime.LaunchedEffect(current) {
-                    if (current is Route.Tab) visited = visited + current
+                    if (current in TAB_ROUTES) visited = visited + current
                 }
                 // 预热（2026-12-02 切 Tab 卡 0.x 秒）：第一次切到某一页要现建整页（列表、测量、请求），
                 // 用户就会看到「点了没反应」。空闲 600ms 后把五页都组合好，之后切换只剩可见性切换。
@@ -392,7 +431,13 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
                     kotlinx.coroutines.delay(600)
                     visited = TABS.map { it.route }.toSet()
                 }
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                androidx.compose.foundation.layout.Box(
+                    // 悬浮导航栏是浮在内容上方的：不留出这条底边，页面最后一行会被胶囊压住
+                    // （横屏课表实测：统计行与最后一节课正好在胶囊底下）。
+                    Modifier
+                        .fillMaxSize()
+                        .padding(bottom = if (floatNavHere) 74.dp else 0.dp)
+                ) {
                     for (t in TABS) {
                         androidx.compose.runtime.key(t.route) {
                             if (visited.contains(t.route)) {
@@ -427,7 +472,7 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
                     // 新页是一级 Tab（底部那五格是平级，见上面那段注释）
                     val noDirection = sameLevel ||
                         targetState.first == initialState.first ||
-                        targetState.first is Route.Tab
+                        targetState.first in TAB_ROUTES
                     if (noDirection) {
                         // 切 Tab（平级）：淡 + 轻微缩放。平级之间没有前后可言，
                         // 横滑会让人以为进了一个新页面。
@@ -479,6 +524,27 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
                     ScreenHost(vm, onThemeChanged, step.first, step.second)
                 }
             }
+            // 悬浮导航栏（2026-12-10）：贴在底部、浮在内容上方。
+            // 与主栏是**二选一**（主栏那条 AnimatedVisibility 已经排除了 floatNavHere），
+            // 所以两条不会同时出现、也不会各出一份系统栏内边距。
+            if (floatNavHere) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !WindowInsets.isImeVisible,
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                    enter = androidx.compose.animation.fadeIn(
+                        androidx.compose.animation.core.tween(BAR_SLIDE_MS)
+                    ),
+                    exit = androidx.compose.animation.fadeOut(
+                        androidx.compose.animation.core.tween(BAR_SLIDE_MS)
+                    )
+                ) {
+                    FloatNavBar(
+                        current = current,
+                        items = TABS,
+                        onPick = { nav.switchTab(it) }
+                    )
+                }
+            }
             // 软件内悬浮球（2026-12-01 修：必须排在页面之后才画在上面，
             // 原来排在页面之前，被整块盖住 —— 用户看到的「球不显示」就是这个）
             com.haut.assistant.ui.AiBallOverlay(vm)
@@ -506,7 +572,11 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
  * 它按同一个判据在与否决定 `windowInsets` 传 0 还是用默认值（那条规则写在 `MoreSubBar` 的 KDoc 里）。
  */
 internal fun mainBarVisible(current: Route): Boolean {
-    if (current !is Route.Tab) return false
+    // 2026-12-10 修：判据以前是「是不是 Tab」，于是 `Route.Xxt` / `Route.Runs` 这类
+    // **声明成 Tab、却不在底部四格名单里**的页也会被当成一级页 —— 底栏照样摆出来
+    // （一格都没选中），而页面宿主那边只画 TABS 里的项，结果是整页空白。
+    // 现在两处统一按「在不在 TABS 名单里」判。
+    if (current !in TAB_ROUTES) return false
     // 2026-12-03 用户要求：**进入工大 AI 就收起底部栏**，把整屏留给对话与输入框，
     // 左上角留一颗「返回上一级（标签页）」—— 退回去的判据在 Nav.lastTab。
     if (current == Route.AiChat) return false
@@ -551,8 +621,33 @@ private fun NoticeDialog(onDismiss: () -> Unit) {
  * AnimatedContent 才会把它当成换页状态的一部分。
  */
 @Suppress("UNUSED_PARAMETER")
+/**
+ * 页面外壳：把「要铺满的页」与「正文页」分开（2026-12-10，9.46 / 用户「适配手机/平板」）。
+ *
+ * 平板与横屏上，正文页在 720dp 宽的列里居中（与 [com.haut.assistant.ui.common.GdPage] 的
+ * `maxContentWidth` 同一套尺寸），**一次改动覆盖所有路由** —— 逐个页面去加要改二十几处，
+ * 而且以后新加的页一定会漏。
+ *
+ * 铺满的四个例外不是审美偏好：课表要七列、视频通话与扫码要用满摄像头画面、
+ * 图片导出预览要对齐真实比例。
+ */
 @Composable
 private fun ScreenHost(vm: RootViewModel, onThemeChanged: () -> Unit, route: Route, depth: Int) {
+    val full = route == Route.Timetable || route == Route.Call ||
+        route == Route.QrScan || route == Route.ImageExport
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxSize(),
+        contentAlignment = androidx.compose.ui.Alignment.TopCenter
+    ) {
+        androidx.compose.foundation.layout.Box(
+            Modifier
+                .then(if (full) Modifier.fillMaxSize() else Modifier.widthIn(max = 720.dp).fillMaxHeight())
+        ) { ScreenHostInner(vm, onThemeChanged, route, depth) }
+    }
+}
+
+@Composable
+private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route: Route, depth: Int) {
     when (val r = route) {
         Route.Home -> ProfileScreen(vm)
         Route.Timetable -> TimetableScreen(vm)
@@ -591,6 +686,7 @@ private fun ScreenHost(vm: RootViewModel, onThemeChanged: () -> Unit, route: Rou
         // 登录态用两套：haut 那两页喂教务 Cookie，超星那页喂学习通 Cookie。
         Route.Reserve -> ReserveScreen(vm)
         Route.VenueBook -> VenueBookScreen(vm)
+        Route.Huyou -> HuyouScreen(vm)
         is Route.WebEmbed -> {
             val page = com.haut.assistant.campus.XgxtPages.of(r.key)
             if (page == null) {
@@ -620,7 +716,6 @@ private fun ScreenHost(vm: RootViewModel, onThemeChanged: () -> Unit, route: Rou
         }
 
         Route.PlatformStatus -> PlatformStatusScreen(vm)
-        Route.Express -> ExpressScreen(vm)
         Route.UnifiedLogin -> UnifiedLoginScreen(vm)
         Route.AllFiles -> AllFilesScreen(vm)
         Route.LibDue -> LibDueScreen(vm)
@@ -632,6 +727,8 @@ private fun ScreenHost(vm: RootViewModel, onThemeChanged: () -> Unit, route: Rou
         Route.PermCheck -> PermCheckScreen(vm)
         Route.Accounts -> AccountsScreen(vm)
         Route.Settings -> SettingsScreen(vm, onThemeChanged)
+        // 设置里的单个分类（2026-12-10 拆页）：同一套界面，只画那一段
+        is Route.SettingsCat -> SettingsScreen(vm, onThemeChanged, cat = r.id)
         Route.Permissions -> PermissionIntroScreen(onDone = { vm.nav.back() })
         Route.Theme -> ThemeScreen(vm, onThemeChanged)
         Route.About -> AboutScreen(vm)
@@ -661,3 +758,75 @@ private fun ScreenHost(vm: RootViewModel, onThemeChanged: () -> Unit, route: Rou
 
 // 占位页删除记录：19 个路由的页面全部写完了，原来那个 TodoScreen 与
 // ui/TodoScreens.kt 占位文件一起删掉 —— 留着会变成「谁也不敢删的死代码」。
+
+/**
+ * 悬浮导航栏（2026-12-10，用户要求「底部导航栏支持开关悬浮导航栏」，参考明途助手）。
+ *
+ * 一颗胶囊浮在内容上方：四格图标 + 文字，选中的那格用 `secondaryContainer` 垫底。
+ * 与主栏**二选一**：开着它时主栏不摆（见 Shell 里的 `floatNavHere`），
+ * 这样系统栏内边距只由一处出，不会出现两层空白。
+ *
+ * 位置固定在底部居中，**不做拖动**：明途那颗是可以拖着挪的球，但这里是导航栏，
+ * 挪到屏幕中间会挡住内容；固定在拇指够得到的地方更稳。键盘弹起时整条淡出。
+ */
+/**
+ * 悬浮导航栏的开关（2026-12-10）。
+ *
+ * 单独拎一个对象，是因为拨开关的地方（设置页）与读它的地方（Shell）不在同一棵子树里 ——
+ * `remember` 管不到跨页的状态。`ready` 只用来做一次「首次从偏好里读」的兜底，
+ * 之后一律以这里为准；写回偏好仍在调用方（设置页）做。
+ */
+internal object FloatNavPref {
+    var on by mutableStateOf(false)
+    var ready = false
+}
+
+@Composable
+private fun FloatNavBar(current: Route, items: List<TabItem>, onPick: (Route.Tab) -> Unit) {
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 3.dp,
+        shadowElevation = 12.dp,
+        modifier = Modifier
+            .padding(bottom = 10.dp)
+            .navigationBarsPadding()
+            .widthIn(max = 380.dp)
+            .semantics { contentDescription = "悬浮导航栏" }
+    ) {
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)
+        ) {
+            items.forEach { t ->
+                val selected = current == t.route
+                androidx.compose.foundation.layout.Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                        .then(
+                            if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+                            else Modifier
+                        )
+                        .clickable { onPick(t.route) }
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .semantics { this.selected = selected }
+                ) {
+                    Icon(
+                        t.icon,
+                        contentDescription = t.label,
+                        tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        t.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}

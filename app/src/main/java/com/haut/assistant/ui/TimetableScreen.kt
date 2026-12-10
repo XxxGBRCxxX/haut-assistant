@@ -206,8 +206,18 @@ fun TimetableScreen(vm: RootViewModel) {
         if (w > 0 && w != week) vm.setWeek(w)
     }
 
-    val all by remember(accountId) { vm.repo.timetable.observeCourses(accountId) }
-        .collectAsState(initial = emptyList())
+    // 首帧空态（2026-12-10，9.46 交接文档记的那条）：
+    // Room 的 Flow 在查询回来之前一帧数据都没有，`collectAsState(initial = emptyList())`
+    // 于是先把「还没有拉过课表 / 0 门课」画出来，冷启动时会假空 2~4 秒。
+    // 这里自己收：**null = 还没读到**，空表 = 真的一门课都没有 —— 两件事不许混。
+    var allOrNull by remember(accountId) { mutableStateOf<List<Course>?>(null) }
+    LaunchedEffect(accountId) {
+        vm.repo.timetable.observeCourses(accountId).collect { allOrNull = it }
+    }
+    // 光有 null 哨兵不够：账号还没读出来时 accountId 是 0，查询账号 0 的课**本来就返回空表**，
+    // 那一帧会被当成「真没有课」（横屏旋转后复现过）。所以要同时要求 accountId > 0。
+    val loaded = allOrNull != null && accountId > 0L
+    val all = allOrNull ?: emptyList()
     val courses = remember(all, semester.key) {
         all.filter { it.semester.key == semester.key }
     }
@@ -672,13 +682,14 @@ fun TimetableScreen(vm: RootViewModel) {
             // 节次时间轴一个像素都没有 —— 而用户打开课表最想知道的往往就是
             // 「现在第几节、几点上课、几点下课」，哪怕这一周（或者这个学期）一节没排。
             // 现在只把提示缩成上面一小块，剩下的高度全给课表：课程格子是空的，时间轴照常。
-            if (courses.isEmpty()) {
+            if (loaded && courses.isEmpty()) {
                 NoCourseHint(
                     title = if (vm.ui.loggedIn) "这门学期还没有课" else "还没有拉过课表",
                     hint = "点下面的按钮，从教务把课表拉下来；也可以用手动加课自己排。" +
                         "本机存的课都在「" + semester.label + "」这一学期里找。" +
                         "下面这张表里没有课格子，但左边每一节的起止时刻照常显示。",
-                    onPull = { pull() }
+                    onPull = { pull() },
+                    compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 520
                 )
             }
             // 纵向滚动交给 WeekGrid 自己（它同时管着「打开就定位到今天」与课间行的排布）。
@@ -703,7 +714,7 @@ fun TimetableScreen(vm: RootViewModel) {
             // 删掉的理由：配色规则是「同一门课永远同一个颜色」，用户看两张表就能看出来，
             // 而课表一屏本来就要塞下八节，这一行白占 24dp；配色本身的判据在 CourseColors
             // 里单测钉着，不靠界面上这句话解释。
-            CourseCountLine(courses = courses, cells = cells.size, week = week)
+            CourseCountLine(courses = courses, cells = cells.size, week = week, loaded = loaded)
         }
     }
 
@@ -788,19 +799,23 @@ fun TimetableScreen(vm: RootViewModel) {
  * 因为刷新那颗 ⟳ 现在在顶栏、而按钮就在眼前）。
  */
 @Composable
-private fun NoCourseHint(title: String, hint: String, onPull: () -> Unit) {
+private fun NoCourseHint(title: String, hint: String, onPull: () -> Unit, compact: Boolean = false) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Text(title, style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = hint,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        // 横屏只有四百多 dp 高：这几行说明会把下面的课表挤到只剩一行（横屏实测）。
+        // 紧凑模式只留标题与按钮，说明本来就写在「怎么拉课表」那一页里。
+        if (!compact) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Spacer(Modifier.height(8.dp))
         Button(onClick = onPull) { Text("从教务拉课表") }
     }
@@ -956,17 +971,19 @@ private fun ConflictStrip(conflicts: List<TimeEngine.Conflict>, onExplain: () ->
 }
 
 @Composable
-private fun CourseCountLine(courses: List<Course>, cells: Int, week: Int) {
+private fun CourseCountLine(courses: List<Course>, cells: Int, week: Int, loaded: Boolean = true) {
     val localCount = courses.count { it.isLocal }
     Text(
-        text = buildString {
+        // 还没读到就别说「0 门课」：这是一句**会让人以为数据丢了**的话。
+        text = if (!loaded) "正在读取本机课表…" else buildString {
             append("这一学期 ${courses.size} 门课，本页画了 $cells 个时段")
             if (localCount > 0) append("；其中 $localCount 门是自己加的")
             if (week > 0) append("；只显示第 $week 周有课的时段")
         },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            // 右侧留出右下角那颗 ＋ 的宽度（56dp + 边距），窄屏上这行字才不会压到它下面
+            .padding(start = 12.dp, end = 76.dp, top = 6.dp, bottom = 6.dp),
         fontSize = 11.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

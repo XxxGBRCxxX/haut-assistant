@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -96,6 +97,13 @@ fun GdPage(
     /** 紧凑栏的高度（默认 44dp；课表页用 36dp，用户要求再薄一点）。 */
     compactBarHeight: androidx.compose.ui.unit.Dp = 44.dp,
     /**
+     * 整条顶栏不画（2026-12-10）。
+     *
+     * 只有一种用法：**横屏 + 键盘弹起**的对话页 —— 800×360dp 里键盘吃掉两百多 dp，
+     * 顶栏那 56dp 正好是「消息区还剩多少」的全部。竖屏、平板都不该打开它。
+     */
+    hideBar: Boolean = false,
+    /**
      * 紧凑栏里**标题左边**的动作（现在只有 AI 页的搜索用）。
      * 放这儿而不是塞进 [actions]，是因为用户要求「搜索框挪到左上角」——
      * 左上角就是返回箭头右边那一格，和右上角的三颗动作分开。
@@ -122,6 +130,7 @@ fun GdPage(
         topBar = {
             // 标题栏 + （可选）子分页：两行都在 topBar 里，Scaffold 的 inner padding 会把它们一起算进去，
             // 页面内容自然落在第二行下面
+            if (hideBar) return@Scaffold
             androidx.compose.foundation.layout.Column {
             if (compactBar) {
                 // 紧凑栏：44dp（Material 默认 64dp）。状态栏内边距由 statusBarsPadding 出，
@@ -162,6 +171,10 @@ fun GdPage(
                     brush = barBrush,
                     borderColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.20f)
                 ),
+                // 顶栏压到 56dp（2026-12-10 Phase 6）：Material 默认 64dp，比 LSPosed / Magisk
+                // 的大标题栏厚一截，页面内容要往下躲 8dp。标题字号不缩 —— 缩字号省高度
+                // 会把「一级页标题」压成「正文」，认不出这是哪一页。
+                expandedHeight = 56.dp,
                 title = { Text(title, maxLines = 1) },
                 navigationIcon = {
                     if (onBack != null) {

@@ -13,8 +13,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
@@ -88,6 +92,10 @@ fun NetLogScreen(onBack: () -> Unit) {
 
     // 日志分格（2026-12-01）：0 网络 / 1 软件 / 2 崩溃；切换在底部导航栏
     var logTab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+
+    // 日志筛选（2026-12-10）：类别 + 搜索词。判据在 [NetLogFilter] 里，页面只负责画。
+    var filter by remember { mutableStateOf(NetLogFilter.Kind.ALL) }
+    var query by remember { mutableStateOf("") }
 
     GdPage(title = "日志", onBack = onBack) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
@@ -597,16 +605,53 @@ fun NetLogScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            // ---- 筛选（2026-12-10）：三个类别 + 一个搜索框。
+            // 排在一排可横向滚动，窄屏上不会把「慢于 1 秒」挤成两行。
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for (k in NetLogFilter.Kind.entries) {
+                    FilterChip(
+                        selected = filter == k,
+                        onClick = { filter = k },
+                        label = { Text(k.label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer
+                        )
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                label = { Text("搜网址 / 平台 / 方法") },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // 先把整份（最多 200 条）过一遍，再截展示条数 —— 否则「出错」只会从最近 30 条里找，
+            // 更早那条 500 永远翻不到。
+            val allRows = NetLog.latest(NetLog.MAX)
+            val rows = NetLogFilter.apply(allRows, filter, query, limit = shown)
+            Text(
+                text = NetLogFilter.countText(rows.size, allRows.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(6.dp))
 
-            val rows = NetLog.latest(shown)
             if (rows.isEmpty()) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "还没有记录。\n去用一下「查课表」「发验证码」这类要联网的功能，再回来看。",
+                        text = NetLogFilter.emptyText(filter, query, allRows.size),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(14.dp)
                     )

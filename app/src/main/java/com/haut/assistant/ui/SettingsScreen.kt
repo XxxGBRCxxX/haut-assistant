@@ -98,10 +98,18 @@ fun SettingsScreen(
      * 返回该回「功能」格，而不是把整个「更多」页弹掉。
      */
     onBack: (() -> Unit)? = null,
+    /**
+     * 只看某一个分类（2026-12-10 拆页）。
+     *
+     * `null` = 分类总览（九张卡）；非 null = 只画那一段，见 [Route.SettingsCat]。
+     */
+    cat: String? = null,
 ) {
     val ctx = LocalContext.current
     // 初值读一次；只有这一项在本页会被改，所以它是 state，别的用 remember 存值就够
     var dynamic by remember { mutableStateOf(Prefs.dynamicColor(ctx)) }
+    // 悬浮导航栏（2026-12-10，参考明途助手）：开着时底部主栏换成浮在内容上方的一颗胶囊
+    var floatNavOn by remember { mutableStateOf(Prefs.floatNav(ctx)) }
     // 课表页要不要把课间休息画出来（默认 true）。它只影响课表的画法，与主题无关。
     var showBreaks by remember { mutableStateOf(Prefs.showBreaks(ctx)) }
     // 每天自动检查考试安排、有新安排就通知（默认 true，见 exam/ExamCheck）
@@ -122,11 +130,11 @@ fun SettingsScreen(
     val rule = vm.ui.timeRule
 
     val backAction: () -> Unit = onBack ?: { vm.nav.back() }
-    GdPage(title = "设置", onBack = backAction) { inner ->
+    GdPage(title = cat?.let { settingsCatTitle(it) } ?: "设置", onBack = backAction) { inner ->
         // 这一页很长（课表 / 抢课 / 外观 / 通知 / 图书馆 / 其他 / 关于）。「账号」与
         // 「登录与安全」两段 2026-10-16 搬去了「更多 → 账号」，见类头。
         // 这一层按页存档：从「更多」那一格切走再回来，滚到哪儿还在。
-        PageScrollHost("设置") {
+        PageScrollHost("设置:" + (cat ?: "hub")) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -134,8 +142,14 @@ fun SettingsScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
             ) {
+                // 分类总览（2026-12-10）：九张卡，点哪张只看那一段。
+                if (cat == null) {
+                    SettingsHub(onOpen = { vm.nav.push(Route.SettingsCat(it)) })
+                }
+
                 // ---------------------------------------------------------- 课表
-                GdSection("课表")
+                if (cat == "timetable") {
+                // 分类标题由顶栏显示（2026-12-10 拆页），这里不再重复一行
                 GdInfoCard {
                     GdLinkRow(title = "上课时间") { vm.nav.push(Route.TimeRulePage) }
                     GdLinkRow(title = "课前提醒") { vm.nav.push(Route.Reminders) }
@@ -187,19 +201,25 @@ fun SettingsScreen(
                     )
                 }
     
+                }
+
                 // ---------------------------------------------------------- 抢课
                 // 两行包一张卡：与上面「课表」那一节的形状一致（原来两行裸摆，
                 // 更下面「通知」那两行又在卡里，同一页里两套形状看着像两页）。
-                GdSection("抢课")
+                if (cat == "grab") {
+                // 分类标题由顶栏显示（2026-12-10 拆页），这里不再重复一行
                 GdInfoCard {
                     GdLinkRow(title = "抢课设置") { vm.nav.push(Route.GrabRules) }
                     GdLinkRow(title = "抢课任务") { vm.nav.push(Route.GrabTasks) }
                 }
     
+                }
+
                 // ---------------------------------------------------------- 工大 AI 与悬浮窗
                 // 2026-11-30 用户要求：「软件 AI 的设置全放到全局设置」。
                 // 这里只放最常用的两个开关，模式/档位/授权/无障碍/能力自检在 AI 页右上角那颗齿轮里。
-                GdSection("工大 AI")
+                if (cat == "ai") {
+                // 分类标题由顶栏显示（2026-12-10 拆页），这里不再重复一行
                 GdInfoCard {
                     var ballOn by androidx.compose.runtime.remember {
                         androidx.compose.runtime.mutableStateOf(Prefs.floatingBallOn(ctx))
@@ -282,10 +302,13 @@ fun SettingsScreen(
                     )
                 }
 
+                }
+
                 // ---------------------------------------------------------- 外观
                 // 「主题」那一行与「动态取色」那个开关是同一件事（换成什么样），
                 // 所以也收进一张卡、开关走共用的 GdSwitchRow（56dp 起，与链接行等高）。
-                GdSection("外观")
+                if (cat == "look") {
+                // 分类标题由顶栏显示（2026-12-10 拆页），这里不再重复一行
                 GdInfoCard {
                     GdLinkRow(title = "主题", value = themeModeLabel(themeMode)) { vm.nav.push(Route.Theme) }
                     // 动态取色：Android 12 以下系统没有这套取色能力，拨了也不会变
@@ -307,13 +330,28 @@ fun SettingsScreen(
                         // Android 12 以下系统没有这套取色能力：这一行照画、拨不动（说明里写了原因）
                         enabled = supportsDynamic
                     )
+                    GdSwitchRow(
+                        label = "悬浮导航栏",
+                        description = "打开后底部那条栏不再占位置，改成浮在内容上方的一颗小胶囊；" +
+                            "省下最下面那一条给内容，手指也不用伸到屏幕最底边。",
+                        checked = floatNavOn,
+                        onCheckedChange = { on ->
+                            floatNavOn = on
+                            Prefs.setFloatNav(ctx, on)
+                            // Shell 读的是这个对象（跨页状态不能用 remember 传）
+                            FloatNavPref.on = on
+                        }
+                    )
                 }
     
+                }
+
                 // ---------------------------------------------------------- 通知
                 // 「权限说明」那一页第一次启动时会自己弹一次；之后想再看一遍（或者去系统设置里
                 // 补授权之前想确认一下我们到底要什么）就得从这一页进 —— 上一批做那一页时，
                 // 它其实没有入口，路是死的。
-                GdSection("通知")
+                if (cat == "notify") {
+                // 分类标题由顶栏显示（2026-12-10 拆页），这里不再重复一行
                 GdInfoCard {
                     GdLinkRow(title = "权限说明") { vm.nav.push(Route.Permissions) }
                 }
@@ -394,12 +432,15 @@ fun SettingsScreen(
                     }
                 }
     
+                }
+
                 // ---------------------------------------------------------- 图书馆
                 // 用户 2026-10-15 点名要的：约上座位之后，如果自己在定的分钟数之内还没到馆（还没签到），
                 // 就由这台手机替他把预约取消掉。判据与文案在纯逻辑 `assistant/BookWatch.kt` 里
                 // （**只取消状态明确是「已预约」的那些**，已签到/临时离开/已收场的一律不碰），
                 // 闹钟由 `assistant/BookAlarm.kt` 排 —— 这一页只负责改那个分钟数并把闹钟重排一次。
-                GdSection("图书馆")
+                if (cat == "lib") {
+                // 分类标题由顶栏显示（2026-12-10 拆页），这里不再重复一行
                 GdInfoCard {
                     Text("到点没来就取消预约", style = MaterialTheme.typography.bodyLarge)
                     Spacer(Modifier.height(4.dp))
@@ -486,26 +527,37 @@ fun SettingsScreen(
                     )
                 }
     
+                }
+
                 // ---------------------------------------------------------- 其他
                 // 「局域网传文件」：同一个 WiFi 下的两台设备互传文件。放这一节而不是「图书馆」
                 // 那一节 —— 它跟借书一点关系都没有，塞进去只会让人去图书馆里找网络功能。
                 // 一页只有这一个入口（见 `ui/Nav.kt` 的 `Route.Transfer` 注释）。
-                GdSection("其他")
+                if (cat == "other") {
+                // 分类标题由顶栏显示（2026-12-10 拆页），这里不再重复一行
                 GdLinkRow(title = "局域网传文件") { vm.nav.push(Route.Transfer) }
+
+                }
 
                 // ---------------------------------------------------------- 调试
                 // 排查「点了没反应」这类问题用：把每一次网络请求的收发都摆出来，
                 // 能导出成文件、能直接分享（里面的 token 与手机号已打码）。
-                GdSection("调试")
+                if (cat == "debug") {
+                // 分类标题由顶栏显示（2026-12-10 拆页），这里不再重复一行
                 GdLinkRow(title = "日志（网络 / API / 崩溃）", value = com.haut.assistant.net.NetLog.count().toString() + " 条") {
                     vm.nav.push(Route.NetLog)
                 }
     
+                }
+
                 // ---------------------------------------------------------- 关于
                 // 关于页只从这一页进（更多页原来那行已删）；「分享」在关于页里。
-                GdSection("关于")
+                if (cat == "about") {
+                // 分类标题由顶栏显示（2026-12-10 拆页），这里不再重复一行
                 GdLinkRow(title = "关于HAUT") { vm.nav.push(Route.About) }
     
+                }
+
                 Spacer(Modifier.height(32.dp))
         }
         }
@@ -515,6 +567,33 @@ fun SettingsScreen(
 // 原来这里有一个本页私有的 `LinkRow`（标题 + 当前值 + 箭头）。2026-10-16 起那一行挪进
 // `ui/common/GdUi.kt` 叫 GdLinkRow —— 「更多 → 账号」那一格也要摆同样的行，
 // 两页各留一份早晚会长歪（一边 56dp、一边 48dp）。本页的调用点全部换成 GdLinkRow。
+
+/**
+ * 设置分类总览（2026-12-10）。
+ *
+ * 为什么是「一行分类、点进去再看」而不是九张彩色格子：设置页的大部分改动是低频的，
+ * 真正高频的只有「外观 / 通知 / 图书馆」三样 —— 把九样都做成大格子，反而把这三样淹了。
+ * 一行一条、右边写当前值（能一眼看出「现在是怎么设的」），和本页原来的行样式也是同一套。
+ */
+@Composable
+private fun SettingsHub(onOpen: (String) -> Unit) {
+    val rows = listOf(
+        Triple("timetable", "课表", "上课时间、课前提醒"),
+        Triple("grab", "抢课", "选课季的狂点参数"),
+        Triple("ai", "工大 AI", "润色、思考、工具开关"),
+        Triple("look", "外观", "主题、取色、悬浮导航栏"),
+        Triple("notify", "通知", "考试、签到、设备与下载提醒"),
+        Triple("lib", "图书馆", "座位、研间、续借天数"),
+        Triple("other", "其他", "局域网传文件等零散入口"),
+        Triple("debug", "调试", "请求日志、导出"),
+        Triple("about", "关于", "版本、更新日志、分享")
+    )
+    GdInfoCard {
+        rows.forEach { (id, title, sub) ->
+            GdLinkRow(title = title, value = sub) { onOpen(id) }
+        }
+    }
+}
 
 /** 「主题」那一行右侧显示的文字。认不出的模式按跟随系统显示（与 [Prefs] 的回落一致）。 */
 private fun themeModeLabel(mode: String): String = when (mode) {

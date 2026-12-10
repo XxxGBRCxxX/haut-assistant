@@ -343,7 +343,6 @@ object OpenRoute {
     const val A11Y = "a11y"
 
     /** 直接进快递查询（2026-12-08，消息中心的「快递动了」点进来）。 */
-    const val EXPRESS = "express"
 
     /** 直接进「场地预约」计划页（2026-12-08，到点提醒的落地页）。 */
     const val RESERVE = "reserve"

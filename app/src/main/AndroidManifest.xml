@@ -27,6 +27,13 @@
       `queryIntentActivities(ACTION_MAIN + CATEGORY_LAUNCHER)` 能列出桌面上能点的那些应用，
       而 `getLaunchIntentForPackage` 只在已可见的包里找。看不到的包一律当「没装」，如实说。
     -->
+    <!--
+      取件码（2026-12-10）：取件码只出现在「驿站/柜机的短信」和菜鸟/丰巢 App 里，
+      后者要私有接口（免 key 那条路已证实拿不到），所以短信是唯一真实的本地来源。
+      只读 Sms.Inbox 的 address/body/date，不上传；用户不授权时功能直接不可用，不偷读。
+    -->
+    <!-- 读短信不要求设备带电话功能（平板/ChromeOS 也能装，只是这类设备收不到短信） -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -413,6 +420,8 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+
 
 
         <!-- 定时任务到点（2026-12-01）：AlarmManager 发广播到这里 -->

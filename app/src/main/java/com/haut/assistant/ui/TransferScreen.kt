@@ -4,6 +4,10 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,7 +36,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -255,7 +261,13 @@ fun TransferScreen(vm: RootViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
-                Button(onClick = { pickFile.launch(arrayOf("*/*")) }) { Text("挑一个文件") }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { pickFile.launch(arrayOf("*/*")) }) { Text("挑一个文件") }
+                    // 「停止」原来藏在列表下面，要滚到才有；跟主按钮并排，随时能停
+                    if (serverOn) {
+                        OutlinedButton(onClick = { stopServer() }) { Text("停止") }
+                    }
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = TransferText.MORE_PICK_HINT,
@@ -301,10 +313,6 @@ fun TransferScreen(vm: RootViewModel) {
                             }
                         }
                     }
-                    if (serverOn) {
-                        Spacer(Modifier.height(4.dp))
-                        OutlinedButton(onClick = { stopServer() }) { Text("停止") }
-                    }
                 }
 
                 if (startNote.isNotBlank()) {
@@ -340,11 +348,22 @@ fun TransferScreen(vm: RootViewModel) {
                             Spacer(Modifier.height(10.dp))
                             val bmp = qr
                             if (bmp != null) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = "二维码，另一台设备的相机扫它可以打开这个地址",
-                                    modifier = Modifier.size(200.dp)
-                                )
+                                // 二维码永远是黑码白底：直接贴在主题色卡上，深色模式下会糊成一片。
+                                // 所以固定套一层白底圆角，外面再居中。
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "二维码，另一台设备的相机扫它可以打开这个地址",
+                                        modifier = Modifier
+                                            .size(200.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color.White)
+                                            .padding(10.dp)
+                                    )
+                                }
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = TransferText.QR_NOTE,
