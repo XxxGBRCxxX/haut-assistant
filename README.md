@@ -8,14 +8,14 @@
 
 ## 简介
 
-河南工业大学在校生的第三方教务与校园助手，Android 原生应用，Kotlin + Compose，当前 Alpha 9.31。课表、成绩、抢课、教务十六个页面、图书馆约座与签到、学习通签到、校园跑、场馆、宿舍水电、快递、校园网与消息中心都在一部手机里，另有一个真能动手的 AI：点屏幕、读写文件、跑 Python、接 MCP。请求直连学校系统，账号密码用 Keystore 加密存在本机。
+河南工业大学在校生的第三方教务与校园助手，Android 原生应用，Kotlin + Compose，当前 Alpha 9.59。课表、成绩、抢课、教务十六个页面、图书馆约座与签到、学习通签到、校园跑、场馆、宿舍水电、快递、校园网与消息中心都在一部手机里，另有一个真能动手的 AI：点屏幕、读写文件、跑 Python、接 MCP。请求直连学校系统，账号密码用 Keystore 加密存在本机。
 
 **要点**
 
 - 请求直接从手机发往学校系统，不经第三方中转，账号密码不出本机。
 - 一个账号一套会话，Cookie 按路径最长优先，漏挂就全发不出去。
 - AI 侧不止会聊：工具调用、先计划后执行、定时任务与通话转写都接进来了。
-- 单测 4010 项、292 个测试类，解析与绩点这类纯逻辑层都能脱离设备跑。
+- 单测 4008 项、293 个测试类，解析与绩点这类纯逻辑层都能脱离设备跑。
 - 9.31 起输入区可按住说话，松手转文字发出，AI 正忙时自动排队。
 
 ## 功能（共 74 项）
@@ -171,16 +171,16 @@
 本仓库自带可运行成品：
 
 ```
-https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.32.0.apk
+https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.59.0.apk
 ```
 
-[点此直接下载](https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.32.0.apk)（28,311,256 字节 / 27.0 MB）—— 也可以到仓库 dist/ 目录自己取。
+[点此直接下载](https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.59.0.apk)（28,327,692 字节 / 27.0 MB）—— 也可以到仓库 dist/ 目录自己取。
 
 ```
-SHA256  800e57d2f74d1602349c6835754011af5fcb77d1a2abb4051c49eba03f64cb81
+SHA256  a2214aad801bf9306c7823777885103d00f2b32792a8f96ad56a53f3db062cbd
 ```
 
-更新于 2026-12-10（文件在仓库里最后一次变化的时间）。
+更新于 2026-12-11（文件在仓库里最后一次变化的时间）。
 
 打不开 GitHub 时把下载地址套一层镜像：`https://gh-proxy.com/` + 原地址（服务器直出）。
 
@@ -249,7 +249,7 @@ gradlew assembleDebug
 
 ## 现状与已知不足
 
-Alpha 9.31 可日常用，27 个路由、单测 4010 项全过；不足是 lint 还留 5 个 error，语音识别与 AI 代操作只在模拟器验过。
+Alpha 9.59 可日常用，27 个路由、单测 4008 项全过；不足是 lint 还留 5 个 error，语音识别与 AI 代操作只在模拟器验过。
 
 ## 交流
 
