@@ -63,6 +63,31 @@ object XxtSession {
         return nowMs - saved.savedAt <= MAX_AGE_MS
     }
 
+    /**
+     * 这份请求头是不是「齐的」——必须含非空的 `_uid` 与 `fid`（2026-12-11）。
+     *
+     * 为什么单独判：课程列表接口只看这两样。少了任何一样，服务端会回
+     * `{"result":0,"msg":"请先登录"}`，界面就会说「拉不到课程」——
+     * 而真正的原因是**存下来的会话本来就不全**（老版本存过一份只有 `_d` 的头）。
+     * 这种会话不该被当成「登录态已恢复」，而该让用户重登一次。
+     */
+    fun complete(header: String): Boolean {
+        if (header.isBlank()) return false
+        var uid = false
+        var fid = false
+        for (part in header.split(";")) {
+            val kv = part.trim()
+            val eq = kv.indexOf('=')
+            if (eq <= 0) continue
+            val name = kv.substring(0, eq).trim()
+            val value = kv.substring(eq + 1).trim()
+            if (value.isEmpty()) continue
+            if (name == "_uid") uid = true
+            if (name == "fid") fid = true
+        }
+        return uid && fid
+    }
+
     /** 给界面看的一句状态（自动签到那边会显示）。 */
     fun describe(saved: Saved?, nowMs: Long): String = when {
         saved == null -> "没有存下来的学习通会话，自动签到会失败；去「账号」页登录一次"

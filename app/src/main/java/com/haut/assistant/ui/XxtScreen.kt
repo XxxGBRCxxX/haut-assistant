@@ -108,6 +108,14 @@ private data class XxtAct(
     val courseName: String = "",
     /** 开始时刻（毫秒）；0 = 不知道。排序用。 */
     val startMs: Long = 0L,
+    /**
+     * 这条活动属于哪门课（2026-12-11 补）。
+     *
+     * 合并表里每条来自不同课程，点进去签到时**必须带着它自己的 id** ——
+     * 以前只从「当前选中的课」取，选着「全部课程」时就是空串，服务端记不上这门课。
+     */
+    val courseId: String = "",
+    val classId: String = "",
 )
 
 @Composable
@@ -129,6 +137,15 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
 
     var activeId by remember { mutableStateOf("") }
     var activeTitle by remember { mutableStateOf("") }
+
+    /**
+     * 「这条活动属于哪门课」——点「所有课程的签到」里的一行时记下来（2026-12-11）。
+     *
+     * 为什么不能只看 `courseIdx`：那张合并表里同时列着十几门课的签到，
+     * 用户的 chip 往往还停在「全部课程」（courseIdx = -1），此时 courseId 是空串。
+     */
+    var pickedCourseId by remember { mutableStateOf("") }
+    var pickedClassId by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(Kind.NORMAL) }
     var lat by remember { mutableStateOf("34.8060") }
     var lon by remember { mutableStateOf("113.5640") }
@@ -149,6 +166,15 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
     var autoTried by remember { mutableStateOf(false) }
 
     /**
+     * 「登录态刚恢复，顺手把课程也拉一次」（2026-12-11 用户报的第一个问题）。
+     *
+     * 以前自动登录只恢复 Cookie 就结束了：页面看着像登录好了，
+     * 但课程列表还是空的，用户点「刷新（拉课程 + 拉签到）」只会被告知「还没拉到课程」——
+     * 于是「自动登录之后拉不到课程」。现在恢复完就自动拉一次。
+     */
+    var wantCourses by remember { mutableStateOf(false) }
+
+    /**
      * 进页面自动登录（2026-12-11）。
      *
      * 两步，顺序不能反：
@@ -163,13 +189,19 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
         if (list.isEmpty()) return
         val primary = Prefs.xxtUname(ctx).ifBlank { list.first().uname }
         val saved = com.haut.assistant.xxt.XxtAccountStore.session(ctx, primary)
-        if (saved != null && saved.header.isNotBlank() && api.importSession(saved.header) > 0) {
+        // **会话得是齐的**（含 _uid 与 fid）才敢说「已恢复」：否则课程接口只会回「请先登录」
+        if (saved != null &&
+            com.haut.assistant.net.api.XxtSession.complete(saved.header) &&
+            api.importSession(saved.header) > 0
+        ) {
             profile = XxtApi.Profile(saved.uid, saved.fid, "")
-            notice = "已恢复 " + com.haut.assistant.xxt.XxtAccount.maskPhone(primary) + " 的登录态"
+            notice = "已恢复 " + com.haut.assistant.xxt.XxtAccount.maskPhone(primary) + " 的登录态，正在拉课程…"
+            wantCourses = true
         }
         val pend = list.filter { acc ->
-            com.haut.assistant.xxt.XxtAccountStore.session(ctx, acc.uname) == null &&
-                com.haut.assistant.data.prefs.SecureStore.passwordOf(ctx, acc.uname).isNotBlank()
+            val sess = com.haut.assistant.xxt.XxtAccountStore.session(ctx, acc.uname)
+            val good = sess != null && com.haut.assistant.net.api.XxtSession.complete(sess.header)
+            !good && com.haut.assistant.data.prefs.SecureStore.passwordOf(ctx, acc.uname).isNotBlank()
         }
         if (pend.isEmpty()) {
             acctTick++
@@ -201,6 +233,7 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                     if (acc.uname == primary) {
                         api.importSession(got.second)
                         profile = got.first
+                        wantCourses = true
                     }
                     ok++
                     notice = "自动登录 " + ok + "/" + pend.size + "…"
@@ -323,6 +356,14 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
         }
     }
 
+    // 自动登录一恢复完就拉一次课程（放在 reloadCourses 之后：Kotlin 局部函数要先声明）
+    LaunchedEffect(wantCourses) {
+        if (wantCourses) {
+            wantCourses = false
+            reloadCourses()
+        }
+    }
+
     fun loadActs() {
         val sid = signApi()
         val course = courses.getOrNull(courseIdx)
@@ -334,7 +375,7 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
             val r = withContext(Dispatchers.IO) { sid.activeList(course.courseId, course.classId) }
             when (r) {
                 is NetResult.Ok -> {
-                    acts = parseActs(r.data)
+                    acts = parseActs(r.data, courseId = course?.courseId.orEmpty(), classId = course?.classId.orEmpty())
                     notice = if (acts.isEmpty()) "这门课现在没有活动（或者都已经结束了）。" else "共 " + acts.size + " 条活动"
                 }
                 else -> notice = "查活动没成功：" + r.message("未知原因")
@@ -432,7 +473,7 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                 notice = com.haut.assistant.xxt.XxtSignList.progressText(i + 1, total, c.name)
                 val r = withContext(Dispatchers.IO) { sid.activeList(c.courseId, c.classId) }
                 if (r is NetResult.Ok) {
-                    val rows = parseActs(r.data, c.name).filter {
+                    val rows = parseActs(r.data, c.name, c.courseId, c.classId).filter {
                         com.haut.assistant.xxt.XxtSignList.isSign(it.typeLabel, it.title)
                     }
                     merged.addAll(rows)
@@ -695,6 +736,13 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                     signLon = b
                 }
             }
+            val ids = com.haut.assistant.xxt.SignTarget.of(
+                actCourseId = pickedCourseId,
+                actClassId = pickedClassId,
+                pickedCourseId = course?.courseId.orEmpty(),
+                pickedClassId = course?.classId.orEmpty()
+            )
+            if (ids.courseId.isBlank()) notice = com.haut.assistant.xxt.SignTarget.missingHint(ids)
             val r = withContext(Dispatchers.IO) {
                 sid.sign(
                     kind = kind,
@@ -707,8 +755,8 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                     enc = qrEnc,
                     // GoodSign 的每种签到都带 uid（2026-11-11 对照出来的）
                     uid = p.uid,
-                    courseId = course?.courseId.orEmpty(),
-                    classId = course?.classId.orEmpty(),
+                    courseId = ids.courseId,
+                    classId = ids.classId,
                     name = p.name,
                 )
             }
@@ -780,6 +828,9 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                         onPick = { a ->
                             activeId = a.id
                             activeTitle = a.title
+                            // 把这条活动自己的课程带过去（2026-12-11）：否则「全部课程」下签到不带 courseId
+                            pickedCourseId = a.courseId
+                            pickedClassId = a.classId
                             tab = 2
                         },
                     )
@@ -1677,7 +1728,12 @@ private fun PresetChip(label: String, a: String, b: String, onPick: (String, Str
  * 回包形状：`data.activeList[]`，每条有 `id` / `nameOne` / `nameTwo` / `startTime` /
  * `activeType`（或 `type`）/ `status`（或 `state`）。**认不出的一律跳过，不猜**。
  */
-private fun parseActs(root: org.json.JSONObject, courseName: String = ""): List<XxtAct> {
+private fun parseActs(
+    root: org.json.JSONObject,
+    courseName: String = "",
+    courseId: String = "",
+    classId: String = ""
+): List<XxtAct> {
     val data = root.optJSONObject("data") ?: root
     val arr = data.optJSONArray("activeList")
         ?: data.optJSONArray("list")
@@ -1708,6 +1764,8 @@ private fun parseActs(root: org.json.JSONObject, courseName: String = ""): List<
                 typeLabel = typeLabelOf(typeRaw),
                 state = state,
                 courseName = courseName,
+                courseId = courseId,
+                classId = classId,
                 startMs = startMs,
             )
         )

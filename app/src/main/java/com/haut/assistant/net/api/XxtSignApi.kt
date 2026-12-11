@@ -448,9 +448,29 @@ class XxtSignApi(
             classId = classId,
             name = name
         )
-        val (body, err) = hit(url)
-        if (err != null) return NetResult.Failed(err, null)
-        val text = body.orEmpty()
+        var reply = request(url)
+        // 带上 `name=中文姓名` 时个别网络会被 WAF 拦成整页 HTML（2026-12-11）。
+        // 遇到这种情况**去掉 name 再试一次**：课程 id 才是服务端要的，姓名不是必需品。
+        if (reply.html && name.isNotBlank()) {
+            val again = request(
+                stuSignUrl(
+                    activeId = id, address = address, latitude = latitude, longitude = longitude,
+                    objectId = objectId, fid = fid, enc = enc, uid = uid,
+                    courseId = courseId, classId = classId, name = ""
+                )
+            )
+            if (!again.html) reply = again
+        }
+        if (reply.err != null) {
+            // 仍是 HTML：这是「身份/风控」问题，不是参数问题，界面要引导去重登
+            if (reply.html) {
+                return NetResult.NeedLogin(
+                    "签到接口回了一整页网页：登录态可能已经失效（或被风控拦了）。去「账号」页重新登录一次再签。"
+                )
+            }
+            return NetResult.Failed(reply.err!!, null)
+        }
+        val text = reply.body.orEmpty()
         // 未登录是「换个身份重来」，不是「这次失败」：单独报出来，界面才好引导去重登
         if (isLoggedOutReply(text)) {
             return NetResult.NeedLogin("签到接口说没登录（服务器原话：「" + text.trim().take(60) + "」）")
@@ -579,33 +599,59 @@ class XxtSignApi(
 
     // ────────── 内部 ──────────
 
-    private fun hit(url: String): Pair<String?, String?> = hit(url, NATIVE_UA)
+    private fun hit(url: String): Pair<String?, String?> {
+        val r = request(url)
+        return Pair(r.body, r.err)
+    }
+
+    /**
+     * 一次请求的原始结果（2026-12-11 加）。
+     *
+     * 多一个 [html] 位：`stuSignajax` 在**登录态失效或触发风控**时会回整页 HTML
+     * （登录页 / 拦截页），而老代码把它压成一句「路径不对或没登录」，
+     * 用户看到的却是「签到返回一段网页」。现在能把这两种情况分开说，
+     * 也给了 [sign] 一次「去掉中文参数重试」的机会 —— 带 `name=张三` 的 URL
+     * 更容易被 WAF 拦成 HTML 页。
+     */
+    private class Reply(val body: String?, val err: String?, val html: Boolean)
 
     /** 同 [hit]，但可以换 UA（活动列表第二条路要 iOS 那串）。 */
     private fun hit(url: String, ua: String): Pair<String?, String?> {
+        val r = request(url, ua)
+        return Pair(r.body, r.err)
+    }
+
+    /**
+     * 真正发请求的地方。
+     *
+     * 比老版本多两样：
+     * - `Referer`：签到接口会校验「你是从签到页来的」，缺了容易回拦截页；
+     * - [Reply.html]：把「整页 HTML」单独标出来，让调用方能换一种参数重试。
+     */
+    private fun request(url: String, ua: String = NATIVE_UA): Reply {
         val req = Request.Builder()
             .url(url)
             .get()
             .header("User-Agent", ua)
             .header("Cookie", cookie)
             .header("Accept", "*/*")
+            .header("Referer", HOST + "/")
             .build()
         return try {
             client.newCall(req).execute().use { r ->
                 val text = r.body?.string().orEmpty()
                 if (r.code !in 200..299) {
-                    return Pair(null, "HTTP " + r.code + "：" + text.take(120))
+                    return Reply(null, "HTTP " + r.code + "：" + text.take(120), false)
                 }
-                // WAF 兜底页要认出来，别当成业务回包
-                if (text.trimStart().startsWith("<!doctype", true) ||
-                    text.trimStart().startsWith("<html", true)
-                ) {
-                    return Pair(null, "服务器回了网页而不是数据（多半是路径不对或没登录）")
-                }
-                Pair(text, null)
+                val head = text.trimStart().lowercase()
+                // WAF 兜底页要认出来，别当成业务回包（有的拦截页开头是注释或 <meta）
+                val html = head.startsWith("<!doctype") || head.startsWith("<html") ||
+                    (head.startsWith("<") && head.contains("<head")) || head.contains("<title>")
+                if (html) return Reply(null, "服务器回了网页而不是数据（多半是登录态失效或触发了风控）", true)
+                Reply(text, null, false)
             }
         } catch (e: Exception) {
-            Pair(null, "连不上学习通：" + (e.message ?: e.javaClass.simpleName))
+            Reply(null, "连不上学习通：" + (e.message ?: e.javaClass.simpleName), false)
         }
     }
 
