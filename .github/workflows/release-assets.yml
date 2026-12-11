@@ -10,33 +10,31 @@ on:
 permissions:
   contents: write
 
+# 这一条工作流只做一件事：把 dist/ 里当前的包挂到「已经存在的 Release」上。
+# 没有 Release、或者 dist 里没包，都算正常结束（退出码 0），不制造红色 ✗。
+# 之所以只留一个 job：之前用两个 job + job 级 if 分流，push 时 GitHub 会报
+# "No jobs were run" 并把整次运行标成失败（邮件里就是那张图）。
 jobs:
-  attach-new:
-    if: github.event_name == "release"
+  attach:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: 发布时把 dist 成品包挂到本次 Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.release.tag_name }}
-          files: |
-            dist/haut-assistant-9.31.0.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  attach-existing:
-    if: github.event_name != "release"
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: 给已存在的 Release 补附件（没有 Release 就跳过）
+
+      - name: 给已存在的 Release 补附件（没有就跳过）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -e
-          tag=$(gh release view --json tagName -q .tagName || true)
-          if [ -z "$tag" ]; then echo 本仓库还没有 Release，跳过; exit 0; fi
-          files=$(ls dist/*.zip dist/*.apk dist/*.exe 2>/dev/null | xargs || true)
-          if [ -z "$files" ]; then echo dist 里没有包，跳过; exit 0; fi
-          echo 补齐 $tag 的附件: $files
-          gh release upload "$tag" $files --clobber
+          set -u
+          tag=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
+          if [ -z "$tag" ]; then
+            echo "本仓库还没有 Release，跳过"
+            exit 0
+          fi
+          shopt -s nullglob
+          files=(dist/*.apk dist/*.zip dist/*.exe)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "dist 里没有包，跳过"
+            exit 0
+          fi
+          echo "补齐 $tag 的附件：${files[*]}"
+          gh release upload "$tag" "${files[@]}" --clobber
