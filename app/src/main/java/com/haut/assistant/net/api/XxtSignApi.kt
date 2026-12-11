@@ -711,13 +711,20 @@ data class SignResult(
     val ok: Boolean,
     val serverText: String,
     /** 签到方式的名字（「普通签到」「签到码签到」这样），用来拼人话 */
-    val kindLabel: String
+    val kindLabel: String,
+    /**
+     * 「两路对照」之后的结论（2026-12-11）。空 = 还没验（离线单测里就是这样）。
+     *
+     * 回包说成功不等于真签上：列表状态没变时这里会明说「不算签上」。
+     */
+    val note: String = ""
 ) {
     /** 人话总结。认不出来就照抄原文，不编「签到成功」。 */
     val human: String
         get() {
             // 「距离签到位置 37 米」是位置签到唯一能用来调坐标的反馈，单独拎出来
             val dist = Regex("距离签到位置\\s*(\\d+)\\s*米").find(serverText)?.groupValues?.get(1)
+            if (note.isNotBlank()) return note
             return when {
                 ok -> kindLabel + "：服务器说签上了"
                 serverText.contains("已签到") -> kindLabel + "：这次之前就签过了"

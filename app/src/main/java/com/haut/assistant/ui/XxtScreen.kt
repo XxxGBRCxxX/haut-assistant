@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Button
+import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -164,6 +165,9 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
     // 账号列表的「重画信号」：自动登录写进了存储，账号页要按这个值重新读一次
     var acctTick by remember { mutableStateOf(0) }
     var autoTried by remember { mutableStateOf(false) }
+    // 自测签到（2026-12-11）：粘一条课程链接，用教师账号在原页面发签到
+    var selfUrl by remember { mutableStateOf("") }
+    var selfOpen by remember { mutableStateOf(false) }
 
     /**
      * 「登录态刚恢复，顺手把课程也拉一次」（2026-12-11 用户报的第一个问题）。
@@ -761,7 +765,28 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                 )
             }
             when (r) {
-                is NetResult.Ok -> result = r.data
+                is NetResult.Ok -> {
+                    // 两路对照（2026-12-11）：回包说成功还不够，得看列表状态变没变
+                    val before = acts.firstOrNull { it.id == id }?.state.orEmpty()
+                    val after = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val list = sid.activeList(ids.courseId, ids.classId)
+                            if (list is NetResult.Ok)
+                                parseActs(list.data, course?.name.orEmpty(), ids.courseId, ids.classId)
+                            else emptyList()
+                        }.getOrNull()
+                    }?.firstOrNull { it.id == id }?.state.orEmpty()
+                    val v = com.haut.assistant.xxt.SignVerify.verdict(
+                        replyOk = r.data.ok,
+                        replyText = r.data.serverText,
+                        statusBefore = before,
+                        statusAfter = after
+                    )
+                    result = r.data.copy(note = com.haut.assistant.xxt.SignVerify.line(v, r.data.kindLabel))
+                    if (v == com.haut.assistant.xxt.SignVerify.Verdict.UNCONFIRMED) {
+                        notice = "签到列表里还是「待签到」：这次没算签上，过几秒再点一次。"
+                    }
+                }
                 else -> notice = "签到请求没发出去：" + r.message("未知原因")
             }
             // 这次二维码签成功了，就把 enc 存两分钟：同学/其它账号直接复用
@@ -794,6 +819,48 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
 
     GdPage(title = "学习通签到", onBack = { if (!nav.back()) nav.switchTab(Route.Timetable) }) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
+            // 自测签到（2026-12-11）：教师账号在自己课上发一条，再用学生身份签，
+            // 这是唯一能自己把「发布 → 识别 → 提交 → 列表状态」走通的办法。
+            if (tab == 1) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = selfUrl,
+                        onValueChange = { selfUrl = it.trim() },
+                        label = { Text("课程页链接（自测签到用）") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        val c = com.haut.assistant.xxt.SelfTest.parse(selfUrl)
+                        if (c.usable) selfOpen = true
+                        else notice = com.haut.assistant.xxt.SelfTest.hint(c)
+                    }) { Text("打开") }
+                }
+            }
+            if (selfOpen) {
+                Dialog(
+                    onDismissRequest = { selfOpen = false; loadActs() },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        EmbeddedWebScreen(
+                            page = com.haut.assistant.campus.XgxtPages.Page(
+                                key = "xxt-self",
+                                title = "课程页（发签到）",
+                                url = com.haut.assistant.xxt.SelfTest.teacherUrl(selfUrl),
+                                note = "这里是官方网页。用教师账号点「签到」发一条，关掉后回到本页点刷新，再用学生身份签。",
+                                readOnly = false,
+                                needJwCookie = false
+                            ),
+                            cookieHeader = api.cookieHeader(),
+                            onBack = { selfOpen = false; loadActs() }
+                        )
+                    }
+                }
+            }
             Box(Modifier.weight(1f)) {
                 when (tab) {
                     0 -> XxtAccountPane(
