@@ -202,6 +202,10 @@ object OpacJson {
      */
     private val LOGIN_MARKS = listOf(
         "统一身份认证",
+        // 2026-12-11（用户真机网络日志 #1/#3/#7）：未登录时 libspace 的检索接口
+        // 回的不是 JSON，而是这张只有一行字的跳转页，原文逐字是「统一认证中心跳转中...」。
+        // 不带它就会被当成「网页外壳」→ 报「格式不对」，用户看不出是没登录。
+        "统一认证中心跳转中",
         "type=\u0022password\u0022",
         "type='password'",
         "type=password",

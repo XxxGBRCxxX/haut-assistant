@@ -94,7 +94,16 @@ PHOTO_UPLOAD("拍照签到（提交图片）"),
  * 「自动」的部分在 [com.haut.assistant.xxt.QrEnc]：用户把二维码内容整段粘进来，
  * 那里自动把 enc 挑出来，不用他去找那 32 位。
  */
-QRCODE("二维码签到")
+QRCODE("二维码签到"),
+
+/**
+ * 人脸签到（`activeSort == 5`，2026-12-11 从参考实现补进来）。
+ *
+ * **本机签不了**：超星的人脸签到要求账号先在学习通里采集人脸，提交时还要活体检测，
+ * 协议层没有对应的提交路径。识别出它只为一件事 —— 别让用户以为「点了没反应」，
+ * 界面要直接说「这个得你自己在学习通里刷脸」。
+ */
+FACE("人脸签到（要在学习通里刷脸）")
 }
 
 class XxtSignApi(
@@ -112,6 +121,66 @@ class XxtSignApi(
 
         /** 通用签到入口。七种方式里有五种走这里，只是参数不同。 */
         const val PATH_STU_SIGN = "/pptSign/stuSignajax"
+
+        /**
+         * 反作弊上报链的第一步（2026-12-11 补，来自 [lihe-he/xuexitong]）。
+         *
+         * 真实 H5 在提交 `stuSignajax` 之前**必定**先跑：
+         *
+         * ```
+         * GET /pptSign/analysis?vs=1&DB_STRATEGY=RANDOM&aid=<activeId>
+         *   → 回一段 JS：$.ajax({url:'/pptSign/analysis2?...code='+'<32hex>'...})
+         * GET /pptSign/analysis2?DB_STRATEGY=RANDOM&code=<32hex>
+         *   → 回纯文本 success
+         * 等 ~500ms，再提交签到
+         * ```
+         *
+         * 跳过这段，签到可能回 `success` 但**不计入**（服务端把它当机器请求）。
+         * 之前只做了 preSign，这是签到最容易「看着成功、其实没签上」的地方。
+         */
+        const val PATH_ANALYSIS = "/pptSign/analysis"
+
+        /** 上报链的第二步（把 analysis 里抠出的 code 交回去）。 */
+        const val PATH_ANALYSIS2 = "/pptSign/analysis2"
+
+        /**
+         * `analysis2` 之后等多久再提交（毫秒）。
+         *
+         * H5 页面固定等 500ms；这里照抄，太快会被判「没有阅读过程」。
+         * 做成常量是为了单测能把它调成 0。
+         */
+        @Volatile
+        var submitDelayMs: Long = 500L
+
+        /**
+         * 从 `analysis` 返回的那段 JS 里抠出 code。
+         *
+         * 服务端两种写法都见过（参考实现里有注释）：
+         * ```
+         * $.ajax({url:'/pptSign/analysis2?...code='+'a739c0d2…'})
+         * $.ajax({url:'/pptSign/analysis2?...code=a739c0d2…'})
+         * ```
+         * 认不出就回空串 —— **不要猜一个 32 位 hex 出来**，猜错等于上报一个假 code。
+         */
+        fun codeOfAnalysis(js: String): String {
+            if (js.isBlank()) return ""
+            val m = Regex("code\\s*=\\s*'\\s*\\+?\\s*'([0-9A-Za-z]{8,64})'").find(js)
+            if (m != null) return m.groupValues[1]
+            val m2 = Regex("code=([0-9A-Za-z]{8,64})").find(js)
+            return m2?.groupValues?.get(1).orEmpty()
+        }
+
+        /**
+         * 签到接口未登录时的原话（**200 状态码 + 一句中文**，不跳 302）。
+         *
+         * 实测：`pptSign/stuSignajax` 回「请先登录再进行签到」，
+         * 群聊那条回「用户未登录」「未登陆或其他」。
+         */
+        fun isLoggedOutReply(text: String): Boolean {
+            val t = text.trim()
+            if (t.isEmpty() || t.length > 80) return false
+            return listOf("请先登录", "未登录", "未登陆", "用户未登录", "请登录").any { t.contains(it) }
+        }
 
         /** 活动详情：能拿到签到码 `signcode` 和老师设的位置。 */
         const val PATH_ACTIVE_INFO = "/v2/apis/active/getPPTActiveInfo"
@@ -192,12 +261,25 @@ class XxtSignApi(
             fid: String = "0",
             enc: String = "",
             /** 学号 uid。GoodSign 的每种签到都带它（2026-11-11 对照出来的）。 */
-            uid: String = ""
+            uid: String = "",
+            /**
+             * 课程 / 班级。**2026-12-11 补**：参考实现（xuexitong / Superstar-checkin）
+             * 的公共参数里都带 `courseId` 与 `classId`，服务端用它做「这门课这个人」的校验；
+             * 只给 activeId 时，个别活动会回「参数错误」。
+             */
+            courseId: String = "",
+            classId: String = "",
+            /** 真实姓名（服务端会拿它核对，空着也不影响大多数活动）。 */
+            name: String = ""
         ): String {
             val sb = StringBuilder(HOST + PATH_STU_SIGN)
             sb.append("?activeId=").append(q(activeId))
             // uid 紧跟 activeId 之后（GoodSign 的顺序）；没有就不加
             if (uid.isNotBlank()) sb.append("&uid=").append(q(uid))
+            // 课程 / 班级 / 姓名：有就带，没有就保持老形状（老调用点不用改）
+            if (courseId.isNotBlank()) sb.append("&courseId=").append(q(courseId))
+            if (classId.isNotBlank()) sb.append("&classId=").append(q(classId))
+            if (name.isNotBlank()) sb.append("&name=").append(q(name))
             // 二维码签到：enc（扫码解码所得）+ fid（xxtSignApi 的 README 写明要带 fid=0）。
             // 其它种类 enc 为空，这里一个字都不会加，行为不变。
             if (enc.isNotBlank()) {
@@ -240,7 +322,9 @@ class XxtSignApi(
             val txt = pcBody.orEmpty()
             // 回的是 HTML；只要 HTTP 通、且没明说「不在签到时间 / 已结束」，就认为预签到过了
             if (!txt.contains("已结束") && !txt.contains("不在签到时间")) {
-                return NetResult.Ok(txt.take(200))
+                // 2026-12-11：接着跑反作弊上报链（analysis → analysis2 → 等 500ms）
+                val chain = runAntiCheat(activeId)
+                return NetResult.Ok((txt.take(160) + "｜上报链：" + chain).trim())
             }
             // 明确说结束了：照实报，不再去打老入口（打了也是失败）
             return NetResult.Failed("活动已结束或不在签到时间（服务端原话里有这句）", null)
@@ -254,6 +338,30 @@ class XxtSignApi(
             return NetResult.NeedLogin("预签到说没登录（服务器原话：「" + t.take(80) + "」）")
         }
         return NetResult.Ok(t)
+    }
+
+    /**
+     * 反作弊上报链：`analysis` 拿 code → `analysis2` 交回去 → 等 500ms。
+     *
+     * **任何一步失败都不阻断签到**（参考实现也是这个口径）：这条链是「像不像真人」的加分项，
+     * 不是签到的前置条件。所以这里只返回一句人能看懂的状态，不返回错误。
+     *
+     * @return `"code 已上报"` / `"analysis 里没找到 code"` / `"analysis 连不上"` 这类短语
+     */
+    private fun runAntiCheat(activeId: String): String {
+        val (js, err) = hit(HOST + PATH_ANALYSIS + "?vs=1&DB_STRATEGY=RANDOM&aid=" + q(activeId))
+        if (err != null) return "analysis 没跑到（" + err.take(40) + "）"
+        val code = codeOfAnalysis(js.orEmpty())
+        if (code.isBlank()) return "analysis 回包里没有 code"
+        val (ack, ackErr) = hit(
+            HOST + PATH_ANALYSIS2 + "?DB_STRATEGY=RANDOM&code=" + q(code)
+        )
+        if (ackErr != null) return "analysis2 没跑到（" + ackErr.take(40) + "）"
+        val wait = submitDelayMs
+        if (wait > 0) {
+            runCatching { Thread.sleep(wait) }
+        }
+        return "code 已上报(" + code.take(6) + "…，" + ack.orEmpty().trim().take(20) + ")"
     }
 
     /**
@@ -275,10 +383,27 @@ class XxtSignApi(
         /** 二维码签到用：扫码/粘贴二维码内容后提取出来的 enc。其它种类留空。 */
         enc: String = "",
         /** 学号 uid（GoodSign 每种签到都带；不带给个空串就行）。 */
-        uid: String = ""
+        uid: String = "",
+        /**
+         * 课程 / 班级 / 姓名（2026-12-11 补）。
+         *
+         * 参考实现的公共参数里都有这三个；只给 activeId 时个别活动会回「参数错误」。
+         * 老调用点不传也能照旧工作。
+         */
+        courseId: String = "",
+        classId: String = "",
+        name: String = ""
     ): NetResult<SignResult> {
         val id = activeId.trim()
         if (id.isBlank()) return NetResult.Rejected(400, "没有活动编号（activeId），先查活动列表")
+
+        // 人脸签到：协议层没有提交路径，别发一个注定失败的请求出去
+        if (kind == Kind.FACE) {
+            return NetResult.Rejected(
+                400,
+                "人脸签到要在学习通里先采集人脸再刷脸，本机没法代签 —— 这一条请自己打开学习通完成"
+            )
+        }
 
         // 参数自检：该给的没给，就在这里拦住，别发出去被服务器含糊拒掉
         when (kind) {
@@ -318,11 +443,19 @@ class XxtSignApi(
             objectId = objectId,
             fid = fid,
             enc = enc,
-            uid = uid
+            uid = uid,
+            courseId = courseId,
+            classId = classId,
+            name = name
         )
         val (body, err) = hit(url)
         if (err != null) return NetResult.Failed(err, null)
-        return NetResult.Ok(parseSignResult(body.orEmpty(), kind.label))
+        val text = body.orEmpty()
+        // 未登录是「换个身份重来」，不是「这次失败」：单独报出来，界面才好引导去重登
+        if (isLoggedOutReply(text)) {
+            return NetResult.NeedLogin("签到接口说没登录（服务器原话：「" + text.trim().take(60) + "」）")
+        }
+        return NetResult.Ok(parseSignResult(text, kind.label))
     }
 
     /**
@@ -536,13 +669,20 @@ data class SignResult(
 ) {
     /** 人话总结。认不出来就照抄原文，不编「签到成功」。 */
     val human: String
-        get() = when {
-            ok -> kindLabel + "：服务器说签上了"
-            serverText.contains("已签到") -> kindLabel + "：这次之前就签过了"
-            serverText.contains("未签到") || serverText.contains("失败") ->
-                kindLabel + "：没签上 —— 服务器原话「" + serverText.take(80) + "」"
-            serverText.isBlank() -> kindLabel + "：服务器回了空内容，没法判断成功没有"
-            else -> kindLabel + "：服务器原话「" + serverText.take(100) + "」"
+        get() {
+            // 「距离签到位置 37 米」是位置签到唯一能用来调坐标的反馈，单独拎出来
+            val dist = Regex("距离签到位置\\s*(\\d+)\\s*米").find(serverText)?.groupValues?.get(1)
+            return when {
+                ok -> kindLabel + "：服务器说签上了"
+                serverText.contains("已签到") -> kindLabel + "：这次之前就签过了"
+                dist != null -> kindLabel + "：离签到点还差 " + dist + " 米（服务器原话「" +
+                    serverText.take(60) + "」）"
+                serverText.contains("validate") -> kindLabel + "：服务器要滑块验证 —— 得先在学习通里过一次人机验证"
+                serverText.contains("未签到") || serverText.contains("失败") ->
+                    kindLabel + "：没签上 —— 服务器原话「" + serverText.take(80) + "」"
+                serverText.isBlank() -> kindLabel + "：服务器回了空内容，没法判断成功没有"
+                else -> kindLabel + "：服务器原话「" + serverText.take(100) + "」"
+            }
         }
 }
 
@@ -571,6 +711,13 @@ data class ActiveInfo(
         val contentJson: String = "",
         /** 普通签到要不要拍照（`otherId == 0` 时用它区分普通/拍照）。 */
         val ifPhoto: String = "",
+        /**
+         * 新版详情里的 `activeSort`（2026-12-11 补，参考实现给的映射）。
+         *
+         * 5 = 人脸、6/7/8 = 二维码（角度/轮换不同）、9 = 签到码。
+         * `otherId` 认不出时才用它兜底 —— 两个字段都认不出，就照实说「认不出」。
+         */
+        val activeSort: String = "",
     /** 老师设的位置名。 */
     val locationText: String,
     val latitude: String,
@@ -579,6 +726,33 @@ data class ActiveInfo(
     val raw: String
 ) {
     companion object {
+        /**
+         * 从详情字段判签到类型（2026-12-11，按参考实现的映射表）。
+         *
+         * 判定顺序：
+         * 1. `otherId` 命中已知值就用它（2 扫码 / 3 手势 / 4 位置 / 5 签到码）；
+         * 2. `otherId == 0` 时**必须再看 `ifphoto`** —— 这是最容易翻车的一处：
+         *    普通签到与拍照签到用的是同一个 otherId；
+         * 3. 都没命中才退回 `activeSort`（5 人脸 / 6~8 二维码 / 9 签到码）。
+         *
+         * @return 判不出来回 `null` —— **不猜**，界面上照实说「认不出这是哪种签到」。
+         */
+        fun detectKind(otherId: String, ifPhoto: String, activeSort: String): Kind? {
+            return when (otherId.trim().toIntOrNull()) {
+                2 -> Kind.QRCODE
+                3 -> Kind.GESTURE
+                4 -> Kind.LOCATION_SUBMIT
+                5 -> Kind.CODE
+                0 -> if (ifPhoto.trim().toIntOrNull() == 1) Kind.PHOTO_UPLOAD else Kind.NORMAL
+                else -> when (activeSort.trim().toIntOrNull()) {
+                    5 -> Kind.FACE
+                    6, 7, 8 -> Kind.QRCODE
+                    9 -> Kind.CODE
+                    else -> null
+                }
+            }
+        }
+
         fun parse(j: org.json.JSONObject): ActiveInfo {
             val data = j.optJSONObject("data") ?: j
             fun pick(vararg keys: String): String {
@@ -610,6 +784,7 @@ data class ActiveInfo(
                 contentJson = data.optString("content").ifBlank { j.optString("content") },
                 ifRefreshEwm = pick("ifRefreshEwm", "ifrefreshewm"),
                 ifPhoto = pick("ifPhoto", "ifphoto"),
+                activeSort = pick("activeSort", "activesort"),
                 locationText = pick("locationText", "locationtext", "address", "location"),
                 latitude = pick("locationLatitude", "locationlatitude", "latitude", "lat")
                     .ifBlank { pickIn("locationLatitude", "latitude", "lat") },

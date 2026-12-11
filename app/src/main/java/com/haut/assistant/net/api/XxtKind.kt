@@ -43,17 +43,29 @@ object XxtKind {
      * @param otherId 详情里的 `otherId`
      * @param signCode 详情里的 `signCode`（有码时优先当「签到码签到」，即使 otherId 认不出）
      */
-    fun of(otherId: String, signCode: String = "", ifPhoto: Boolean = false): Kind? =
-        when (otherId.trim()) {
+    fun of(
+        otherId: String,
+        signCode: String = "",
+        ifPhoto: Boolean = false,
+        /** 新版详情里的 `activeSort`（2026-12-11 补）：5 人脸 / 6~8 二维码 / 9 签到码。 */
+        activeSort: String = ""
+    ): Kind? {
+        // 先按 otherId 判（0 时要看 ifPhoto）；认不出再退回 activeSort。
+        val byOther = when (otherId.trim()) {
             // 0 = 普通签到，但开了「要拍照」就是拍照签到（GoodSign 用 ifPhoto 区分）
             OTHER_NORMAL -> if (ifPhoto) Kind.PHOTO_UPLOAD else Kind.NORMAL
             OTHER_QRCODE -> Kind.QRCODE
             OTHER_GESTURE -> Kind.GESTURE
             OTHER_LOCATION -> Kind.LOCATION_SUBMIT
             OTHER_CODE -> Kind.CODE
-            // otherId 认不出、但服务端直接给了码 → 那就是签到码签到（码是实打实的证据）
-            else -> if (signCode.isNotBlank()) Kind.CODE else null
+            else -> null
         }
+        if (byOther != null) return byOther
+        val bySort = ActiveInfo.detectKind(otherId, if (ifPhoto) "1" else "0", activeSort)
+        if (bySort != null) return bySort
+        // 最后还是认不出、但服务端直接给了码 → 那就是签到码签到（码是实打实的证据）
+        return if (signCode.isNotBlank()) Kind.CODE else null
+    }
 
     /**
      * 这个二维码是不是**十秒刷新**那种。
@@ -74,6 +86,7 @@ object XxtKind {
         Kind.QRCODE -> "这条是扫码签到：服务端不下发 enc，必须扫老师屏幕上的二维码，把内容粘进来再签"
         Kind.LOCATION_SUBMIT -> "这条要报位置：可以用下面的快捷点，或手填经纬度"
         Kind.CODE -> "这条要签到码：点「取签到要求」能读出来就直接填"
+        Kind.FACE -> "这条是人脸签到：要先在学习通里采集人脸并刷脸，本机代签不了"
         else -> ""
     }
 }

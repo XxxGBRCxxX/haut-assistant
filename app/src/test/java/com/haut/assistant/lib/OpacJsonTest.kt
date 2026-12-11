@@ -980,6 +980,11 @@ class OpacJsonTest {
         assertTrue(OpacJson.whyUnreadable(login).startsWith(OpacJson.LOGIN_EXPIRED_TEXT))
         assertTrue(OpacJson.whyUnreadable(login).contains("统一身份认证"))
         // ③ 对面回了一页普通网页（网关 / 错误页）：把原文前一段贴出来
+        // ②b 2026-12-11 真机网络日志 #1/#3/#7：未登录时回的是「统一认证中心跳转中...」那一页。
+        //     它不是排版好的登录表单（没有 password 输入框），必须靠这句原文认出来。
+        val casJump = "<html><body onload=\"go()\"><a href=\"\" id=\"url\">统一认证中心跳转中...</a></body></html>"
+        assertTrue("CAS 跳转页要当成没登录", OpacJson.looksLikeLoginPage(casJump))
+        assertEquals(OpacJson.loginExpiredText(casJump), OpacJson.whyUnreadable(casJump))
         val gateway = "<html><body><h1>502 Bad Gateway</h1></body></html>"
         assertFalse("不是登录页就别认成登录页", OpacJson.looksLikeLoginPage(gateway))
         val gw = OpacJson.whyUnreadable(gateway)

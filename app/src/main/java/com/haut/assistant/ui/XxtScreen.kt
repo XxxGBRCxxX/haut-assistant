@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.haut.assistant.ui
 
 import android.graphics.BitmapFactory
@@ -39,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,6 +143,83 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
     var photo by remember { mutableStateOf<ByteArray?>(null) }
     var photoName by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<SignResult?>(null) }
+
+    // 账号列表的「重画信号」：自动登录写进了存储，账号页要按这个值重新读一次
+    var acctTick by remember { mutableStateOf(0) }
+    var autoTried by remember { mutableStateOf(false) }
+
+    /**
+     * 进页面自动登录（2026-12-11）。
+     *
+     * 两步，顺序不能反：
+     * 1. **先恢复主账号**：存着 Cookie 就直接塞回 jar，不用再登一次（省一次风控暴露）；
+     * 2. **再把「有密码、没会话」的账号逐个登**：串行、每个之间 800 毫秒，
+     *    与手动「批量登录」同一套节奏 —— 学习通对同 IP 的突发请求敏感。
+     *
+     * 失败不弹窗、不打断：只把结果写进底部那行 [notice]，页面照常能用。
+     */
+    fun autoLoginSaved() {
+        val list = com.haut.assistant.xxt.XxtAccountStore.list(ctx)
+        if (list.isEmpty()) return
+        val primary = Prefs.xxtUname(ctx).ifBlank { list.first().uname }
+        val saved = com.haut.assistant.xxt.XxtAccountStore.session(ctx, primary)
+        if (saved != null && saved.header.isNotBlank() && api.importSession(saved.header) > 0) {
+            profile = XxtApi.Profile(saved.uid, saved.fid, "")
+            notice = "已恢复 " + com.haut.assistant.xxt.XxtAccount.maskPhone(primary) + " 的登录态"
+        }
+        val pend = list.filter { acc ->
+            com.haut.assistant.xxt.XxtAccountStore.session(ctx, acc.uname) == null &&
+                com.haut.assistant.data.prefs.SecureStore.passwordOf(ctx, acc.uname).isNotBlank()
+        }
+        if (pend.isEmpty()) {
+            acctTick++
+            return
+        }
+        busy = true
+        scope.launch {
+            var ok = 0
+            for (acc in pend) {
+                val pwd = com.haut.assistant.data.prefs.SecureStore.passwordOf(ctx, acc.uname)
+                val got = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val a = XxtApi()
+                        val lr = a.login(acc.uname, pwd)
+                        if (lr is NetResult.Ok) lr.data to a.cookieHeader() else null
+                    }.getOrNull()
+                }
+                if (got != null) {
+                    val now = System.currentTimeMillis()
+                    com.haut.assistant.xxt.XxtAccountStore.saveSession(
+                        ctx, acc.uname,
+                        com.haut.assistant.net.api.XxtSession.Saved(got.second, got.first.uid, got.first.fid, now)
+                    )
+                    com.haut.assistant.xxt.XxtAccountStore.upsert(
+                        ctx,
+                        acc.copy(uid = got.first.uid, fid = got.first.fid,
+                            name = got.first.name.ifBlank { acc.name }, loginAt = now)
+                    )
+                    if (acc.uname == primary) {
+                        api.importSession(got.second)
+                        profile = got.first
+                    }
+                    ok++
+                    notice = "自动登录 " + ok + "/" + pend.size + "…"
+                }
+                delay(800)
+            }
+            acctTick++
+            busy = false
+            notice = if (ok > 0) "自动登录：恢复 " + ok + " 个账号"
+            else "自动登录：有 " + pend.size + " 个账号没登上（密码改了或被风控）"
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!autoTried) {
+            autoTried = true
+            autoLoginSaved()
+        }
+    }
 
     /** 登录后每条请求都要带这份 Cookie；[XxtSignApi] 与 [XxtApi] 各管一个域。 */
     fun signApi(): XxtSignApi? {
@@ -285,7 +365,8 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                     val inferred = com.haut.assistant.net.api.XxtKind.of(
                         i.otherId,
                         i.signCode,
-                        ifPhoto = i.ifPhoto.trim().let { it.isNotEmpty() && it != "0" }
+                        ifPhoto = i.ifPhoto.trim().let { it.isNotEmpty() && it != "0" },
+                        activeSort = i.activeSort
                     )
                     if (inferred != null) kind = inferred
                     val kindNote = com.haut.assistant.net.api.XxtKind.note(inferred)
@@ -505,7 +586,10 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                         val r = signer.sign(
                             kind = com.haut.assistant.net.api.Kind.NORMAL,
                             activeId = id,
-                            uid = sess.uid
+                            uid = sess.uid,
+                            courseId = mine.courseId,
+                            classId = mine.classId,
+                            name = acc.name
                         )
                         if (r is NetResult.Ok) {
                             com.haut.assistant.xxt.BatchSign.Row(
@@ -582,6 +666,12 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
             var qrEnc = ""
             if (kind == Kind.QRCODE) {
                 qrEnc = com.haut.assistant.xxt.QrEnc.extract(qrText)
+                // 粘贴的原文里没 enc 时，复用两分钟内别人（或上一次）扫到的同一个码：
+                // 全班是同一张码，没必要让每个人各扫一遍
+                if (qrEnc.isBlank()) {
+                    qrEnc = com.haut.assistant.xxt.EncCache.get(id)
+                    if (qrEnc.isNotBlank()) notice = "用的是两分钟内缓存的二维码码值（同一张码全班通用）"
+                }
                 if (qrEnc.isBlank()) {
                     notice = "二维码签到要 enc：把二维码内容整段粘进那个框，或者点「取签到要求」看服务端有没有下发"
                     busy = false
@@ -593,23 +683,42 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                 Kind.GESTURE, Kind.CODE -> signCode.trim()
                 else -> ""
             }
+            // 位置签到：在原地 8 米内抖一下（真人 GPS 每次都不一样，固定坐标太像机器）
+            var signLat = lat.trim()
+            var signLon = lon.trim()
+            if (kind == Kind.LOCATION_SUBMIT) {
+                val la = signLat.toDoubleOrNull()
+                val lo = signLon.toDoubleOrNull()
+                if (la != null && lo != null) {
+                    val (a, b) = com.haut.assistant.xxt.LocJitter.shift(la, lo)
+                    signLat = a
+                    signLon = b
+                }
+            }
             val r = withContext(Dispatchers.IO) {
                 sid.sign(
                     kind = kind,
                     activeId = id,
                     codeOrGesture = code,
                     address = if (kind == Kind.LOCATION_SUBMIT) address.trim() else "",
-                    latitude = if (kind == Kind.LOCATION_SUBMIT) lat.trim() else "",
-                    longitude = if (kind == Kind.LOCATION_SUBMIT) lon.trim() else "",
+                    latitude = if (kind == Kind.LOCATION_SUBMIT) signLat else "",
+                    longitude = if (kind == Kind.LOCATION_SUBMIT) signLon else "",
                     objectId = objectId,
                     enc = qrEnc,
                     // GoodSign 的每种签到都带 uid（2026-11-11 对照出来的）
                     uid = p.uid,
+                    courseId = course?.courseId.orEmpty(),
+                    classId = course?.classId.orEmpty(),
+                    name = p.name,
                 )
             }
             when (r) {
                 is NetResult.Ok -> result = r.data
                 else -> notice = "签到请求没发出去：" + r.message("未知原因")
+            }
+            // 这次二维码签成功了，就把 enc 存两分钟：同学/其它账号直接复用
+            if (kind == Kind.QRCODE && qrEnc.isNotBlank() && r is NetResult.Ok && r.data.ok) {
+                com.haut.assistant.xxt.EncCache.put(id, qrEnc)
             }
             busy = false
         }
@@ -640,6 +749,7 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
             Box(Modifier.weight(1f)) {
                 when (tab) {
                     0 -> XxtAccountPane(
+                        acctTick = acctTick,
                         uname = uname,
                         onUname = { uname = it.trim() },
                         password = password,
@@ -737,6 +847,7 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
 }
 @Composable
 private fun XxtAccountPane(
+    acctTick: Int,
     uname: String,
     onUname: (String) -> Unit,
     password: String,
@@ -756,7 +867,8 @@ private fun XxtAccountPane(
         Spacer(Modifier.height(8.dp))
         // ── 多账号列表（2026-11-19）──
         val accCtx = androidx.compose.ui.platform.LocalContext.current
-        var accounts by remember { mutableStateOf(com.haut.assistant.xxt.XxtAccountStore.list(accCtx)) }
+        // acctTick 变了就重读：自动登录写的是存储，不重读界面还显示「已过期」
+        var accounts by remember(acctTick) { mutableStateOf(com.haut.assistant.xxt.XxtAccountStore.list(accCtx)) }
         var primary by remember { mutableStateOf(Prefs.xxtPrimaryAccount(accCtx)) }
         if (accounts.isNotEmpty()) {
             Text(
@@ -1320,12 +1432,14 @@ private fun XxtSignPane(
                         }
                     }
                 }
-                androidx.compose.foundation.layout.Row(
+                androidx.compose.foundation.layout.FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    maxItemsInEachRow = 3
                 ) {
-                    OutlinedButton(onClick = { qrPick.launch("image/*") }) { Text("从图片识别") }
-                    OutlinedButton(onClick = { qrPick.launch("image/*") }) { Text("从图片识别") }
+                    // 「从图片识别」原来写了两遍（用户 m10312 截图里两颗一模一样的按钮）：
+                    // 删一颗，并把它改叫「从相册选」，与「实时扫码」区分开。
+                    OutlinedButton(onClick = { qrPick.launch("image/*") }) { Text("从相册选") }
                     // 生成二维码图片（2026-11-19）：把扫到/粘进来的地址画成图，发群里让别人也扫。
                     // **enc 会过期**（实测 81 分钟后签不上），所以这是「有效期内共享」，不是永久有效。
                     OutlinedButton(
@@ -1379,7 +1493,7 @@ private fun XxtSignPane(
                                 )
                             }
                         }
-                    ) { Text("相机实时扫码") }
+                    ) { Text("实时扫码") }
                     // 读屏幕上的码：授权后挂一个悬浮窗小窗自己解（2026-11-11）
                     OutlinedButton(
                         onClick = {

@@ -136,9 +136,10 @@ class XxtSignApiTest {
     // ── 七种方式都在 ──
 
     @Test
-    fun `八种签到方式齐全（2026-11-11 加了二维码）`() {
+    fun `九种签到方式齐全（2026-12-11 加了人脸）`() {
         val all = Kind.values()
-        assertEquals("用户要的是八种", 8, all.size)
+        // 2026-12-11 从参考实现补进「人脸签到」：本机签不了，但必须认得出、说得清
+        assertEquals("现在是九种", 9, all.size)
         val labels = all.map { it.label }
         assertTrue(labels.any { it.contains("普通") })
         assertTrue(labels.any { it.contains("手势") })
@@ -147,13 +148,15 @@ class XxtSignApiTest {
         assertTrue(labels.any { it.contains("不提交位置") })
         assertTrue(labels.any { it.contains("提交位置") })
         assertTrue(labels.any { it.contains("提交图片") })
+        assertTrue(labels.any { it.contains("人脸") })
     }
 
     @Test
-    fun `Kind 上只有七种 没有多余的`() {
+    fun `Kind 上是这九种 没有多余的`() {
         assertEquals(
             listOf("普通签到", "手势签到", "签到码签到", "拍照签到（不提交图片）",
-                "位置签到（不提交位置）", "位置签到（提交位置）", "拍照签到（提交图片）", "二维码签到"),
+                "位置签到（不提交位置）", "位置签到（提交位置）", "拍照签到（提交图片）",
+                "二维码签到", "人脸签到（要在学习通里刷脸）"),
             Kind.values().map { it.label }
         )
     }
@@ -225,5 +228,89 @@ class XxtSignApiTest {
     fun `activeId 里有空格会被编码`() {
         val u = XxtSignApi.stuSignUrl(" A1 ")
         assertTrue("应被 trim + 编码", u.contains("activeId=A1"))
+    }
+
+    // ── 2026-12-11：反作弊上报链 ──
+
+    @Test
+    fun `analysis 里两种写法都抠得出 code`() {
+        val a = "$.ajax({type:'get',url:'/pptSign/analysis2?DB_STRATEGY=RANDOM&code='+'a739c0d2f1e34b56',success:function(res){}});"
+        assertEquals("a739c0d2f1e34b56", XxtSignApi.codeOfAnalysis(a))
+        val b = "/pptSign/analysis2?DB_STRATEGY=RANDOM&code=a739c0d2f1e34b56"
+        assertEquals("a739c0d2f1e34b56", XxtSignApi.codeOfAnalysis(b))
+    }
+
+    @Test
+    fun `analysis 里没有 code 就回空串 不猜`() {
+        assertEquals("", XxtSignApi.codeOfAnalysis(""))
+        assertEquals("", XxtSignApi.codeOfAnalysis("<html>请登录</html>"))
+        // 太短的不算（防止把 code=1 这种当成 32 位令牌）
+        assertEquals("", XxtSignApi.codeOfAnalysis("code=1"))
+    }
+
+    @Test
+    fun `未登录的回执认得出来`() {
+        assertTrue(XxtSignApi.isLoggedOutReply("请先登录再进行签到"))
+        assertTrue(XxtSignApi.isLoggedOutReply("用户未登录"))
+        assertTrue(XxtSignApi.isLoggedOutReply("未登陆或其他"))
+        assertFalse(XxtSignApi.isLoggedOutReply("success"))
+        assertFalse(XxtSignApi.isLoggedOutReply("您已经签到过了"))
+    }
+
+    // ── 2026-12-11：公共参数与类型判定 ──
+
+    @Test
+    fun `带上课程班级姓名`() {
+        val u = XxtSignApi.stuSignUrl("A1", uid = "u1", courseId = "c9", classId = "k9", name = "张三")
+        assertTrue(u, u.contains("courseId=c9"))
+        assertTrue(u, u.contains("classId=k9"))
+        assertTrue(u, u.contains("name=%E5%BC%A0%E4%B8%89"))
+    }
+
+    @Test
+    fun `不传课程就不加这几个参数`() {
+        val u = XxtSignApi.stuSignUrl("A1")
+        assertFalse(u.contains("courseId="))
+        assertFalse(u.contains("classId="))
+        assertFalse(u.contains("name="))
+    }
+
+    @Test
+    fun `otherId 为 0 时必须看 ifphoto`() {
+        assertEquals(Kind.NORMAL, ActiveInfo.detectKind("0", "0", ""))
+        assertEquals(Kind.PHOTO_UPLOAD, ActiveInfo.detectKind("0", "1", ""))
+    }
+
+    @Test
+    fun `otherId 已知值各归各位`() {
+        assertEquals(Kind.QRCODE, ActiveInfo.detectKind("2", "", ""))
+        assertEquals(Kind.GESTURE, ActiveInfo.detectKind("3", "", ""))
+        assertEquals(Kind.LOCATION_SUBMIT, ActiveInfo.detectKind("4", "", ""))
+        assertEquals(Kind.CODE, ActiveInfo.detectKind("5", "", ""))
+    }
+
+    @Test
+    fun `otherId 认不出才退回 activeSort`() {
+        assertEquals(Kind.FACE, ActiveInfo.detectKind("9", "", "5"))
+        assertEquals(Kind.QRCODE, ActiveInfo.detectKind("", "", "6"))
+        assertEquals(Kind.QRCODE, ActiveInfo.detectKind("", "", "8"))
+        assertEquals(Kind.CODE, ActiveInfo.detectKind("", "", "9"))
+    }
+
+    @Test
+    fun `两个字段都认不出就回 null 不猜`() {
+        assertEquals(null, ActiveInfo.detectKind("", "", ""))
+        assertEquals(null, ActiveInfo.detectKind("99", "0", "77"))
+    }
+
+    @Test
+    fun `位置签到失败时把距离拎出来`() {
+        val r = SignResult(false, "您不在签到范围内，距离签到位置 37 米", "位置签到（提交位置）")
+        assertTrue(r.human, r.human.contains("37 米"))
+    }
+
+    @Test
+    fun `人脸签到说清要在学习通里刷脸`() {
+        assertTrue(Kind.FACE.label.contains("刷脸"))
     }
 }
