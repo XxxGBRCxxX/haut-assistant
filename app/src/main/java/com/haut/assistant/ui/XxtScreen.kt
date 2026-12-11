@@ -687,14 +687,26 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
         notice = ""
         result = null
         scope.launch {
-            // ① 预签到：所有签到前都必须打一次
-            val pre = withContext(Dispatchers.IO) {
-                sid.preSign(course?.courseId.orEmpty(), course?.classId.orEmpty(), id)
-            }
-            if (pre is NetResult.Failed || pre is NetResult.NeedLogin) {
-                notice = "预签到没通过：" + pre.message("未知原因") + "（跳过它直接签，服务器会含糊地拒掉）"
-                busy = false
-                return@launch
+            // 课程 / 班级 id 先算出来：群聊签到没有课程，要据此换一条入口（2026-12-11）
+            val ids = com.haut.assistant.xxt.SignTarget.of(
+                actCourseId = pickedCourseId,
+                actClassId = pickedClassId,
+                pickedCourseId = course?.courseId.orEmpty(),
+                pickedClassId = course?.classId.orEmpty()
+            )
+            val isChat = ids.courseId.isBlank()
+            // ① 预签到：课程签到必须先打一次；群聊走 /sign/preStuSign（在 chatSign 里面）
+            if (!isChat) {
+                val pre = withContext(Dispatchers.IO) {
+                    sid.preSign(ids.courseId, ids.classId, id)
+                }
+                if (pre is NetResult.Failed || pre is NetResult.NeedLogin) {
+                    notice = "预签到没通过：" + pre.message("未知原因") + "（跳过它直接签，服务器会含糊地拒掉）"
+                    busy = false
+                    return@launch
+                }
+            } else {
+                notice = "没带课程 id：按群聊签到走 /sign/ 那条入口。"
             }
             // ② 照片签到：先把图传到超星网盘换 objectId
             var objectId = ""
@@ -746,14 +758,8 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                     signLon = b
                 }
             }
-            val ids = com.haut.assistant.xxt.SignTarget.of(
-                actCourseId = pickedCourseId,
-                actClassId = pickedClassId,
-                pickedCourseId = course?.courseId.orEmpty(),
-                pickedClassId = course?.classId.orEmpty()
-            )
-            if (ids.courseId.isBlank()) notice = com.haut.assistant.xxt.SignTarget.missingHint(ids)
             val r = withContext(Dispatchers.IO) {
+                if (isChat) return@withContext sid.chatSign(id)
                 sid.sign(
                     kind = kind,
                     activeId = id,

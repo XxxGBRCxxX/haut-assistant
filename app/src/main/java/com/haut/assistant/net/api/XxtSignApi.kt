@@ -119,6 +119,15 @@ class XxtSignApi(
         /** 预签到 —— **所有签到前都必须先打这一条**。 */
         const val PATH_PRE_SIGN = "/newsign/preSign"
 
+        /**
+         * 群聊签到（2026-12-11，参考 cxOrz/chaoxing-signin 的 `CHAT_GROUP`）。
+         *
+         * 群聊里的签到**没有课程 id**，所以不能走 `newsign/preSign` 与 `pptSign/stuSignajax`：
+         * 那条路要 courseId/classId，缺了就回「参数错误」。群聊有自己的一对入口。
+         */
+        const val PATH_CHAT_PRE = "/sign/preStuSign"
+        const val PATH_CHAT_SIGN = "/sign/stuSignajax"
+
         /** 通用签到入口。七种方式里有五种走这里，只是参数不同。 */
         const val PATH_STU_SIGN = "/pptSign/stuSignajax"
 
@@ -289,6 +298,11 @@ class XxtSignApi(
             if (objectId.isNotBlank()) {
                 sb.append("&objectId=").append(q(objectId))
             }
+            // clientip 是参考实现（cxOrz / xxtSignApi）公共参数里的一个空值占位；
+            // 位置签到那一支已经有自己的尾巴，不重复加（2026-12-11）
+            if (address.isBlank() && latitude.isBlank() && longitude.isBlank()) {
+                sb.append("&clientip=")
+            }
             if (address.isNotBlank() || latitude.isNotBlank() || longitude.isNotBlank()) {
                 sb.append("&address=").append(q(address))
                 sb.append("&latitude=").append(q(latitude))
@@ -298,6 +312,29 @@ class XxtSignApi(
             }
             return sb.toString()
         }
+
+        /**
+         * 群聊预签到的地址（纯逻辑，可单测）。
+         *
+         * 参数与参考实现逐字对齐：`courseId=null&classId=0&general=0&atype=null&sys=0&appType=0`。
+         * 这些「看起来像占位符」的值**不能省** —— 服务端就是靠它们认出「这是群聊不是课程」。
+         */
+        fun chatPreUrl(activeId: String, uid: String, chatId: String = "", tuid: String = ""): String {
+            val sb = StringBuilder(HOST + PATH_CHAT_PRE)
+            sb.append("?activeId=").append(URLEncoder.encode(activeId.trim(), "UTF-8"))
+            sb.append("&code=")
+            sb.append("&uid=").append(URLEncoder.encode(uid.trim(), "UTF-8"))
+            sb.append("&courseId=null&classId=0&general=0")
+            sb.append("&chatId=").append(URLEncoder.encode(chatId.trim(), "UTF-8"))
+            sb.append("&appType=0&tid=").append(URLEncoder.encode(tuid.trim(), "UTF-8"))
+            sb.append("&atype=null&sys=0")
+            return sb.toString()
+        }
+
+        /** 群聊提交签到的地址（纯逻辑）。只有三个参数，多带反而会被判成课程签到。 */
+        fun chatSignUrl(activeId: String, uid: String): String =
+            HOST + PATH_CHAT_SIGN + "?activeId=" + URLEncoder.encode(activeId.trim(), "UTF-8") +
+                "&uid=" + URLEncoder.encode(uid.trim(), "UTF-8") + "&clientip="
 
         private fun q(s: String): String = URLEncoder.encode(s.trim(), "UTF-8")
     }
@@ -476,6 +513,32 @@ class XxtSignApi(
             return NetResult.NeedLogin("签到接口说没登录（服务器原话：「" + text.trim().take(60) + "」）")
         }
         return NetResult.Ok(parseSignResult(text, kind.label))
+    }
+
+    /**
+     * 群聊签到（2026-12-11）。**没有课程 id 时走这条路**。
+     *
+     * 两步：`/sign/preStuSign` 预签 → `/sign/stuSignajax` 提交。
+     * 与课程签到一样，回包原话照抄，成功与否交给 [SignResult] 与两路对照判。
+     */
+    fun chatSign(activeId: String, chatId: String = "", tuid: String = ""): NetResult<SignResult> {
+        val id = activeId.trim()
+        if (id.isEmpty() || !id.all { it.isDigit() }) {
+            return NetResult.Rejected(400, "群聊签到要一个纯数字的活动 id")
+        }
+        val pre = request(chatPreUrl(id, uid, chatId, tuid))
+        // 预签失败不拦：有的群聊活动不需要它；但 HTML 说明登录态没了，直接报出去
+        if (pre.html) {
+            return NetResult.NeedLogin("群聊预签到回了一整页网页：登录态可能失效了，去「账号」页重登一次。")
+        }
+        val r = request(chatSignUrl(id, uid))
+        if (r.html) {
+            return NetResult.NeedLogin("群聊签到回了一整页网页：登录态可能失效（或被风控拦了）。去「账号」页重登一次再签。")
+        }
+        if (r.err != null) return NetResult.Failed(r.err!!, null)
+        val text = r.body.orEmpty()
+        if (isLoggedOutReply(text)) return NetResult.NeedLogin("群聊签到说没登录（服务器原话：「" + text.trim().take(60) + "」）")
+        return NetResult.Ok(parseSignResult(text, "群聊签到"))
     }
 
     /**
