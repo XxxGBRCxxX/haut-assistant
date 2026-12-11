@@ -677,14 +677,20 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
         val p = profile
         val id = XxtApi.activeIdOf(activeId).ifBlank { activeId.trim() }
         if (sid == null || p == null) { notice = "先登录。"; tab = 0; return }
-        if (course == null) { notice = "先选一门课（活动列表里点一条会自动带过来）。"; return }
+        // 群聊签到没有 courseId：允许手填活动 id 直接签，让服务器自己说要什么
+        if (course == null && activeId.trim().isBlank()) {
+            notice = "先选一门课，或直接填一个活动 id（群聊签到的 id 也能填）。"
+            return
+        }
         if (id.isBlank() || !id.all { it.isDigit() }) { notice = "活动 id 只认数字。"; return }
         busy = true
         notice = ""
         result = null
         scope.launch {
             // ① 预签到：所有签到前都必须打一次
-            val pre = withContext(Dispatchers.IO) { sid.preSign(course.courseId, course.classId, id) }
+            val pre = withContext(Dispatchers.IO) {
+                sid.preSign(course?.courseId.orEmpty(), course?.classId.orEmpty(), id)
+            }
             if (pre is NetResult.Failed || pre is NetResult.NeedLogin) {
                 notice = "预签到没通过：" + pre.message("未知原因") + "（跳过它直接签，服务器会含糊地拒掉）"
                 busy = false
@@ -829,14 +835,14 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                     OutlinedTextField(
                         value = selfUrl,
                         onValueChange = { selfUrl = it.trim() },
-                        label = { Text("课程页链接（自测签到用）") },
+                        label = { Text("课程页或群聊链接（自测签到用）") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = {
                         val c = com.haut.assistant.xxt.SelfTest.parse(selfUrl)
-                        if (c.usable) selfOpen = true
-                        else notice = com.haut.assistant.xxt.SelfTest.hint(c)
+                        if (com.haut.assistant.xxt.SelfTest.acceptable(selfUrl)) selfOpen = true
+                        else notice = "只认 chaoxing.com 的 https 地址。" + com.haut.assistant.xxt.SelfTest.hint(c)
                     }) { Text("打开") }
                 }
             }
@@ -849,9 +855,9 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                         EmbeddedWebScreen(
                             page = com.haut.assistant.campus.XgxtPages.Page(
                                 key = "xxt-self",
-                                title = "课程页（发签到）",
+                                title = if (com.haut.assistant.xxt.SelfTest.isGroup(selfUrl)) "群聊（发签到）" else "课程页（发签到）",
                                 url = com.haut.assistant.xxt.SelfTest.teacherUrl(selfUrl),
-                                note = "这里是官方网页。用教师账号点「签到」发一条，关掉后回到本页点刷新，再用学生身份签。",
+                                note = "官方网页。用教师账号发一条签到（群聊里发不会惊动整门课的学生），关掉后回本页刷新，再用学生身份签。",
                                 readOnly = false,
                                 needJwCookie = false
                             ),

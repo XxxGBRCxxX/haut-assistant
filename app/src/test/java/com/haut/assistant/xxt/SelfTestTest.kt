@@ -56,4 +56,30 @@ class SelfTestTest {
         assertEquals("", c.courseId)
         assertFalse(c.usable)
     }
+
+    @Test
+    fun groupChatUrlIsAcceptableWithoutCourseIds() {
+        val g = "https://mobilelearn.chaoxing.com/page/group/chat?gid=123&uid=456"
+        assertTrue(SelfTest.acceptable(g))
+        assertFalse(SelfTest.parse(g).usable)
+        assertTrue(SelfTest.isGroup(g))
+    }
+
+    @Test
+    fun courseUrlIsNotGroup() {
+        assertTrue(SelfTest.acceptable(stu))
+        assertFalse(SelfTest.isGroup(stu))
+    }
+
+    @Test
+    fun foreignHostIsRejected() {
+        // 学习通 Cookie 只能喂给超星自己的域，别的域一律不打开
+        assertFalse(SelfTest.acceptable("https://evil.example.com/page/group/chat?gid=1"))
+        assertFalse(SelfTest.acceptable("http://mooc2-ans.chaoxing.com/x"))
+    }
+
+    @Test
+    fun subdomainIsAccepted() {
+        assertTrue(SelfTest.acceptable("https://i.chaoxing.com/base"))
+    }
 }
