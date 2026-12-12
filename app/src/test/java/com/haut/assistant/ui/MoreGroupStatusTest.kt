@@ -13,7 +13,7 @@ class MoreGroupStatusTest {
 
     @Test
     fun 脱敏只留前三位与后四位() {
-        assertEquals("138****5801", MoreGroupStatus.maskTail("13800185801"))
+        assertEquals("138****5801", MoreGroupStatus.maskTail("13800138005"))
         assertEquals("261****0612", MoreGroupStatus.maskTail("261070100612"))
     }
 
@@ -49,8 +49,8 @@ class MoreGroupStatusTest {
     fun 有账号时写已登录加脱敏号() {
         val s = MoreGroupStatus.Snapshot(
             loggedIn = true,
-            xxt = "13800185801",
-            sd = "13900139000",
+            xxt = "13800138005",
+            sd = "13800138006",
             wanxiao = "261070100612",
             pang = true
         )

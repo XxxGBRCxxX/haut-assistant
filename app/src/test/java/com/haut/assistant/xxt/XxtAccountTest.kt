@@ -150,7 +150,7 @@ class XxtAccountTest {
     @Test
     fun `哈希模样的名字在标签里显示成未命名`() {
         val e = XxtAccount.Entry(
-            uname = "15039885824", name = "da0883eb5260151ec69cf7d4dbe20d7aa884d31f", loginAt = 1L
+            uname = "13800138001", name = "da0883eb5260151ec69cf7d4dbe20d7aa884d31f", loginAt = 1L
         )
         assertTrue(e.label, e.label.startsWith("未命名"))
         assertTrue(e.label, e.label.contains("5824"))
