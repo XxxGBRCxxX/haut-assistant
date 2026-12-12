@@ -171,16 +171,16 @@
 本仓库自带可运行成品：
 
 ```
-https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.65.0.apk
+https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.60.0.apk
 ```
 
-[点此直接下载](https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.65.0.apk)（28,344,076）—— 也可以到仓库 dist/ 目录自己取。
+[点此直接下载](https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.60.0.apk)（28,327,692 字节 / 27.0 MB）—— 也可以到仓库 dist/ 目录自己取。
 
 ```
-SHA256  0a947bd1150311fb3906938e94cf97ff26c998e1c28fb0a6c4c3a6a5aae2e5dd
+SHA256  cbc456dd2fd0b59b99e8945213c25f30897c50429f0094fddc1f2b7256a10c42
 ```
 
-更新于 2026-12-12（文件在仓库里最后一次变化的时间）。
+更新于 2026-12-11（文件在仓库里最后一次变化的时间）。
 
 打不开 GitHub 时把下载地址套一层镜像：`https://gh-proxy.com/` + 原地址（服务器直出）。
 
