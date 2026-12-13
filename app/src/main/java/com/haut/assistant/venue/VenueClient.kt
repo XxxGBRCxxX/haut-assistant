@@ -109,7 +109,14 @@ class VenueClient {
     }
 
     companion object {
-        const val DEFAULT_URL = "https://office.chaoxing.com/front/web/venue/appoint"
+        /**
+         * 默认探测地址用**能打开的那一条**（`reserve/item/index?...`）。
+         *
+         * 2026-12-13 用户截图：`/front/web/venue/appoint` 在超星那边是 404，
+         * 探它只会得到「这个地址在超星那边是 404」，白跑一趟。这条地址里的
+         * `enc/wfwEnc/code` 是会过期的短票，过期后页面自己跳登录 —— 到时把新地址贴进来即可。
+         */
+        val DEFAULT_URL: String = com.haut.assistant.campus.XgxtPages.SPORTS.url
 
         /** 与 ``XxtSignApi`` 同一套 UA（学习通认这个尾巴）。 */
         val UA: String = com.haut.assistant.net.api.XxtSignApi.NATIVE_UA

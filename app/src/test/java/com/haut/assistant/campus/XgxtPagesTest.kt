@@ -15,9 +15,54 @@ import org.junit.Test
 class XgxtPagesTest {
 
     @Test
-    fun `共三页 顺序固定`() {
-        assertEquals(3, XgxtPages.ALL.size)
-        assertEquals(listOf("leave", "discipline", "sports"), XgxtPages.ALL.map { it.key })
+    fun `十五页 顺序固定`() {
+        // 2026-12-13：学工 4（请假/离校/违纪/荣誉）+ 教务 10 + 超星场地 1
+        assertEquals(15, XgxtPages.ALL.size)
+        assertEquals(
+            listOf(
+                "leave", "holiday", "discipline", "honor",
+                "jw-msg", "jw-info", "jw-plan", "jw-warn", "jw-grad",
+                "jw-choose", "jw-score", "jw-exam", "jw-rank", "jw-book",
+                "sports"
+            ),
+            XgxtPages.ALL.map { it.key }
+        )
+    }
+
+    @Test
+    fun `教务每页都带 gnmkdm 模块码 换了就无权限`() {
+        XgxtPages.JW_LIST.forEach { p ->
+            assertTrue(p.title + " 不是教务地址", p.url.startsWith("https://jwglxt.haut.edu.cn/jwglxt/"))
+        }
+        // 「教务消息」是用户给的那条唯一不带模块码的地址（`?flag=1`），其余九页都得带
+        assertEquals("https://jwglxt.haut.edu.cn/jwglxt/xtgl/index_cxDbsy.html?flag=1", XgxtPages.JW_MSG.url)
+        XgxtPages.JW_LIST.filter { it.key != "jw-msg" }.forEach { p ->
+            assertTrue(p.title + " 少了 gnmkdm", p.url.contains("gnmkdm=N"))
+        }
+    }
+
+    @Test
+    fun `学工四页都在 xgxt 同一套 CAS 下 都只读`() {
+        XgxtPages.XGXT_LIST.forEach { p ->
+            assertTrue(p.title, p.url.startsWith("https://xgxt.haut.edu.cn/xsxt/sys/"))
+            assertTrue(p.title, p.readOnly)
+            assertTrue(p.title, p.needJwCookie)
+        }
+    }
+
+    @Test
+    fun `离校与荣誉的地址原样保留`() {
+        assertTrue(XgxtPages.HOLIDAY.url.endsWith("/jjrlfxapp/*default/index.do#/register"))
+        assertTrue(XgxtPages.HONOR.url.endsWith("/rychapp/*default/index.do#/apply"))
+    }
+
+    @Test
+    fun `每页标题与说明都不为空 且 key 不重复`() {
+        XgxtPages.ALL.forEach { p ->
+            assertTrue(p.title.isNotBlank())
+            assertTrue(p.note.isNotBlank())
+        }
+        assertEquals(XgxtPages.ALL.size, XgxtPages.ALL.map { it.key }.toSet().size)
     }
 
     @Test

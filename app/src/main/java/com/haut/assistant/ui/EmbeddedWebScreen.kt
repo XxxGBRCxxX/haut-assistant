@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import com.haut.assistant.campus.SchoolCookieStore
 import com.haut.assistant.campus.XgxtPages
 import com.haut.assistant.ui.common.GdPage
 
@@ -100,6 +101,14 @@ fun EmbeddedWebScreen(
                                 override fun onPageFinished(view: WebView, url: String?) {
                                     canGoBack = view.canGoBack()
                                     view.title?.takeIf { it.isNotBlank() }?.let { title = it }
+                                    // 校内站点在这一页里登过之后，把会话抄一份给原生协议层
+                                    // （只抄 haut.edu.cn，见 SchoolCookieStore 的说明）。
+                                    val here = url ?: page.url
+                                    val host = runCatching { Uri.parse(here).host }.getOrNull().orEmpty()
+                                    if (SchoolCookieStore.ours(host)) {
+                                        val jar = CookieManager.getInstance().getCookie(here).orEmpty()
+                                        if (jar.isNotBlank()) SchoolCookieStore.save(c, jar)
+                                    }
                                 }
                             }
                             webChromeClient = object : WebChromeClient() {

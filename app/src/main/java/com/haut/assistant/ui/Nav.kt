@@ -130,6 +130,9 @@ sealed interface Route {
     /** 学习通待办（2026-11-30）：作业 / 考试 / 成绩，只读。 */
     data object XxtWork : Route
 
+    /** 学习通「我的课程」（只读列表，点进去是官方章节页）。 */
+    data object XxtCourses : Route
+
     /** 自习找空教室（2026-11-30）：本机课表反推。 */
     data object FreeRoom : Route
 
@@ -156,6 +159,9 @@ sealed interface Route {
 
     /** 下载管理器（2026-11-30）：进度与速度。 */
     data object Downloads : Route
+
+    /** 校内网页总入口：学工 / 教务 / 超星场地按系统分块。 */
+    data object SchoolWeb : Route
 
     /** 全平台登录状态（2026-11-30）：六个平台 + 记住开关 + 一键重登。 */
     /**

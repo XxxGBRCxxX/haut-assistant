@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +65,7 @@ import com.haut.assistant.ai.Voice
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.service.ScreenShareOverlay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -85,6 +87,23 @@ import java.io.File
 fun CallScreen(vm: RootViewModel) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 相机 provider 提前声明：endCall() 要解绑它，局部函数必须先声明后使用。
+    var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+
+    /**
+     * 挂断。三件事必须都做，而且顺序不能反（用户 m10312：「无法退出」）：
+     * ① 先取消正在跑的问答协程 —— 它可能在等上传，退栈之后还会往已销毁的页写状态；
+     * ② 停语音、收悬浮窗、解绑无障碍/投屏；③ 最后才退栈，退不动就回 AI 页。
+     */
+    fun endCall() {
+        runCatching { scope.cancel() }
+        runCatching { Voice.stop() }
+        runCatching { ScreenShareOverlay.hide() }
+        runCatching { provider?.unbindAll() }
+        if (!vm.nav.back()) vm.nav.switchTab(Route.AiChat)
+    }
+    // 系统返回键也走同一个挂断（原来这里没接管，返回键会把整页留在栈上）
+    BackHandler { endCall() }
     val owner = LocalLifecycleOwner.current
 
     // 状态
@@ -117,7 +136,6 @@ fun CallScreen(vm: RootViewModel) {
     var typed by remember { mutableStateOf("") }
 
     // 相机
-    var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var capture by remember { mutableStateOf<ImageCapture?>(null) }
     var camera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
     var shotFile by remember { mutableStateOf<File?>(null) }
@@ -311,7 +329,17 @@ fun CallScreen(vm: RootViewModel) {
                 conversation = r.conversationId
                 Prefs.setAiCurrentConversation(ctx, conversation)
             }
-            if (!r.ok) { note = "这一轮没问成：" + r.why.take(50); startRef?.invoke(); return@launch }
+            if (!r.ok) {
+                // 「没回任何内容」这句太含糊（用户 m10312 的截图）：分两种说清楚。
+                // 没票的时候重试一万次也是同一个结果，直接指路去设置。
+                note = if (token.isBlank() && console.isBlank()) {
+                    "还没配工大 AI 的登录票：去「设置 → 工大 AI」填一次，回来再按话筒"
+                } else {
+                    "这一轮没问成：" + r.why.take(60)
+                }
+                startRef?.invoke()
+                return@launch
+            }
             said = r.answer
             turns += 1
             // 落进「轮次」里；超过 30 轮就把最早的丢掉
@@ -648,12 +676,7 @@ fun CallScreen(vm: RootViewModel) {
                 active = false,
                 danger = true,
                 label = "结束"
-            ) {
-                Voice.stop()
-                ScreenShareOverlay.hide()
-                runCatching { provider?.unbindAll() }
-                vm.nav.back()
-            }
+            ) { endCall() }
         }
     }
 }

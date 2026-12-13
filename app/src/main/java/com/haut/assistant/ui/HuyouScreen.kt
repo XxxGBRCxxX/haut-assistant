@@ -135,10 +135,15 @@ fun HuyouScreen(vm: RootViewModel) {
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 value = target,
-                onValueChange = { v -> target = v.filter { it.isDigit() }.take(5) },
+                onValueChange = { v ->
+                    // 超上限就**在输入时钳住**（用户 m10312 的截图：填 10000、正文却说上限 5000，两处打架）
+                    val digits = v.filter { it.isDigit() }.take(5)
+                    val n = digits.toIntOrNull() ?: 0
+                    target = if (n > HuyouBrush.MAX_TARGET) HuyouBrush.MAX_TARGET.toString() else digits
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                supportingText = { Text("上限 ${HuyouBrush.MAX_TARGET}；一批算一次任务，不是一次刷满") },
+                supportingText = { Text("上限 ${HuyouBrush.MAX_TARGET}（填多了按上限算）；一批算一次任务，不是一次刷满") },
                 modifier = Modifier.fillMaxWidth()
             )
 

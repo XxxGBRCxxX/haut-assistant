@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.haut.assistant.campus.SchoolCookieStore
 import com.haut.assistant.campus.XgxtClient
 import com.haut.assistant.campus.XgxtPages
 import com.haut.assistant.ui.common.GdPage
@@ -61,13 +63,25 @@ fun XgxtNativeScreen(
     var round by remember(page.key) { mutableIntStateOf(0) }
     var outcome by remember(page.key, round) { mutableStateOf<XgxtClient.Outcome?>(null) }
 
-    LaunchedEffect(page.key, round) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+
+    // 合并「教务会话」与「在校内网页里登录后留下的会话」：
+    // 学工与教务同一个后缀、却不是同一张票据，只带教务那几条会落在认证页。
+    val fullCookie = androidx.compose.runtime.remember(page.key, round, cookieHeader) {
+        SchoolCookieStore.merge(cookieHeader, SchoolCookieStore.read(ctx))
+    }
+
+    LaunchedEffect(page.key, round, fullCookie) {
         outcome = null
-        outcome = withContext(Dispatchers.IO) { XgxtClient.load(page, cookieHeader) }
+        outcome = withContext(Dispatchers.IO) { XgxtClient.load(page, fullCookie) }
     }
 
     if (showWeb) {
-        EmbeddedWebScreen(page = page, cookieHeader = cookieHeader, onBack = { showWeb = false })
+        EmbeddedWebScreen(page = page, cookieHeader = fullCookie, onBack = {
+            // 从网页回来就重读一次：用户很可能刚在那一页登录过
+            showWeb = false
+            round++
+        })
         return
     }
 
@@ -122,8 +136,17 @@ fun XgxtNativeScreen(
                     Text(why, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = { showWeb = true }) { Text("在应用里登录一次") }
                         OutlinedButton(onClick = { round++ }) { Text("重试") }
-                        OutlinedButton(onClick = { showWeb = true }) { Text("打开官方网页") }
+                    }
+                    if (o is XgxtClient.Outcome.NeedLogin) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "登录就是在官方页面上输一次学号密码，登录完会自动回到这一页重读；" +
+                                "应用只把会话留在本机，不替你提交任何东西。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(

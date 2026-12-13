@@ -239,6 +239,9 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
     // 首次使用也走统一登录（2026-12-01 用户要求）：还没存过学号、也没引导过，就打开那张表单。
     // 只跳一次（`unified_login_intro` 记住），免得用户每次启动都被拽过去。
     androidx.compose.runtime.LaunchedEffect(Unit) {
+        // 自动统一登录一次（2026-12-10）：开关打开且本机存过学号/密码时，进软件就登一次教务。
+        // 进程内只跑一次，失败只进消息中心。
+        runCatching { vm.autoUnifiedLoginOnce() }
         if (Prefs.studentNo(ctx).isBlank() && !Prefs.unifiedLoginIntroSeen(ctx)) {
             Prefs.setUnifiedLoginIntroSeen(ctx, true)
             if (vm.nav.current != Route.UnifiedLogin) vm.nav.push(Route.UnifiedLogin)
@@ -675,6 +678,7 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.NewsWeather -> NewsWeatherScreen(vm)
         Route.Dashboard -> DashboardScreen(vm)
         Route.XxtWork -> XxtWorkScreen(vm)
+        Route.XxtCourses -> XxtCourseScreen(onBack = { vm.nav.back() })
         Route.FreeRoom -> FreeRoomScreen(vm)
         Route.PhoneBook -> CampusPhoneScreen(vm)
         Route.QrShare -> QrShareScreen(vm)
@@ -684,6 +688,7 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.Downloads -> DownloadsScreen(vm)
         // 内嵌的学校网页（2026-12-08）：请假、违纪、体育场地预约。
         // 登录态用两套：haut 那两页喂教务 Cookie，超星那页喂学习通 Cookie。
+        Route.SchoolWeb -> SchoolWebScreen(vm)
         Route.Reserve -> ReserveScreen(vm)
         Route.VenueBook -> VenueBookScreen(vm)
         Route.Huyou -> HuyouScreen(vm)

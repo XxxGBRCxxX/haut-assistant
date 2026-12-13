@@ -323,6 +323,14 @@ class XxtApi {
         fun clear() = store.clear()
     }
 
+    /**
+     * 把存下来的 Cookie 头塞回本实例（2026-12-11：进页面自动恢复登录态）。
+     *
+     * 只塞 cookie，不发请求 —— 恢复完是否真有效，由下一次业务请求自己回话。
+     * @return 塞进去的条数（0 = 这份头没用）
+     */
+    fun importSession(header: String): Int = jar.restore(header)
+
     private val TAG = "XxtApi"
 
     private val http: OkHttpClient by lazy {

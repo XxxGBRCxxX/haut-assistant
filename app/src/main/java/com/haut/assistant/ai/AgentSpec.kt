@@ -459,8 +459,14 @@ object AgentSpec {
         sb.append(if (deepThink) "- 这次要深度思考：先结论，再理由与步骤。\n" else "- 先结论，尽量短。\n")
         if (webSearch) sb.append("- 允许联网，引用要注明来源。\n")
         sb.append("- 只调下表工具，别的名字视为不存在；不编造工具没返回的数据；做不到就说做不到。\n")
+        sb.append("- 本机事实（电量、时间、网络、通知、文件、课表）先调工具再回答，不凭印象。\n")
         if (mode == Mode.NORMAL) {
             sb.append("- 普通模式不调任何工具；必须查数据时让用户切到 Pro 模式。\n")
+            // 2026-12-11 修：模拟器截图里它答「AI 模型运行在云端，读不到设备电量」——
+            // 普通模式确实不调工具，但把「没开工具」说成「跑在云端、没有能力」是假话：
+            // 这个应用是本机装的，Pro 模式下 `device.info` 就能读到电量。
+            sb.append("- 问到本机情况（电量、时间、网络、通知、文件、课表）时，直说「切到 Pro 模式我能直接查」，")
+            sb.append("不许说「我运行在云端」「我无法访问设备」这类话。\n")
             return sb.toString()
         }
         val tools = availableTools(mode, tier, permission, shellOn, askOn, subAgentsOn, disabledTools)

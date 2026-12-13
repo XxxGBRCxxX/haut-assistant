@@ -306,6 +306,44 @@ class RootViewModel(app: Application) : AndroidViewModel(app) {
      * 用户被切到别的 Tab，拉回来的数据就成了没人看的流量。而且教务在选课期间
      * 对并发请求很敏感，登录时顺带打一圈接口容易被风控。
      */
+    /** 进程内只跑一次（转屏/回桌面再进来不重复登）。 */
+    private var unifiedAutoRan = false
+
+    /**
+     * 进入软件后自动统一登录一次（2026-12-10 用户要求，m10312）。
+     *
+     * 与 [com.haut.assistant.core.AutoLogin] 的分工：那边只管「本机存过密码的学习通/闪动」，
+     * 这里补**教务统一身份认证**这一路 —— 它必须走 [login]，而 `login` 要账号表与会话表都在手边，
+     * 放在 ViewModel 里是唯一不重复造轮子的位置。
+     *
+     * 只在开关打开、本机存过学号与密码时跑；没有就静静地什么都不做（启动时弹登录框是打扰）。
+     */
+    fun autoUnifiedLoginOnce() {
+        if (unifiedAutoRan) return
+        if (!Prefs.autoLoginOnce(ctx)) return
+        unifiedAutoRan = true
+        val no = Prefs.studentNo(ctx).trim()
+        if (no.isBlank()) return
+        val pwd = runCatching {
+            com.haut.assistant.data.prefs.SecureStore.passwordOf(ctx, no)
+        }.getOrDefault("")
+        if (pwd.isBlank()) return
+        login(no, pwd) { ok, why ->
+            if (!ok) {
+                runCatching {
+                    com.haut.assistant.notify.MessageStore.post(
+                        ctx,
+                        com.haut.assistant.notify.MessageFeed.Kind.SYSTEM,
+                        "自动统一登录没成功",
+                        why.ifBlank { "学校那边没给会话，去统一登录页手动登一次" }
+                        // 不带跳转目标：账号页的路由名各版本不一样，留空只读更稳
+
+                    )
+                }
+            }
+        }
+    }
+
     fun login(studentNo: String, password: String, onDone: (Boolean, String) -> Unit) {
         val no = studentNo.trim()
         if (no.isBlank() || password.isEmpty()) {

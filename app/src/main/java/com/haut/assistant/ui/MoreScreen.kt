@@ -94,6 +94,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import com.haut.assistant.campus.StudyLinks
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
@@ -200,7 +201,8 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         ),
         "学习通" to listOf(
             Entry(Icons.Filled.School, "签到", "填活动 id 与经纬度直接签") { nav.push(Route.Xxt) },
-            Entry(Icons.Filled.Assignment, "待办与成绩", "作业 / 考试 / 成绩，只读") { nav.push(Route.XxtWork) }
+            Entry(Icons.Filled.Assignment, "待办与成绩", "作业 / 考试 / 成绩，只读") { nav.push(Route.XxtWork) },
+            Entry(Icons.Filled.MenuBook, "我的课程", "课程列表 + 官方章节页，只读") { nav.push(Route.XxtCourses) }
         ),
         "闪动校园" to listOf(
             Entry(Icons.Filled.BarChart, "自动校园跑", "生成轨迹、自检、直接提交") { nav.push(Route.Runs) },
@@ -212,7 +214,9 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         "胖乖生活" to listOf(
             Entry(Icons.Filled.LocalLaundryService, "洗衣热水", "登录后查设备状态、看空闲") { nav.push(Route.Pangguai) }
         ),
-        "教务 · 校园 AI" to listOf(
+        // 「教务 · 校园 AI」原来一格里塞了 17 个入口（教务、图书馆、学时、违纪、场地、通话全摊在一起）。
+        // 2026-12-10 用户要求「细化分类教务系统 / AI」：拆成四格，图书馆与学生事务各自成组。
+        "教务系统" to listOf(
             Entry(Icons.Filled.School, "教务", "成绩、信息、页面与校历都从这儿进") { nav.push(Route.Jw) },
             Entry(Icons.Filled.Description, "教务里的页面", "十六个页面，原文照搬") { nav.push(Route.InfoList) },
             Entry(Icons.Filled.List, "教务菜单", "教务左栏那张菜单") { nav.push(Route.JwMenu) },
@@ -222,19 +226,52 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.EventNote, "校历", "学校那本日历上的事") { nav.push(Route.Calendar) },
             Entry(Icons.Filled.BarChart, "学习统计", "每天上了多久课、绩点怎么走") { nav.push(Route.Stats) },
             Entry(Icons.Filled.Search, "抢课", "选课季狂点那几天用") { nav.push(Route.Grab) },
-            Entry(Icons.Filled.EventAvailable, "抢场地", "乒乓球、羽毛球：看余量、点一下约") { nav.push(Route.VenueBook) },
-            Entry(Icons.Filled.Event, "选课冲突预演", "填一节，看会和已选课撞哪几周") { nav.push(Route.GrabConflict) },
-            Entry(Icons.Filled.LocalLibrary, "图书馆", "书目检索、座位预约、研讨间、我的借阅") { nav.push(Route.Lib) },
-            Entry(Icons.Filled.Assignment, "学时统计", "第二课堂学时：记一条、看总数、导出汇总表与材料包") { nav.push(Route.Xueshi) },
-            Entry(Icons.Filled.Upload, "粘贴导入学时", "贴活动文案，自动分类后入库") { nav.push(Route.XsPaste) },
-            Entry(Icons.Filled.Warning, "违纪查询", "有没有记录、处理到哪一步") {
-                nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.DISCIPLINE.key))
+            Entry(Icons.Filled.Event, "选课冲突预演", "填一节，看会和已选课撞哪几周") { nav.push(Route.GrabConflict) }
+        ),
+        "学习资源" to listOf(
+            Entry(Icons.Filled.Search, "河工大校内检索", StudyLinks.SEARCH_NOTE) {
+                runCatching {
+                    ctx.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(StudyLinks.SEARCH)
+                        )
+                    )
+                }
             },
-            Entry(Icons.Filled.DateRange, "场地预约提醒", "放号时刻提醒你，点一下直达预约页") { nav.push(Route.Reserve) },
+            Entry(Icons.Filled.MenuBook, "刷题宝典", StudyLinks.TIKU_NOTE) {
+                runCatching {
+                    ctx.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(StudyLinks.TIKU)
+                        )
+                    )
+                }
+            }
+        ),
+        "第二课堂" to listOf(
+            Entry(Icons.Filled.Assignment, "学时统计", "记一条、看总数、导出汇总表与材料包") { nav.push(Route.Xueshi) },
+            Entry(Icons.Filled.Upload, "粘贴导入学时", "贴活动文案，自动分类后入库") { nav.push(Route.XsPaste) }
+        ),
+        "场地与预约" to listOf(
+            Entry(Icons.Filled.EventAvailable, "抢场地", "乒乓球、羽毛球：看余量、点一下约") { nav.push(Route.VenueBook) },
             Entry(Icons.Filled.Place, "体育场地预约", "乒乓球 / 羽毛球场，超星那套预约") {
                 nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.SPORTS.key))
             },
-            Entry(Icons.Filled.Videocam, "视频通话", "对着镜头问，能共享屏幕、也能只说话") { nav.push(Route.Call) }
+            Entry(Icons.Filled.DateRange, "场地预约提醒", "放号时刻提醒你，点一下直达预约页") { nav.push(Route.Reserve) }
+        ),
+        "图书馆" to listOf(
+            Entry(Icons.Filled.LocalLibrary, "图书馆", "书目检索、座位预约、研讨间、我的借阅") { nav.push(Route.Lib) }
+        ),
+        "学生事务" to listOf(
+            Entry(Icons.Filled.Warning, "违纪查询", "有没有记录、处理到哪一步") {
+                nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.DISCIPLINE.key))
+            },
+        ),
+        "工大 AI" to listOf(
+            Entry(Icons.Filled.Videocam, "视频通话", "对着镜头问，能共享屏幕、也能只说话") { nav.push(Route.Call) },
+            Entry(Icons.Filled.AutoAwesome, "回到对话", "与工大 AI 打字聊、看历史会话") { nav.switchTab(Route.AiChat) }
         ),
         "校园资讯 · 机器人" to listOf(
             Entry(Icons.Filled.WbSunny, "工大新闻 · 天气", "两个校区天气 + 官网新闻与教务通知") { nav.push(Route.NewsWeather) },
@@ -253,6 +290,9 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.Lock, "全部文件访问", "系统设置引导 + 相册权限") { nav.push(Route.AllFiles) },
             Entry(Icons.Filled.Dashboard, "仪表盘", "校园网、电费、考试、天气一次查完") { nav.push(Route.Dashboard) },
             Entry(Icons.Filled.Apps, "校内应用", "学校那些系统与网站") { nav.push(Route.SchoolApps) },
+            Entry(Icons.Filled.List, "校内网页", "学工 4 页、教务 10 页、超星场地按系统摆开") {
+                nav.push(Route.SchoolWeb)
+            },
             Entry(Icons.Filled.Image, "生成图片", "成绩单、统计、教务页都画成图") { nav.push(Route.ImageExport) },
             Entry(Icons.Filled.QrCodeScanner, "扫一扫", "相机扫二维码/条码，识别后可复制") { nav.push(Route.QrScan) },
             Entry(Icons.Filled.Lock, "权限体检", "麦克风/相机/无障碍/悬浮窗…缺哪项、怎么开") { nav.push(Route.PermCheck) },
