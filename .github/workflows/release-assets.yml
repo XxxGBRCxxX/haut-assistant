@@ -31,10 +31,18 @@ jobs:
             exit 0
           fi
           shopt -s nullglob
-          files=(dist/*.apk dist/*.zip dist/*.exe)
+          files=(dist/*.apk)
           if [ ${#files[@]} -eq 0 ]; then
             echo "dist 里没有包，跳过"
             exit 0
           fi
-          echo "补齐 $tag 的附件：${files[*]}"
-          gh release upload "$tag" "${files[@]}" --clobber
+          # 只挂「和这个 tag 同名」的那一个包。
+          # 以前把 dist 里所有包都挂上去，v9.70 的 Release 里出现过 9.70/9.71/9.72 三个包。
+          ver=${tag#v}
+          newest=$(printf '%s\n' "${files[@]}" | sort -V | tail -1)
+          case "$(basename "$newest")" in
+            *"$ver"*) ;;
+            *) echo "最新的包 $(basename "$newest") 与 $tag 对不上，跳过"; exit 0 ;;
+          esac
+          echo "补附件：$tag <- $newest"
+          gh release upload "$tag" "$newest" --clobber
