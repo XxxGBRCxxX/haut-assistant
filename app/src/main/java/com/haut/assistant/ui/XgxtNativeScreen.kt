@@ -30,10 +30,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haut.assistant.campus.SchoolCookieStore
+import com.haut.assistant.campus.XgxtCas
 import com.haut.assistant.campus.XgxtClient
 import com.haut.assistant.campus.XgxtPages
 import com.haut.assistant.ui.common.GdPage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -56,12 +58,21 @@ import kotlinx.coroutines.withContext
 fun XgxtNativeScreen(
     page: XgxtPages.Page,
     cookieHeader: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /**
+     * 「用保存的学号密码登一次学工」。null = 没有可用凭据（没勾保存 / 还没登过教务）。
+     *
+     * 只在用户**点了那颗按钮**时调用一次：一次点击一次密码，不在后台重试。
+     */
+    onAutoLogin: (suspend () -> XgxtCas.Outcome)? = null
 ) {
     // 要不要看官方网页：true 时整页换成 WebView，返回键先退回原生层
     var showWeb by remember(page.key) { mutableStateOf(false) }
     var round by remember(page.key) { mutableIntStateOf(0) }
     var outcome by remember(page.key, round) { mutableStateOf<XgxtClient.Outcome?>(null) }
+    var loginBusy by remember(page.key) { mutableStateOf(false) }
+    var loginNote by remember(page.key) { mutableStateOf("") }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
@@ -135,7 +146,43 @@ fun XgxtNativeScreen(
                     }
                     Text(why, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(16.dp))
+                    if (loginBusy) {
+                        CircularProgressIndicator(modifier = Modifier.height(28.dp))
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (loginNote.isNotBlank()) {
+                        Text(
+                            loginNote,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (onAutoLogin != null) {
+                            Button(enabled = !loginBusy, onClick = {
+                                scope.launch {
+                                    loginBusy = true
+                                    loginNote = ""
+                                    when (val r = onAutoLogin.invoke()) {
+                                        is XgxtCas.Outcome.Ok -> {
+                                            SchoolCookieStore.save(ctx, r.header)
+                                            loginNote = ""
+                                            round++
+                                        }
+
+                                        is XgxtCas.Outcome.NeedCaptcha -> {
+                                            loginNote = "这次要验证码，已改走官方页面登录"
+                                            showWeb = true
+                                        }
+
+                                        is XgxtCas.Outcome.Bad -> loginNote = r.why
+                                        is XgxtCas.Outcome.Failed -> loginNote = r.why
+                                    }
+                                    loginBusy = false
+                                }
+                            }) { Text("用保存的学号密码登录") }
+                        }
                         Button(onClick = { showWeb = true }) { Text("在应用里登录一次") }
                         OutlinedButton(onClick = { round++ }) { Text("重试") }
                     }

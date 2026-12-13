@@ -104,9 +104,11 @@ internal val FEATURES = listOf(
  * 「哪天为什么那么改」的信息丢掉，那些记录在 `docs/` 的交接单里更完整。
  * 换批时把这一版新写的几条算进来一起改这个数 —— 别把旧条目挪进这一段来凑数。
  */
-internal val UPDATE_LOG_CURRENT = 7
+internal val UPDATE_LOG_CURRENT = 9
 
 internal val UPDATE_LOG = listOf(
+    "学工页可以用保存的学号密码直接登一次，不用再跳网页。",
+    "统一认证这次带上了隐藏域 lt，学工的票据终于能落地。",
     "学工页卡在认证时，给一颗「在应用里登录一次」，登完自动回读。",
     "校内网页登录留下的会话抄给原生层，学工不再只认教务那张票。",
     "学习通「我的课程」只列课程，进度点进官方章节页看。",

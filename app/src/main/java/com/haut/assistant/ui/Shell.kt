@@ -716,7 +716,25 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
                 }
                 // 原生协议层（2026-12-08 用户要求）：先按学工系统自己的接口读，
                 // 读不到才在上面那一页里切官方网页。提交动作只在网页层发生。
-                XgxtNativeScreen(page = page, cookieHeader = cookies, onBack = { vm.nav.back() })
+                val accountId = vm.ui.accountId
+                XgxtNativeScreen(
+                    page = page,
+                    cookieHeader = cookies,
+                    onBack = { vm.nav.back() },
+                    onAutoLogin = {
+                        val session = runCatching { vm.sessions.session(accountId) }.getOrNull()
+                        val pwd = runCatching { vm.savedPassword(accountId) }.getOrNull()
+                        if (session == null) {
+                            com.haut.assistant.campus.XgxtCas.Outcome.Bad("还没有登录过教务，先去「我的」登录一次")
+                        } else if (pwd.isNullOrBlank()) {
+                            com.haut.assistant.campus.XgxtCas.Outcome.Bad("没有保存密码（登录时没勾「记住」），去官方页面登录一次即可")
+                        } else {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.haut.assistant.campus.XgxtCas.login(session.studentNo, pwd)
+                            }
+                        }
+                    }
+                )
             }
         }
 
