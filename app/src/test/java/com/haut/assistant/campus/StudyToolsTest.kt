@@ -136,6 +136,47 @@ class SearchIndexTest {
         assertEquals(5725, SearchIndex.total("""{"total":5725,"sites":70}"""))
         assertEquals(0, SearchIndex.total("bad"))
     }
+
+    @Test
+    fun emptyQueryShowsNewestFirst() {
+        // 索引按站点列表从旧到新堆；空查询要倒过来，否则一进来全是 2017 年的通知
+        val list = listOf(
+            doc("https://a/1", "2017 年的通知", w = 0),
+            doc("https://a/2", "2019 年的通知", w = 0),
+            doc("https://a/3", "2024 年的通知", w = 0)
+        )
+        val got = SearchIndex.search(list, "  ")
+        assertEquals(listOf("2024 年的通知", "2019 年的通知", "2017 年的通知"), got.map { it.t })
+    }
+
+    @Test
+    fun emptyQueryStillHonoursWeight() {
+        val list = listOf(
+            doc("https://a/1", "旧的", w = 0),
+            doc("https://a/2", "很相关", w = 50),
+            doc("https://a/3", "新的", w = 0)
+        )
+        val got = SearchIndex.search(list, "")
+        assertEquals("很相关", got[0].t)
+        assertEquals(listOf("新的", "旧的"), got.drop(1).map { it.t })
+    }
+}
+
+class TikuShortNameTest {
+
+    @Test
+    fun stripsVersionAndTail() {
+        assertEquals("高等数学B", TikuBank.shortName("高等数学B（同济八版）期末复习题库"))
+        assertEquals("高等数学B", TikuBank.shortName("高等数学B（同济八版）期末"))
+        assertEquals("大学化学", TikuBank.shortName("大学化学（无机及分析化学）期末复习题库"))
+        assertEquals("人工智能与大数据", TikuBank.shortName("人工智能与大数据 十讲作业题库"))
+    }
+
+    @Test
+    fun keepsNameWhenNothingToStrip() {
+        assertEquals("高数", TikuBank.shortName("高数"))
+        assertEquals("（只有括号）", TikuBank.shortName("（只有括号）"))
+    }
 }
 
 class TikuBankTest {

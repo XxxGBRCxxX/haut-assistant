@@ -94,8 +94,9 @@ object SearchIndex {
             .filter { !onlyFree || !it.needLogin }
             .filter { channel.isBlank() || it.ch == channel }
         if (toks.isEmpty()) {
-            return base.sortedWith(compareByDescending<Doc> { it.w }.thenBy { it.t })
-                .take(limit).toList()
+            // 空查询＝浏览：索引是按站点列表从旧到新堆的，倒过来才是「新的在前」；
+            // 同权重时 stable sort 保留倒序，所以不会被标题字典序打乱。
+            return base.toList().asReversed().sortedByDescending { it.w }.take(limit)
         }
         val full = q.trim().lowercase()
         return base.mapNotNull { d ->

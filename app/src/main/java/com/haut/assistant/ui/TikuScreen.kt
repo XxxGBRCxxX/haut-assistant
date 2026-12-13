@@ -185,7 +185,7 @@ private fun PracticeScreen(vm: RootViewModel, bank: TikuBank.Loaded, onExit: () 
     }
 
     GdPage(
-        title = bank.name,
+        title = TikuBank.shortName(bank.name),
         onBack = onExit,
         actions = {
             TextButton(onClick = onExit) { Text("题库") }

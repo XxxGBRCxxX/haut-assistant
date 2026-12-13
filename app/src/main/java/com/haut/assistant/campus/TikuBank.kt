@@ -50,6 +50,19 @@ object TikuBank {
 
     enum class Verdict { CORRECT, PARTIAL, WRONG, REVIEW, UNANSWERED }
 
+    /** 题库短名：去掉括号里的版本、去掉「期末复习题库」这类尾巴，标题栏放得下。 */
+    fun shortName(name: String): String {
+        val cut = name
+            .replace(Regex("（[^）]*）"), "")
+            .replace("期末复习题库", "")
+            .replace("十讲作业题库", "")
+            .replace("复习题库", "")
+            .replace("题库", "")
+            .removeSuffix("期末")
+            .trim()
+        return cut.ifBlank { name }
+    }
+
     /** 类型显示名，界面与统计共用一份。 */
     fun typeLabel(type: String): String = when (type) {
         "single" -> "单选"
