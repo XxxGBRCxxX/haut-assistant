@@ -15,7 +15,7 @@
 - 请求直接从手机发往学校系统，不经第三方中转，账号密码不出本机。
 - 一个账号一套会话，Cookie 按路径最长优先，漏挂就全发不出去。
 - AI 侧不止会聊：工具调用、先计划后执行、定时任务与通话转写都接进来了。
-- 单测 4010 项、292 个测试类，解析与绩点这类纯逻辑层都能脱离设备跑。
+- 单测 4091 项、302 个测试类，解析与绩点这类纯逻辑层都能脱离设备跑。
 - 9.31 起输入区可按住说话，松手转文字发出，AI 正忙时自动排队。
 
 ## 功能（共 74 项）
@@ -171,16 +171,16 @@
 本仓库自带可运行成品：
 
 ```
-https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.60.0.apk
+https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.66.0.apk
 ```
 
-[点此直接下载](https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.60.0.apk)（28,327,692 字节 / 27.0 MB）—— 也可以到仓库 dist/ 目录自己取。
+[点此直接下载](https://github.com/XxxGBRCxxX/haut-assistant/raw/main/dist/haut-assistant-9.66.0.apk)（28,360,460 字节 / 27.0 MB）—— 也可以到仓库 dist/ 目录自己取。
 
 ```
-SHA256  cbc456dd2fd0b59b99e8945213c25f30897c50429f0094fddc1f2b7256a10c42
+SHA256  c560492f5d8218ca92cb150c378a4639be76455b35eabfb695fccb58af6a79e9
 ```
 
-更新于 2026-12-11（文件在仓库里最后一次变化的时间）。
+更新于 2026-12-13（文件在仓库里最后一次变化的时间）。
 
 打不开 GitHub 时把下载地址套一层镜像：`https://gh-proxy.com/` + 原地址（服务器直出）。
 
@@ -249,7 +249,7 @@ gradlew assembleDebug
 
 ## 现状与已知不足
 
-Alpha 9.66：学习通收件箱接上 `notice.chaoxing.com/pc/notice/getNoticeList` 真接口（作业/考试带截止时间），考试页合并收件箱里的考试通知；闪动排行榜与跑步记录补上 `satoken`（此前只传 token，服务端必回 1516），登录回包缺 satoken 时从响应头里补。单测 4091 项全过，lint 仍 5 条既有 error。
+Alpha 9.66：学习通收件箱接上真实接口（作业/考试带截止时间），考试页合并收件箱里的考试通知；闪动排行榜与跑步记录补上 satoken，登录后不再报「请先登录」。单测 4091 项全过，lint 仍 5 条既有 error。
 
 ## 交流
 
