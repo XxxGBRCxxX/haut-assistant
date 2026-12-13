@@ -162,6 +162,47 @@ class SearchIndexTest {
     }
 }
 
+class MathTextTest {
+
+    @Test
+    fun limWithArrowKeepsParensInsteadOfFakeSubscript() {
+        assertEquals("lim(x→0)(sin 3x)/(2x)", MathText.pretty("lim_(x→0)(sin 3x)/(2x)"))
+    }
+
+    @Test
+    fun mappableScriptsBecomeUnicode() {
+        assertEquals("x²", MathText.pretty("x^{2}"))
+        assertEquals("a₁", MathText.pretty("a_{1}"))
+        assertEquals("xⁿ", MathText.pretty("x^{n}"))
+    }
+
+    @Test
+    fun unmappableScriptLosesBracesButKeepsText() {
+        assertEquals("x(ab)", MathText.pretty("x^{ab}"))
+    }
+
+    @Test
+    fun fracAndSqrt() {
+        assertEquals("1/2", MathText.pretty("\\frac{1}{2}"))
+        assertEquals("√(x+1)", MathText.pretty("\\sqrt{x+1}"))
+        assertEquals("(sin 3x)/(2x)", MathText.pretty("\\frac{sin 3x}{2x}"))
+        assertEquals("(a+b)/(c-d)", MathText.pretty("\\frac{a+b}{c-d}"))
+        assertEquals("π r²", MathText.pretty("\\pi r^{2}"))
+    }
+
+    @Test
+    fun commandsBecomeSymbols() {
+        assertEquals("价格 ≤ 10 元", MathText.pretty("价格 \\le 10 元"))
+        assertEquals("3 × 4", MathText.pretty("3 \\times 4"))
+    }
+
+    @Test
+    fun plainTextIsUntouched() {
+        assertEquals("汽车行驶时受到的摩擦力", MathText.pretty("汽车行驶时受到的摩擦力"))
+        assertEquals("", MathText.pretty(""))
+    }
+}
+
 class TikuShortNameTest {
 
     @Test

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.haut.assistant.campus.MathText
 import com.haut.assistant.campus.StudyWeb
 import com.haut.assistant.campus.TikuBank
 import com.haut.assistant.ui.common.GdError
@@ -207,7 +208,7 @@ private fun PracticeScreen(vm: RootViewModel, bank: TikuBank.Loaded, onExit: () 
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
             )
 
-            MarkdownText(q.stem, Modifier.padding(top = 14.dp))
+            MarkdownText(MathText.pretty(q.stem), Modifier.padding(top = 14.dp))
 
             when (q.type) {
                 "single", "multiple" -> {
@@ -236,7 +237,7 @@ private fun PracticeScreen(vm: RootViewModel, bank: TikuBank.Loaded, onExit: () 
                                 fontWeight = FontWeight.Bold,
                                 color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            MarkdownText(o.text, Modifier.weight(1f))
+                            MarkdownText(MathText.pretty(o.text), Modifier.weight(1f))
                         }
                     }
                 }
@@ -308,13 +309,13 @@ private fun PracticeScreen(vm: RootViewModel, bank: TikuBank.Loaded, onExit: () 
                 val ans = TikuBank.answerText(q)
                 if (ans.isNotBlank()) {
                     Text(
-                        "参考答案：$ans",
+                        "参考答案：${MathText.pretty(ans)}",
                         modifier = Modifier.padding(top = 6.dp),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
                 if (q.analysis.isNotBlank()) {
-                    MarkdownText(q.analysis, Modifier.padding(top = 8.dp))
+                    MarkdownText(MathText.pretty(q.analysis), Modifier.padding(top = 8.dp))
                 }
             }
 
