@@ -230,24 +230,10 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         ),
         "学习资源" to listOf(
             Entry(Icons.Filled.Search, "河工大校内检索", StudyLinks.SEARCH_NOTE) {
-                runCatching {
-                    ctx.startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(StudyLinks.SEARCH)
-                        )
-                    )
-                }
+                nav.push(Route.SearchAgg)
             },
             Entry(Icons.Filled.MenuBook, "刷题宝典", StudyLinks.TIKU_NOTE) {
-                runCatching {
-                    ctx.startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(StudyLinks.TIKU)
-                        )
-                    )
-                }
+                nav.push(Route.Tiku)
             }
         ),
         "第二课堂" to listOf(

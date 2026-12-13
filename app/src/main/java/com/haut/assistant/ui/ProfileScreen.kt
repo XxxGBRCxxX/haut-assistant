@@ -381,31 +381,20 @@ fun ProfileScreen(vm: RootViewModel) {
             Spacer(Modifier.height(12.dp))
             // 学习资源（2026-12-13）：校内检索与刷题宝典都是本仓的静态页，交给浏览器打开。
             // 放在这一行是为了让「我的」也能一眼到这两个天天用的工具，不必再进「更多」翻分组。
-            val studyCtx = LocalContext.current
-            fun openStudy(url: String) {
-                runCatching {
-                    studyCtx.startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(url)
-                        )
-                    )
-                }
-            }
             Row(Modifier.fillMaxWidth()) {
                 QuickEntryCard(
                     icon = Icons.Filled.Search,
                     title = "校内检索",
                     subtitle = "通知、教务、图书馆一起搜",
                     modifier = Modifier.weight(1f)
-                ) { openStudy(com.haut.assistant.campus.StudyLinks.SEARCH) }
+                ) { nav.push(Route.SearchAgg) }
                 Spacer(Modifier.width(12.dp))
                 QuickEntryCard(
                     icon = Icons.Filled.Description,
                     title = "刷题宝典",
                     subtitle = "按题库刷题、看解析",
                     modifier = Modifier.weight(1f)
-                ) { openStudy(com.haut.assistant.campus.StudyLinks.TIKU) }
+                ) { nav.push(Route.Tiku) }
             }
             Spacer(Modifier.height(12.dp))
             // **考试倒计时**（2026-11-30 用户要求）：把最近几场考试摆在这里，一眼看到「还有几天」。

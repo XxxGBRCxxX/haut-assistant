@@ -692,6 +692,8 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.Reserve -> ReserveScreen(vm)
         Route.VenueBook -> VenueBookScreen(vm)
         Route.Huyou -> HuyouScreen(vm)
+        Route.SearchAgg -> SearchAggScreen(vm)
+        Route.Tiku -> TikuScreen(vm)
         is Route.WebEmbed -> {
             val page = com.haut.assistant.campus.XgxtPages.of(r.key)
             if (page == null) {

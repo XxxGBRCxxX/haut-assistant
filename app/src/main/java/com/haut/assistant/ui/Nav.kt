@@ -335,6 +335,20 @@ sealed interface Route {
     data object Huyou : Route
 
     /**
+     * 「校内检索」（2026-12-13）：本机索引 + 本机搜索，不再跳浏览器。
+     *
+     * 索引来自站点 `hs/docs.json`（5000 多条），落盘缓存 12 小时（[com.haut.assistant.campus.StudyWeb]）。
+     */
+    data object SearchAgg : Route
+
+    /**
+     * 「刷题宝典」（2026-12-13）：题库来自站点 `tiku/`，判分在本机做。
+     *
+     * 简答题**不自动判**，只摊开参考答案 —— 理由见 [com.haut.assistant.campus.TikuBank]。
+     */
+    data object Tiku : Route
+
+    /**
      * 「学时统计」：第二课堂学时（思想政治 / 科技学术 / 社会实践 / 文体艺术 / 社团 / 技能）。
      *
      * 数据全在本机（`filesDir/xueshi/acct_<账号>.json`），不联网；能导出与老师要的那种
