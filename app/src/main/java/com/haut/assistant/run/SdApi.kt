@@ -183,6 +183,16 @@ class SdApi(
 
     /** 只读查询的短缓存（毫秒）：同参数 10 秒内复用，见 [cached]。 */
     private val shortCache = HashMap<String, Pair<Long, NetResult<*>>>()
+
+    /**
+     * 最近一次回包里 **[satoken] 响应头**的值（2026-12-13）。
+     *
+     * 实测：有些账号的登录回包 `data` 里没有 `satoken` 字段（只有 `token`），
+     * 但同一响应头里带着 `satoken`；不接这一步，之后所有业务接口都回
+     * 1516「请登录后操作」，表现就是「登录成功了但排行榜/记录都打不开」。
+     */
+    @Volatile
+    private var headerSatoken: String = ""
     private val CACHE_TTL_MS = 10_000L
 
     // ────────────────────────── 数据结构 ────────────────────────
@@ -250,6 +260,10 @@ class SdApi(
                 if (satoken.isNotBlank()) setRequestProperty("satoken", satoken)
             }
             val code = conn.responseCode
+            for (h in listOf("satoken", "sa-token", "Sa-Token")) {
+                val v = conn.getHeaderField(h)
+                if (!v.isNullOrBlank()) { headerSatoken = v.trim(); break }
+            }
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
             conn.disconnect()
@@ -543,10 +557,16 @@ class SdApi(
         )
         if (ticket.isNotBlank()) data["ticket"] = ticket
         val r = post(paths.getValue("loginV3"), data, v = "login_v3")
-        return when (r) {
+        val parsed = when (r) {
             is NetResult.Ok -> parseLogin(r.data)
             else -> r.castFailure()
         }
+        // 回包缺 satoken 时补一次只读请求，把响应头里的那枚捞出来（2026-12-13）
+        if (parsed is NetResult.Ok && parsed.data.satoken.isBlank()) {
+            userInfo()
+            if (headerSatoken.isNotBlank()) return NetResult.ok(parsed.data.copy(satoken = headerSatoken))
+        }
+        return parsed
     }
 
     private fun parseLogin(json: JSONObject): NetResult<Login> {
@@ -562,7 +582,7 @@ class SdApi(
         return NetResult.ok(
             Login(
                 token = tk,
-                satoken = d.optString("satoken"),
+                satoken = SdSessionFields.satokenOf(json, headerSatoken),
                 userName = name,
                 userId = d.optString("userId").ifBlank { d.optString("id") },
                 schoolCode = d.optString("schoolCode")

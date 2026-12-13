@@ -74,10 +74,18 @@ fun RunDataScreen(onBack: () -> Unit) {
     var recordsText by remember { mutableStateOf("") }
 
     val token = remember { Prefs.shandongToken(ctx) }
+    // 排行榜与记录也要 satoken：SdApi 连构造里都不给，服务端就回 1516「请登录后操作」
+    // （2026-12-13 用户截图就是这个 —— 登录过、但这里只传了 token）。
+    val satoken = remember { Prefs.shandongSatoken(ctx) }
 
     fun guard(): String? {
         if (token.isBlank()) {
             notice = "还没登录闪动校园。先去「自动校园跑」那页登录，再回来看数据。"
+            return null
+        }
+        if (satoken.isBlank()) {
+            notice = "这次会话没有 satoken（服务端会一直回「请登录后操作」）。" +
+                "去「自动校园跑」那页退出再登录一次，登录回包/响应头里会带回来。"
             return null
         }
         return token
@@ -89,7 +97,7 @@ fun RunDataScreen(onBack: () -> Unit) {
         busy = true
         notice = null
         scope.launch {
-            val api = SdApi(token = tk, deviceId = DeviceId.current(ctx))
+            val api = SdApi(token = tk, satoken = satoken, deviceId = DeviceId.current(ctx))
             val r = withContext(Dispatchers.IO) { api.rank(kind, sex) }
             busy = false
             when (r) {
@@ -112,7 +120,7 @@ fun RunDataScreen(onBack: () -> Unit) {
         busy = true
         notice = null
         scope.launch {
-            val api = SdApi(token = tk, deviceId = DeviceId.current(ctx))
+            val api = SdApi(token = tk, satoken = satoken, deviceId = DeviceId.current(ctx))
             val s = withContext(Dispatchers.IO) { api.summary() }
             val l = withContext(Dispatchers.IO) { api.sunRecords(1, 10) }
             busy = false

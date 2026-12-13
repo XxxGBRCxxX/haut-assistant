@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +22,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,11 +38,13 @@ import androidx.compose.ui.unit.dp
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.net.api.XxtApi
+import com.haut.assistant.net.api.XxtNoticeApi
 import com.haut.assistant.net.api.XxtSession
 import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdSection
 import com.haut.assistant.xxt.XxtAccount
 import com.haut.assistant.xxt.XxtAccountStore
+import com.haut.assistant.xxt.XxtNoticeList
 import com.haut.assistant.xxt.XxtWorkText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -73,6 +77,9 @@ fun XxtWorkScreen(vm: RootViewModel) {
     var tab by remember { mutableStateOf(0) }
     var checkedCourses by remember { mutableStateOf(0) }
     var totalCourses by remember { mutableStateOf(0) }
+    var notices by remember { mutableStateOf<List<XxtNoticeList.Notice>>(emptyList()) }
+    var noticeWhy by remember { mutableStateOf("") }
+    var openNotice by remember { mutableStateOf("") }
 
     val uname = Prefs.xxtUname(ctx)
 
@@ -108,7 +115,8 @@ fun XxtWorkScreen(vm: RootViewModel) {
                         val sr = api.overallScore(c.courseId, c.classId)
                         if (sr is NetResult.Ok && sr.data.isNotBlank()) sc.add(c.name to sr.data)
                     }
-                    Triple(courses.size, Triple(w, e, sc), ok)
+                    val nres = XxtNoticeApi.fetch(saved.header)
+                    Triple(courses.size, Triple(w, e, sc), ok to nres)
                 }
             }
             val r = outcome.getOrNull()
@@ -119,9 +127,15 @@ fun XxtWorkScreen(vm: RootViewModel) {
                 works = r.second.first
                 exams = r.second.second
                 scores = r.second.third
+                when (val nr = r.third.second) {
+                    is NetResult.Ok -> { notices = nr.data; noticeWhy = "" }
+                    is NetResult.Failed -> { notices = emptyList(); noticeWhy = nr.message }
+                    is NetResult.Rejected -> { notices = emptyList(); noticeWhy = nr.message }
+                    else -> { notices = emptyList(); noticeWhy = "学习通会话需要重新登录一次" }
+                }
                 checkedCourses = minOf(6, r.first)
                 note = "查到 " + r.first + " 门课里的 " + checkedCourses + " 门" +
-                    if (r.third == 0) "（作业列表一门都没打开 —— 多半是 workEnc 没抠到或会话过期）" else ""
+                    if (r.third.first == 0) "（作业列表一门都没打开 —— 多半是 workEnc 没抠到或会话过期）" else ""
             }
             busy = false
         }
@@ -158,13 +172,44 @@ fun XxtWorkScreen(vm: RootViewModel) {
             Spacer(Modifier.height(10.dp))
             when (tab) {
                 0 -> TaskListBlock(works, "作业", "这门课没有作业")
-                1 -> TaskListBlock(exams, "考试", "这门课没有考试")
+                1 -> Column {
+                    TaskListBlock(exams, "考试", "这门课没有考试")
+                    val examNotices = notices.filter { it.kind == "考试" }
+                    if (examNotices.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        GdSection("收件箱里的考试通知")
+                        for (n in examNotices) {
+                            Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(n.title, style = MaterialTheme.typography.bodyMedium)
+                                    if (n.deadline.isNotBlank()) {
+                                        Text("截止 " + n.deadline, style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error)
+                                    }
+                                    if (n.url.isNotBlank()) {
+                                        TextButton(onClick = {
+                                            runCatching {
+                                                ctx.startActivity(
+                                                    android.content.Intent(
+                                                        android.content.Intent.ACTION_VIEW,
+                                                        android.net.Uri.parse(n.url)
+                                                    )
+                                                )
+                                            }
+                                        }) { Text("打开考试页") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 else -> {
                     GdSection("综合成绩（学习通统计页抠的）")
                     if (scores.isEmpty()) {
                         Text(
-                            "没有取到成绩。" +
-                                "学习通那页要 cpi 参数，课程主页没给的时候这里会空 —— 这是接口限制，不是没有成绩。",
+                            "没有取到成绩。原因只有两种，都不是「你没有成绩」：" +
+                                "① 课程主页没给 cpi/enc（实测会这样，重登一次再试）；" +
+                                "② 这门课的成绩没在统计页开放。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -181,6 +226,89 @@ fun XxtWorkScreen(vm: RootViewModel) {
                         }
                     }
                 }
+            }
+
+            // ── 收件箱（学习通通知中心，2026-12-13 实测接口）──
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                GdSection("收件箱")
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { if (!busy) load() }) { Text(if (busy) "取…" else "刷新") }
+            }
+            Text(
+                XxtNoticeList.summary(notices),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (noticeWhy.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(noticeWhy, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
+            for (n in notices.take(8)) {
+                val open = openNotice == n.id
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    onClick = {
+                        openNotice = if (open) "" else n.id
+                        if (open && n.url.isNotBlank()) {
+                            runCatching {
+                                ctx.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(n.url)
+                                    )
+                                )
+                            }
+                        }
+                    }
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val badgeColor = when (n.kind) {
+                                "考试" -> MaterialTheme.colorScheme.error
+                                "作业" -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Text(
+                                n.kind,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeColor
+                            )
+                            if (!n.read) {
+                                Spacer(Modifier.width(6.dp))
+                                Text("未读", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Text(n.time, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(n.title, style = MaterialTheme.typography.bodyMedium)
+                        if (n.deadline.isNotBlank()) {
+                            Text("截止 " + n.deadline, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error)
+                        }
+                        if (open) {
+                            Spacer(Modifier.height(6.dp))
+                            if (n.content.isNotBlank()) {
+                                Text(n.content, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (n.url.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text("点这一行走浏览器打开", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+            if (notices.size > 8) {
+                Text("只列了最新 8 条（共 " + notices.size + " 条）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             // ── 考勤（本机签到日志）2026-11-30 ──

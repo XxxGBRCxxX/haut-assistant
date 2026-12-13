@@ -249,7 +249,7 @@ gradlew assembleDebug
 
 ## 现状与已知不足
 
-Alpha 9.57：闪动校园协议基线对齐到 8.8.1（代码早已是这一档，改的是文档与界面标注），跑步页「协议诊断」不再写旧版本号。单测 4008 项全过，lint 仍 5 条既有 error。
+Alpha 9.66：学习通收件箱接上 `notice.chaoxing.com/pc/notice/getNoticeList` 真接口（作业/考试带截止时间），考试页合并收件箱里的考试通知；闪动排行榜与跑步记录补上 `satoken`（此前只传 token，服务端必回 1516），登录回包缺 satoken 时从响应头里补。单测 4091 项全过，lint 仍 5 条既有 error。
 
 ## 交流
 
