@@ -14,7 +14,7 @@ class MoreGroupStatusTest {
     @Test
     fun 脱敏只留前三位与后四位() {
         assertEquals("138****5801", MoreGroupStatus.maskTail("13800185801"))
-        assertEquals("261****0612", MoreGroupStatus.maskTail("261070100612"))
+        assertEquals("261****0000", MoreGroupStatus.maskTail("261070100000"))
     }
 
     @Test
@@ -51,12 +51,12 @@ class MoreGroupStatusTest {
             loggedIn = true,
             xxt = "13800185801",
             sd = "13900139000",
-            wanxiao = "261070100612",
+            wanxiao = "261070100000",
             pang = true
         )
         assertEquals("已登录 138****5801", MoreGroupStatus.badge(MoreGroupStatus.G_XXT, s)!!.text)
         assertEquals("已登录 139****9000", MoreGroupStatus.badge(MoreGroupStatus.G_SD, s)!!.text)
-        assertEquals("已登录 261****0612", MoreGroupStatus.badge(MoreGroupStatus.G_WANXIAO, s)!!.text)
+        assertEquals("已登录 261****0000", MoreGroupStatus.badge(MoreGroupStatus.G_WANXIAO, s)!!.text)
         assertEquals("已登录", MoreGroupStatus.badge(MoreGroupStatus.G_PANG, s)!!.text)
         assertEquals("已登录", MoreGroupStatus.badge(MoreGroupStatus.G_JW, s)!!.text)
         assertTrue(MoreGroupStatus.badge(MoreGroupStatus.G_PANG, s)!!.ok)

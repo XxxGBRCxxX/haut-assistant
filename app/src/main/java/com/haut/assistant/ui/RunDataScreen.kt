@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -137,6 +138,12 @@ fun RunDataScreen(onBack: () -> Unit) {
                 is NetResult.Failed -> l.message
             }
         }
+    }
+
+    // 首屏自动查（2026-12-14）：有会话就直接出数，不用先点按钮
+    LaunchedEffect(Unit) {
+        runCatching { loadBoard() }
+        runCatching { loadRecords() }
     }
 
     GdPage(title = "跑步数据", onBack = onBack) { inner ->

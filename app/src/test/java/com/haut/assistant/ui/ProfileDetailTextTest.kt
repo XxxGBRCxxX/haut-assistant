@@ -302,7 +302,7 @@ class ProfileDetailTextTest {
         val p = page(
             paragraphs = listOf(
                 "202600000000", "王晗宁", "Wang Hanning", "男", "汉族",
-                "411282200803060277", "13839861389"
+                "411282200803060277", "13800138007"
             )
         )
         val n = ProfileDetailText.namesByParagraphs(p, "202600000000")
@@ -314,7 +314,7 @@ class ProfileDetailTextTest {
     fun `namesByParagraphs 学号对不上时一个字都不认`() {
         // 锚点必须是**这个账号自己的学号**：不然手机号、家长电话后面跟着的学校名
         // （教务那一页里就排在后面）会被当成姓名
-        val p = page(paragraphs = listOf("13839861389", "西安市第七十五中学", "何凤霞"))
+        val p = page(paragraphs = listOf("13800138007", "西安市第七十五中学", "何凤霞"))
         val n = ProfileDetailText.namesByParagraphs(p, "202600000000")
         assertEquals("", n.chinese)
         assertEquals("", n.english)
@@ -587,8 +587,8 @@ class ProfileDetailTextTest {
 
     @Test
     fun `手机号看形状 座机与短号都不算`() {
-        assertTrue(ProfileDetailText.looksPhone("18639861389"))
-        assertTrue(ProfileDetailText.looksPhone("13939889758"))
+        assertTrue(ProfileDetailText.looksPhone("13800138008"))
+        assertTrue(ProfileDetailText.looksPhone("13800138009"))
         assertFalse(ProfileDetailText.looksPhone("1863986138"))
         assertFalse(ProfileDetailText.looksPhone("28639861389"))
         assertFalse(ProfileDetailText.looksPhone("1863986138a"))
@@ -700,9 +700,9 @@ class ProfileDetailTextTest {
 
     @Test
     fun `只有一个手机号时不给它编号`() {
-        val marks = ProfileDetailText.marks(page(paragraphs = listOf("18639861389")), "")
+        val marks = ProfileDetailText.marks(page(paragraphs = listOf("13800138008")), "")
         assertEquals(
-            listOf(ProfileDetailText.Mark(ProfileDetailText.Cat.CONTACT, "电话", "18639861389")),
+            listOf(ProfileDetailText.Mark(ProfileDetailText.Cat.CONTACT, "电话", "13800138008")),
             marks
         )
     }
@@ -710,16 +710,16 @@ class ProfileDetailTextTest {
     @Test
     fun `两个手机号按页面上出现的先后编号`() {
         val marks = ProfileDetailText.marks(
-            page(paragraphs = listOf("18639861389", "13939889758")), ""
+            page(paragraphs = listOf("13800138008", "13800138009")), ""
         )
         assertTrue(
             marks.contains(
-                ProfileDetailText.Mark(ProfileDetailText.Cat.CONTACT, "电话 1", "18639861389")
+                ProfileDetailText.Mark(ProfileDetailText.Cat.CONTACT, "电话 1", "13800138008")
             )
         )
         assertTrue(
             marks.contains(
-                ProfileDetailText.Mark(ProfileDetailText.Cat.CONTACT, "电话 2", "13939889758")
+                ProfileDetailText.Mark(ProfileDetailText.Cat.CONTACT, "电话 2", "13800138009")
             )
         )
     }
@@ -732,7 +732,7 @@ class ProfileDetailTextTest {
                 "411282200803060277", "2008-03-06", "汉族", "中国共产主义青年团团员",
                 "材料科学与工程学院", "材料科学与工程(0107010)", "材料2606",
                 "在读", "已报到已注册", "本科", "非定向", "普通本科生",
-                "普通高考", "城市应届", "18639861389", "西安市第七十五中学", "刘君侠",
+                "普通高考", "城市应届", "13800138008", "西安市第七十五中学", "刘君侠",
                 "正常生", "陕西省", "2026"
             )
         )
@@ -747,7 +747,7 @@ class ProfileDetailTextTest {
         assertTrue(marks.contains(ProfileDetailText.Mark(ProfileDetailText.Cat.SCHOOL, "专业", "材料科学与工程(0107010)")))
         assertTrue(marks.contains(ProfileDetailText.Mark(ProfileDetailText.Cat.SCHOOL, "班级", "材料2606")))
         assertTrue(marks.contains(ProfileDetailText.Mark(ProfileDetailText.Cat.SCHOOL, "培养层次", "本科")))
-        assertTrue(marks.contains(ProfileDetailText.Mark(ProfileDetailText.Cat.CONTACT, "电话", "18639861389")))
+        assertTrue(marks.contains(ProfileDetailText.Mark(ProfileDetailText.Cat.CONTACT, "电话", "13800138008")))
         assertTrue(marks.contains(ProfileDetailText.Mark(ProfileDetailText.Cat.OTHER, "人名", "刘君侠")))
         // 认不出的一个标签都不贴（贴错比不贴更糟）
         assertFalse(marks.any { it.value == "居民身份证" })

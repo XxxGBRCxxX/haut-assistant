@@ -1,5 +1,6 @@
 package com.haut.assistant.service
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -32,6 +33,8 @@ import kotlinx.coroutines.CompletableDeferred
  * val ok = AgentConfirmOverlay.ask(ctx, "允许 AI 点一下「发送」吗？", "微信 · 当前页面") ?: fallback()
  * ```
  */
+// 同 AgentAskOverlay：hide() 里窗口与视图都置空，不持有 Activity
+@SuppressLint("StaticFieldLeak")
 object AgentConfirmOverlay {
 
     private var wm: WindowManager? = null

@@ -409,7 +409,7 @@ fun RunFreePage(
             )
         }
         Text(
-            "步频抖动幅度：±" + String.format("%.1f", cadenceJitter) + " 步/分（0 = 不抖；改完也要重新生成）",
+            "步频抖动幅度：±" + String.format(java.util.Locale.ROOT, "%.1f", cadenceJitter) + " 步/分（0 = 不抖；改完也要重新生成）",
             style = MaterialTheme.typography.bodySmall
         )
         Slider(

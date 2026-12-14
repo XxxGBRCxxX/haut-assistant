@@ -316,8 +316,10 @@ object ExtraTools2 {
         val tree = Prefs.agentWorkspaceUri(ctx)
         if (tree.isBlank()) return AgentTools.Result(false, "还没有选工作区")
         val toWorkspace = args.optBoolean("toWorkspace", true)
-        val target = java.io.File("/sdcard/Download")
-        if (!target.isDirectory) return AgentTools.Result(false, "/sdcard/Download 不存在")
+        val target = android.os.Environment.getExternalStoragePublicDirectory(
+            android.os.Environment.DIRECTORY_DOWNLOADS
+        )
+        if (!target.isDirectory) return AgentTools.Result(false, target.absolutePath + " 不存在")
         val onDisk = target.listFiles()?.filter { it.isFile }?.map { it.name }?.toSet().orEmpty()
         val inWs = Workspace.listIn(ctx, tree, "").filterNot { it.endsWith("/") }
             .map { it.substringBefore("（") }.toSet()

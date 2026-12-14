@@ -14,7 +14,7 @@ import com.haut.assistant.lib.LibHttp
  * `_eventId` —— 所以这里直接用 [LibCas.login]（它已经处理了 `lt`、验证码、错误文案），
  * 只把**入口地址**和**罐子**换成学工的。
  *
- * ## 实证（2026-12-13，账号 261070100612）
+ * ## 实证（2026-12-13，账号 261070100000）
  *
  * ```
  * GET  /xsxt/sys/wjcf/﹡default/index.do（星号是路径的一部分）

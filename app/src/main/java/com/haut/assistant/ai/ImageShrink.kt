@@ -158,7 +158,7 @@ object ImageShrink {
     /** 给人看的说明（上传状态里显示）：「2.4 MB → 320 KB」。 */
     fun sizeText(before: Int, after: Int): String {
         fun fmt(n: Int): String =
-            if (n >= 1024 * 1024) String.format("%.1f MB", n / 1048576f)
+            if (n >= 1024 * 1024) String.format(java.util.Locale.ROOT, "%.1f MB", n / 1048576f)
             else (n / 1024).toString() + " KB"
         return fmt(before) + " → " + fmt(after)
     }

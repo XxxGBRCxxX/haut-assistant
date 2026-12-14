@@ -1,0 +1,190 @@
+package com.haut.assistant.platform
+
+import android.content.Context
+import com.haut.assistant.campus.UnipusCourse
+import com.haut.assistant.campus.UnipusParse
+import com.haut.assistant.campus.UnipusToken
+import com.haut.assistant.data.prefs.SecureStore
+import com.haut.assistant.net.NetResult
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
+
+/**
+ * U校园（外研社）课程列表（2026-12-14 实测口径，第二批）。
+ *
+ * ## 端点（**改过 host，前一版写错了**）
+ *
+ * `POST https://ucloud.unipus.cn/api/tla/courseStudy/courseList`
+ *
+ * - 前一版用的是 `ucontent.unipus.cn`，实测回 **HTTP 404**（HTML「unipus课程平台404」）——
+ *   文档 §5.1 那一行是错的，真 host 是 `ucloud`。证据见 `docs/协议文档/10-在线学习平台.md` 附录 E.2。
+ * - 请求体**必须带 `courseResourceId`**：空体 `{}` 回 `{"code":500,"msg":"server error!"}`；
+ *   带上它才回 `{"code":1,"msg":"SUCCESS","value":[…]}`。
+ * - 请求头**必须带四个**：`Authorization: <jwt>`、`u-app-id: 39`、`u-openid: <jwt.openId>`、`u-platform: 2`。
+ *   只带 Cookie 不够（同样 500）。
+ * - `code` 是 **1** 不是 0，判成功看 `value` 是不是数组。
+ *
+ * ## Cookie / jwt 从哪来
+ *
+ * 用户自己在内嵌页（「校内网页 → 学习平台 → U校园课程」）登一次，
+ * [com.haut.assistant.ui.EmbeddedWebScreen] 在页面加载完时把 CookieManager 的整串存进
+ * 加密偏好（[SecureStore.putCookie]）。这里再从 Cookie 里挑出 `jwt=` 当 `Authorization`。
+ *
+ * ## 失败怎么说
+ *
+ * - 连不上/超时 → [NetResult.Failed]（可以重试）；
+ * - 401/403 或回登录页 HTML → [NetResult.NeedLogin]（重试一万次也没用）；
+ * - 没登录过 / jwt 解不出 openId → [NetResult.NeedLogin]；
+ * - 没有课程资源 ID → [NetResult.Failed]，并说清「要先有一门课的 ID」，不冒充「你没课」；
+ * - 其它 4xx/5xx → [NetResult.Rejected]，带状态码与一句中文。
+ */
+class UnipusApi(private val ctx: Context) {
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    /**
+     * 已经存下的 U校园 Cookie：按 [HOSTS] 顺序找第一个非空的。
+     *
+     * 为什么要多个 host：用户是在 `uai.unipus.cn` / `u.unipus.cn` 那个页面里登的
+     * （WebView 存的就是它），而接口在 `ucloud.unipus.cn`。SSO 的 `jwt` cookie 挂在
+     * `.unipus.cn` 上、两边通用；但 CookieManager 按**当前页**给的串里 host 名是登录时的那个，
+     * 所以存的时候按登录页 host 存、取的时候几个候选都试一遍最稳。
+     */
+    fun savedCookie(): String {
+        HOSTS.forEach { h ->
+            val ck = SecureStore.cookieOf(ctx, h)
+            if (ck.isNotBlank()) return ck
+        }
+        return ""
+    }
+
+    /** 已经记下的课程资源 ID（用户粘过一次就记住；没有回空串）。 */
+    fun savedResourceId(): String = SecureStore.cookieOf(ctx, KEY_RESOURCE).trim()
+
+    fun rememberResourceId(id: String) {
+        val v = id.trim()
+        if (v.isNotEmpty()) SecureStore.putCookie(ctx, KEY_RESOURCE, v)
+    }
+
+    /**
+     * 拉课程列表。成功回 [UnipusCourse] 列表（空表 = 平台对这门课没返回内容）。
+     *
+     * @param resourceId 课程资源 ID（就是 URL 里 `courseResourceId=` 后面那串数字）。
+     */
+    fun courses(resourceId: String): NetResult<List<UnipusCourse>> {
+        val id = resourceId.trim()
+        if (id.isEmpty() || !id.all { it.isDigit() }) {
+            return NetResult.Failed("还没有课程资源 ID：U校园 的列表接口必须带一门课的 ID，先去网页里进一次课程再看地址栏")
+        }
+        val ck = savedCookie()
+        if (ck.isBlank()) {
+            return NetResult.NeedLogin("还没登录 U校园，先去「校内网页 → 学习平台 → U校园课程」登一次")
+        }
+        val jwt = UnipusToken.jwtFromCookie(ck)
+        if (jwt.isBlank()) {
+            return NetResult.NeedLogin("存下的 LoginCookie 里没有 jwt，U校园 那边应该要重新登一次")
+        }
+        val openId = UnipusToken.openId(jwt)
+        if (openId.isBlank()) {
+            return NetResult.NeedLogin("登录票据里读不到 openId（可能被截断了），重新登一次")
+        }
+        val body = """{"courseResourceId":"$id"}"""
+        val req = Request.Builder()
+            .url(URL)
+            .header("Authorization", jwt)
+            .header("u-app-id", APP_ID)
+            .header("u-openid", openId)
+            .header("u-platform", PLATFORM)
+            .header("Cookie", ck)
+            .header("Referer", "https://u.unipus.cn/")
+            .header("Origin", "https://u.unipus.cn")
+            .header("Accept", "application/json, text/plain, */*")
+            .header("User-Agent", UA)
+            .post(body.toRequestBody(JSON_TYPE))
+            .build()
+        return runCatching {
+            http.newCall(req).execute().use { r ->
+                val text = r.body?.string().orEmpty()
+                val code = r.code
+                when {
+                    code == 401 || code == 403 -> NetResult.NeedLogin(
+                        "U校园说这个登录态不能用了（HTTP $code），重新登一次"
+                    )
+                    code !in 200..299 -> NetResult.Rejected(code, "U校园回了 HTTP $code，$HINT_4XX")
+                    text.isBlank() -> NetResult.Failed("U校园回了个空包，没内容可解析")
+                    !looksJson(text) -> NetResult.Failed(
+                        "U校园回的不是课程列表（可能是登录页或报错页），重新登一次再试"
+                    )
+                    !hasValueArray(text) -> NetResult.Failed(
+                        "U校园的课程列表字段变了，我们一条也认不出来（没改成 0 门课糊弄你）"
+                    )
+                    else -> NetResult.Ok(UnipusParse.courses(text))
+                }
+            }
+        }.getOrElse { e ->
+            NetResult.Failed(whyOf(e), e)
+        }
+    }
+
+    companion object {
+        /** 接口 host（实测 2026-12-14）；`ucontent` 是错的，见类注释。 */
+        const val HOST = "ucloud.unipus.cn"
+        const val URL = "https://$HOST/api/tla/courseStudy/courseList"
+
+        /** 只要 ID 就能拿课程元信息（实测 `code:1 SUCCESS`）。 */
+        const val INFO_PREFIX = "https://$HOST/api/cmgt/course/getCourseResourceInfoById/"
+
+        const val APP_ID = "39"
+        const val PLATFORM = "2"
+
+        /** 课程资源 ID 存在加密偏好的这个「键」下（不是真的 cookie，借用同一张表）。 */
+        const val KEY_RESOURCE = "res.u-cloud"
+
+        /** 课程接口 host 在前，登录页 host 跟随 —— 取 Cookie 与界面自检都遍历这一张表。 */
+        val HOSTS = listOf(HOST, "uai.unipus.cn", "u.unipus.cn", "sso.unipus.cn")
+
+        private const val UA =
+            "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/120.0 Mobile Safari/537.36"
+
+        private const val HINT_4XX = "接口地址或权限变了（实测口径见协议文档附录 E.2）"
+
+        private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        /** 回包长得像不像 JSON 对象/数组（首字符判，不看 Content-Type —— 对面常写 text/html）。 */
+        internal fun looksJson(body: String): Boolean {
+            val t = body.trimStart()
+            return t.startsWith("{") || t.startsWith("[")
+        }
+
+        /** 回包里到底有没有 `"value"` 这个键（区分「空课表」与「字段改了」）。 */
+        internal fun hasValueArray(body: String): Boolean =
+            body.contains("\"value\"") || body.contains("\"Value\"")
+
+        /** 课程资源 ID 长得对不对：U校园 一律是纯数字。 */
+        internal fun looksResourceId(id: String): Boolean =
+            id.isNotBlank() && id.all { it.isDigit() }
+
+        /** 异常 → 人话。超时说超时，DNS/证书说连不上，别一句「网络错误」打发。 */
+        internal fun whyOf(e: Throwable): String {
+            val n = e.javaClass.simpleName
+            val m = e.message.orEmpty()
+            return when {
+                n.contains("SocketTimeout") || m.contains("timeout", true) ->
+                    "等 U校园 回话超时了，网络慢或者对面正忙"
+                n.contains("UnknownHost") || m.contains("Unable to resolve host", true) ->
+                    "解析不到 ucloud.unipus.cn，先检查这台手机能不能上网"
+                n.contains("SSL") || m.contains("certificate", true) ->
+                    "和 U校园 的 HTTPS 握手没过（证书问题），换网络再试"
+                else -> "请求 U校园 失败：${m.ifBlank { n }}"
+            }
+        }
+    }
+}

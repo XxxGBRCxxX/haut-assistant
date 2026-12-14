@@ -1,5 +1,6 @@
 package com.haut.assistant.service
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -28,6 +29,8 @@ import android.widget.TextView
  * 2. 同一时间只有一张（`showing` 挡住重入）；
  * 3. `FLAG_NOT_FOCUSABLE`：不抢焦点，底下页面还能看见、输入法不会被顶掉。
  */
+// 只存 WindowManager 与那张卡本身；hide() 里两者都置空、视图从窗口摘掉，不持有 Activity
+@SuppressLint("StaticFieldLeak")
 object AgentAskOverlay {
 
     private var wm: WindowManager? = null

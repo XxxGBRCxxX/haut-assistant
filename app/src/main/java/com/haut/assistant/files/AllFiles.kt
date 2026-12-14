@@ -48,10 +48,6 @@ object AllFiles {
         else -> "开关是开的，但系统还没授权：点「去授权」在系统里打开「所有文件访问权限」。"
     }
 
-    /** 这条路径是不是「要整盘权限」的那类（绝对路径）。 */
-    fun needsAllFiles(path: String): Boolean =
-        path.trim().startsWith("/") && !path.trim().startsWith("/data/data/")
-
     /** 读写成败的通用提示（失败时用）。 */
     fun deniedHint(): String =
         "系统不让读写这个路径：去设置里开「所有文件访问权限」（设置 → AI 设置 → 所有文件访问 → 去授权）。"

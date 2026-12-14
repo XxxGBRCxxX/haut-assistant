@@ -111,6 +111,58 @@ object WeekParser {
     fun weeks(raw: String): Set<Int> = parse(raw).weeks
 
     /**
+     * 「这一节在这一周到底上不上」的三态判定（2026-12-14）。
+     *
+     * ## 为什么必须是三态
+     *
+     * 旧的写法到处是 `week !in WeekParser.weeks(s.weeks)`，它把**认不出的周次**
+     * （`未安排`、改版后的新措辞）和**这一周不上**当成同一件事。
+     * 用在「下一节课」上只是漏报一门课，用在「自习找空教室」上就是
+     * **把有课的教室说成空着** —— 学生推门进去撞一屋子人。
+     *
+     * 所以这里把「认不出」单独拿出来，由调用方按自己的风险方向决定：
+     * 找空教室必须把它当**有课**（[Fit.UNKNOWN] 不等于空），
+     * 排下一节课可以把它当场上、也可以照旧跳过，但**不许假装自己知道**。
+     */
+    enum class Fit {
+        /** 这一周确实上。 */
+        YES,
+
+        /** 这一周确实不上（周次解析出来了，但不含这一周）。 */
+        NO,
+
+        /** 周次写了，但认不出里面的周号 —— **不敢说不上**。 */
+        UNKNOWN
+    }
+
+    /**
+     * @param week 教学周；`<= 0` 表示不按周次过滤
+     */
+    fun fit(raw: String, week: Int): Fit {
+        val text = raw.trim()
+        if (text.isEmpty()) return Fit.YES      // 空串 = 每周都上（与课表网格同一口径）
+        if (week <= 0) return Fit.YES           // 调用方说不按周次筛
+        val parsed = parse(text)
+        if (!parsed.ok) return Fit.UNKNOWN
+        return if (week in parsed.weeks) Fit.YES else Fit.NO
+    }
+
+    /**
+     * 「这一段这一周会不会上」的**保守判据**：[Fit.UNKNOWN] 一律按**会上**算。
+     *
+     * 什么时候用这个、什么时候用 [fit]：
+     * - **排下一节课 / 今天有什么课 / 课表网格**用这个 —— 写错的代价是「多提醒一次」或
+     *   「多列一门课」，用户顶多白跑一趟；
+     * - **找空教室**反过来，UNKNOWN 必须当**有课**（那是 [timetable.FreeRoom] 的口径：
+     *   宁可少报一间空的，也不让人推门撞一屋子人）—— 两处方向一致，但理由相反：
+     *   前者怕漏课，后者怕占座。
+     *
+     * 用药量提醒：这不是「猜」，是把**证据不足**明确折算成安全的一侧；界面要照实说，
+     * 不许把「按会上算」讲成「确认这周有课」。
+     */
+    fun mayOccur(raw: String, week: Int): Boolean = fit(raw, week) != Fit.NO
+
+    /**
      * 把周号集合反写成教务那种紧凑写法（「1-8,10-16」），用于本地课表回显。
      * 单双不还原成「(单)」—— 还原成显式周号更不会产生歧义。
      */

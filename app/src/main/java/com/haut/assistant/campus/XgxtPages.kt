@@ -38,7 +38,26 @@ object XgxtPages {
          * `xgxt.haut.edu.cn` 与教务同在 `.haut.edu.cn` 下，登录态是同一套 CAS；
          * `office.chaoxing.com` 是超星的域名，要带的是**学习通**的 Cookie，不是教务的。
          */
-        val needJwCookie: Boolean = true
+        val needJwCookie: Boolean = true,
+        /**
+         * 允许在应用内继续跳转的域名（后缀匹配，判据见 [PageHosts.allows]）。
+         *
+         * 留空 = 学校与超星那三套（[PageHosts.DEFAULT_HOSTS]）；学习平台必须自己声明，
+         * 否则登录跳到 `sso.unipus.cn` 时会被当成外站踢去浏览器。
+         */
+        val inAppHosts: List<String> = emptyList(),
+        /**
+         * 统一登录里这份密码的后缀（`<手机号>.<credKey>`）；null = 这页不需要凭据按钮。
+         * 学习平台三家各一份，账号都是手机号。
+         */
+        val credKey: String? = null,
+        /**
+         * `needJwCookie = false` 的那些页，要不要顺带把**学习通**的 Cookie 喂过去。
+         *
+         * `office.chaoxing.com` 要（它就是超星自己的站）；学习平台那三家是外研社与
+         * 学堂在线，把 `_uid / fid / uf` 送过去既没用、又是白给一串身份 —— 所以填 false。
+         */
+        val sendXxtCookie: Boolean = true
     ) {
         /** 只读页顶部的那句话。 */
         val banner: String
@@ -172,6 +191,55 @@ object XgxtPages {
         "教材征订结果；要不要买、多少钱都以这页为准。"
     )
 
+
+    // ── 学习平台（2026-12-14）────────────────────────────────────────────
+    //
+    // 用户给了三家平台的登录/课程页。**这三家都不是学校的 CAS**，各自要自己的账号，
+    // 而且都还没有可调用的公开接口（登录要验证码/加密参数），所以这里只做到
+    // 「把官方页面装进应用 + 进页面自己登一次」，进度与作业都在官方页面里看。
+    // `needJwCookie = false`：带教务 Cookie 过去只会让对面拒得更干脆。
+    // `sendXxtCookie = false`：它们也不是超星的站，把学习通的 `_uid / fid / uf` 送过去
+    // 既没用、又是白给一串身份 —— 一个 Cookie 都不带。
+
+    val ITEST = Page(
+        key = "platform-itest",
+        title = "ITEST 考试",
+        url = "https://itestcloud.unipus.cn/utest/itest/s/exam",
+        note = "在外研社 ITEST 上看考试安排；登录走 sso.unipus.cn，账号是手机号，页顶可一键复制。",
+        readOnly = true,
+        needJwCookie = false,
+        inAppHosts = PageHosts.UNIPUS,
+        credKey = "itest",
+        sendXxtCookie = false
+    )
+
+    val UCAMPUS = Page(
+        key = "platform-ucampus",
+        title = "U校园课程",
+        url = "https://uai.unipus.cn/app/cmgt/course-management",
+        note = "U校园课程列表与进度；第一次进来要登一次，账号是手机号，页顶可一键复制。",
+        readOnly = true,
+        needJwCookie = false,
+        inAppHosts = PageHosts.UNIPUS,
+        credKey = "u",
+        sendXxtCookie = false
+    )
+
+    val XUETANG = Page(
+        key = "platform-xuetang",
+        title = "学堂在线课程",
+        url = "https://www.xuetangx.com/my-courses/current",
+        note = "学堂在线当前学期课程；进度与视频都在官方页面里，账号是手机号，页顶可一键复制。",
+        readOnly = true,
+        needJwCookie = false,
+        inAppHosts = PageHosts.XUETANGX,
+        credKey = "xt",
+        sendXxtCookie = false
+    )
+
+    /** 学习平台那三页。 */
+    val PLATFORM_LIST: List<Page> = listOf(ITEST, UCAMPUS, XUETANG)
+
     /** 学工系统那几页（同一套 CAS，同一个 Cookie）。 */
     val XGXT_LIST: List<Page> = listOf(LEAVE, HOLIDAY, DISCIPLINE, HONOR)
 
@@ -185,5 +253,5 @@ object XgxtPages {
     fun of(key: String): Page? = ALL.firstOrNull { it.key == key }
 
     /** 全部内嵌页，顺序就是「更多」页里的摆放顺序。 */
-    val ALL: List<Page> = XGXT_LIST + JW_LIST + listOf(SPORTS)
+    val ALL: List<Page> = XGXT_LIST + JW_LIST + listOf(SPORTS) + PLATFORM_LIST
 }

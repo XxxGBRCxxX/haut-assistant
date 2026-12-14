@@ -63,6 +63,18 @@ class CourseDetailTodayTest {
     }
 
     @Test
+    fun `周次认不出时按会上算而不是说这周不上`() {
+        // 「见通知」这类写法解析不出周号 —— 旧写法会落进「第 N 周不上」那一支，
+        // 等于把一门真课从学生眼前抹掉；现在必须照「会上」说话。
+        val c = course(sec(1, 1, 2, weeks = "见通知", room = "A101"))
+        val slots = WeekLayout.slotsOf(c, rule)
+        val line = CourseDetailText.todayLine(c, today = 1, week = 12, slots = slots)
+        assertTrue(line, line.contains("今天"))
+        assertTrue(line, line.contains("A101"))
+        assertTrue(line, !line.contains("不上"))
+    }
+
+    @Test
     fun `空周次按每周算`() {
         val c = course(sec(1, 1, 2, weeks = "", room = "A101"))
         val slots = WeekLayout.slotsOf(c, rule)

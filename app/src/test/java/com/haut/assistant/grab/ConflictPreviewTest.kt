@@ -113,4 +113,55 @@ class ConflictPreviewTest {
         assertTrue(ConflictPreview.overlap(1, 4, 2, 3))
         assertFalse(ConflictPreview.overlap(1, 2, 3, 4))
     }
+
+    // ---------- 2026-12-14：总结不许把「每周都撞」说成「只是这几周」 ----------
+
+    @Test
+    fun `每周都撞时不许说只是这几周`() {
+        // 已有课周次为空 = 每周；待选的 5-12 周只是「想选的那门课」的周次
+        val hits = ConflictPreview.check(listOf(c("高数", 1, 1, 2, "")), 1, 1, 2, "5-12")
+        val text = ConflictPreview.summary(hits, "5-12")
+        assertFalse(text.contains("只是这几周撞"))
+        assertTrue(text, text.contains("每周都上"))
+    }
+
+    @Test
+    fun `周次认不出时要人自己核一眼`() {
+        val hits = ConflictPreview.check(listOf(c("形势与政策", 1, 1, 2, "见通知")), 1, 1, 2, "5-12")
+        assertEquals(1, hits.size)
+        assertTrue(hits[0].weeksUnknown)
+        val text = ConflictPreview.summary(hits, "5-12")
+        assertFalse("认不出时不能说其余周次可以上", text.contains("只是这几周撞"))
+        assertTrue(text, text.contains("认不出"))
+        assertTrue(ConflictPreview.lineOf(hits[0]).contains("认不出"))
+    }
+
+    @Test
+    fun `待选那门课的周次认不出也算认不出`() {
+        val hits = ConflictPreview.check(listOf(c("高数", 1, 1, 2, "1-16")), 1, 1, 2, "见通知")
+        assertTrue(hits.isNotEmpty())
+        assertTrue(hits[0].weeksUnknown)
+    }
+
+    @Test
+    fun `两边周次都写清时才是只是这几周`() {
+        val hits = ConflictPreview.check(listOf(c("高数", 1, 1, 2, "1-8")), 1, 1, 2, "5-12")
+        assertFalse(hits[0].weeksUnknown)
+        val text = ConflictPreview.summary(hits, "5-12")
+        assertTrue(text, text.contains("只是这几周撞"))
+        assertTrue(text, text.contains("其余周次可以上"))
+    }
+
+    @Test
+    fun `每周与部分周混在一起时两句话都说`() {
+        val list = listOf(
+            c("高数", 1, 1, 2, ""),
+            c("英语", 1, 1, 2, "1-8")
+        )
+        val hits = ConflictPreview.check(list, 1, 1, 2, "5-12")
+        assertEquals(2, hits.size)
+        val text = ConflictPreview.summary(hits, "5-12")
+        assertTrue(text, text.contains("每周都上"))
+        assertFalse(text.contains("其余周次可以上"))
+    }
 }

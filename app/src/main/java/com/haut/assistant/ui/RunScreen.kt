@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import android.annotation.SuppressLint
 import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,6 +108,8 @@ import androidx.compose.foundation.horizontalScroll
  * 提交上去被机审判异常，比在本地看到一句提示代价大得多。
  */
 @Composable
+// 这一页要显示本机 android_id 给用户核对（也是 DeviceId 的输入），见 DeviceId 的说明
+@SuppressLint("HardwareIds")
 fun RunScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     // SdApi 拿不到 Context：把应用上下文挂给 SdProfile，读伪造身份用
@@ -2044,7 +2047,7 @@ fun RunScreen(onBack: () -> Unit) {
             }
             if (stepsJitter) {
                 Text(
-                    "抖动幅度：±" + String.format("%.1f", cadenceJitter) + " 步/分（0 = 不抖）",
+                    "抖动幅度：±" + String.format(java.util.Locale.ROOT, "%.1f", cadenceJitter) + " 步/分（0 = 不抖）",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Slider(

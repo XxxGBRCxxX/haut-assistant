@@ -54,12 +54,27 @@ object AgentTools {
      *
      * @param argsJson 模型给的参数（各工具见下面每个函数的 KDoc）
      */
-    suspend fun run(ctx: Context, tool: String, argsJson: String = "{}"): Result = withContext(Dispatchers.IO) {
+    suspend fun run(ctx: Context, tool: String, argsJson: String = "{}"): Result {
+        // 写入类先问一句（2026-12-14）：拒绝就把原话回给模型，不执行
+        val spec = AgentSpec.TOOLS.firstOrNull { it.name == tool }
+        if (spec != null && spec.effect == AgentSpec.Effect.WRITE) {
+            val ok = Approval.request(ctx, tool, spec.title, argsJson)
+            if (!ok) {
+                return Result(false, "用户拒绝了这次「${spec.title}」。别重试同一件事，先问他想怎么做。")
+            }
+        }
+        // 超长结果落盘，只回头部 + 续读说明（短结果原样返回）
+        return Spill.fold(ctx, tool, runRaw(ctx, tool, argsJson))
+    }
+
+    private suspend fun runRaw(ctx: Context, tool: String, argsJson: String = "{}"): Result = withContext(Dispatchers.IO) {
         val args = runCatching { org.json.JSONObject(argsJson) }.getOrNull() ?: org.json.JSONObject()
         // 整段放 IO 线程：截屏（phone.look / phone.shot）要等系统回调，最长 5 秒；
         // 无障碍的点击/读屏自己会往主线程投递，所以从 IO 线程调它们也是对的。
         try {
             // 第二批工具（读数与整理）先问一遍，认不出的再走下面这张表（2026-12-01）
+            // 落盘结果的分页读（spill.read / spill.list）先认，免得被别的分支抢走
+            Spill.run(ctx, tool, args)?.let { return@withContext it }
             com.haut.assistant.ai.ExtraTools.run(ctx, tool, args)?.let { return@withContext it }
             com.haut.assistant.ai.ExtraTools2.run(ctx, tool, args)?.let { return@withContext it }
             // 8.32.0 的一批（导航/流程/值守/协议提交/多模态/生成/反推/多文件/子代理）
@@ -781,9 +796,9 @@ object AgentTools {
 
     /** 人看的体积。 */
     private fun humanSize(b: Long): String = when {
-        b >= 1024L * 1024 * 1024 -> String.format("%.2f GB", b / 1073741824.0)
-        b >= 1024L * 1024 -> String.format("%.1f MB", b / 1048576.0)
-        b >= 1024 -> String.format("%.1f KB", b / 1024.0)
+        b >= 1024L * 1024 * 1024 -> String.format(java.util.Locale.ROOT, "%.2f GB", b / 1073741824.0)
+        b >= 1024L * 1024 -> String.format(java.util.Locale.ROOT, "%.1f MB", b / 1048576.0)
+        b >= 1024 -> String.format(java.util.Locale.ROOT, "%.1f KB", b / 1024.0)
         else -> b.toString() + " B"
     }
 

@@ -571,8 +571,18 @@ private fun SummaryCard(stat: GpaStat.Result) {
             text = "绩点口径：${stat.formula}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)
+            modifier = Modifier.padding(top = 6.dp, bottom = if (stat.caliber.isEmpty()) 6.dp else 2.dp)
         )
+        // 两种口径都有货时再说一句：教务给的绩点算一个、本地换算的算一个，
+        // 上面那个「平均绩点」是两者混算的，单独看这一个数字说不清来源。
+        if (stat.caliber.isNotEmpty()) {
+            Text(
+                text = stat.caliber,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+        }
     }
 }
 

@@ -67,7 +67,7 @@ object SubmitAudit {
         } else {
             val stride = result.distanceM / result.stepCount
             if (stride < 0.4 || stride > 2.4) {
-                out.add(Problem("stride", "由距离与步数反推的步幅是 " + String.format("%.2f", stride) + " 米，不合理"))
+                out.add(Problem("stride", "由距离与步数反推的步幅是 " + String.format(java.util.Locale.ROOT, "%.2f", stride) + " 米，不合理"))
             }
         }
 

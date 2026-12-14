@@ -1,5 +1,6 @@
 package com.haut.assistant.ai
 
+import android.annotation.SuppressLint
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
@@ -24,7 +25,13 @@ import java.util.concurrent.TimeUnit
  */
 object PyTool {
 
-    /** 常见位置（termux 用户装过 python 的话在第三个）。 */
+    /**
+     * 常见位置（termux 用户装过 python 的话在第三个）。
+     *
+     * termux 的 python 在**它自己的包目录**里，那个路径跟我们自己的 Context 无关，
+     * 没法用 `filesDir` 之类算出来，只能写死（lint SdCardPath 就地豁免）。
+     */
+    @SuppressLint("SdCardPath")
     private val CANDIDATES = listOf(
         "/system/bin/python3",
         "/system/bin/python",

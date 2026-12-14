@@ -1,5 +1,6 @@
 package com.haut.assistant.run
 
+import android.annotation.SuppressLint
 import android.content.Context
 import com.haut.assistant.data.prefs.Prefs
 import java.security.MessageDigest
@@ -29,6 +30,9 @@ import java.util.Locale
  * 用户可能把 `deviceId` 改成从真机抓到的那一串；下次打开必须还是那一串。
  * 现算会把它覆盖回去，于是账号又被当成新设备。
  */
+// 本对象的存在意义就是读 android_id 派生设备指纹（闪动按「账号 + 设备」记账），
+// 换成任何别的标识都对不上后台，所以这一条就地豁免（lint HardwareIds）
+@SuppressLint("HardwareIds")
 object DeviceId {
 
     /** 派生用的固定盐。改它等于让所有人的设备身份变一次 —— 别改。 */

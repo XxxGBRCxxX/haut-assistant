@@ -100,56 +100,102 @@ class GradeApi(private val session: SessionStore.Session) {
      * 成绩总览（学分 / 平均绩点 / 挂科数）。端上自己算，不额外请求接口 ——
      * 教务的「成绩统计」页面经常需要另开一个 gnmkdm，不值得为它多一次登录风险。
      */
-    fun summarize(list: List<Grade>): Summary {
-        var credit = 0.0
-        var weighted = 0.0
-        var failed = 0
-        for (g in list) {
-            val c = g.xf.toDoubleOrNull() ?: 0.0
-            credit += c
-            if (g.failed) failed++
-            if (g.countsInGpa) {
-                val point = g.jd.toDoubleOrNull() ?: pointOf(g.score ?: 0.0)
-                weighted += point * c
-            }
-        }
-        val gpaCredit = list.filter { it.countsInGpa }.sumOf { it.xf.toDoubleOrNull() ?: 0.0 }
-        return Summary(
-            count = list.size,
-            totalCredit = credit,
-            gpa = if (gpaCredit > 0) weighted / gpaCredit else 0.0,
-            failedCount = failed
-        )
-    }
+    fun summarize(input: List<Grade>): Summary = gradeSummaryOf(input)
 
     /**
      * 本地绩点换算：**只在教务没给绩点时才用**。
      * 河工大的换算与多数学校一样是「(分数-50)/10 除以 10」那种五分制，
      * 但各学院有差异，所以界面上必须标注「本地估算」。
      */
-    fun pointOf(score: Double): Double = when {
-        score >= 90 -> 4.0
-        score >= 85 -> 3.7
-        score >= 82 -> 3.3
-        score >= 78 -> 3.0
-        score >= 75 -> 2.7
-        score >= 72 -> 2.3
-        score >= 68 -> 2.0
-        score >= 64 -> 1.5
-        score >= 60 -> 1.0
-        else -> 0.0
-    }
+    fun pointOf(score: Double): Double = pointOfScore(score)
 
+    /**
+     * 成绩总览。
+     *
+     * @param count 合并同课多考次之后的条目数
+     * @param mergeNote 合并过就有一句话说明（没合并是空串），界面要照实显示
+     */
     data class Summary(
         val count: Int,
         val totalCredit: Double,
         val gpa: Double,
-        val failedCount: Int
+        val failedCount: Int,
+        val mergeNote: String = "",
+        /** 只用教务绩点算出来的加权平均（一门都没有是 null） */
+        val gpaJw: Double? = null,
+        /** 只用本地换算算出来的加权平均（一门都没有是 null） */
+        val gpaLocal: Double? = null,
+        /** 两种口径都有货时的一句人话，只有一种时是空串 */
+        val caliber: String = ""
     ) {
-        val gpaText: String get() = if (gpa <= 0) "—" else String.format("%.2f", gpa)
+        val gpaText: String get() = if (gpa <= 0) "—" else String.format(java.util.Locale.ROOT, "%.2f", gpa)
         val creditText: String get() = if (totalCredit <= 0) "—" else trimZero(totalCredit)
 
         private fun trimZero(d: Double): String =
-            if (d == Math.floor(d)) d.toInt().toString() else String.format("%.1f", d)
+            if (d == Math.floor(d)) d.toInt().toString() else String.format(java.util.Locale.ROOT, "%.1f", d)
     }
 }
+
+/**
+ * 成绩总览的**纯计算**（不碰网络、不碰会话）—— 单测直接调这个，不必造一个会话。
+ *
+ * 先把「同一门课的多条考试记录」合并（重修 / 补考 / 刷分），否则学分算两遍、
+ * 平均绩点被旧的低分拖住、挂科数也多算；合并口径见 [com.haut.assistant.data.repo.GradeMerge]。
+ */
+internal fun gradeSummaryOf(input: List<Grade>): GradeApi.Summary {
+    // 同课多考次（重修 / 补考）先合并成一条，否则学分与挂科数都会翻倍
+    val merged = com.haut.assistant.data.repo.GradeMerge.byBest(input)
+    val list = merged.list
+    var credit = 0.0
+    var weighted = 0.0
+    var failed = 0
+    // 两种口径分开记：教务给了绩点的进 jw 桶，只能本地换算的进 local 桶。
+    // 混算出来的那个数字既不是教务口径也不是本地口径，界面上要分开显示（见 Summary.caliber）。
+    var jwWeighted = 0.0
+    var jwCredit = 0.0
+    var jwCourses = 0
+    var localWeighted = 0.0
+    var localCredit = 0.0
+    var localCourses = 0
+    for (g in list) {
+        val c = g.xf.toDoubleOrNull() ?: 0.0
+        credit += c
+        if (g.failed) failed++
+        if (g.countsInGpa) {
+            val jw = com.haut.assistant.data.repo.GpaStat.jwOf(g.jd)
+            if (jw != null) {
+                jwWeighted += jw * c
+                jwCredit += c
+                jwCourses++
+            } else {
+                val point = pointOfScore(g.score ?: 0.0)
+                localWeighted += point * c
+                localCredit += c
+                localCourses++
+            }
+            weighted += (jw ?: pointOfScore(g.score ?: 0.0)) * c
+        }
+    }
+    val gpaCredit = list.filter { it.countsInGpa }.sumOf { it.xf.toDoubleOrNull() ?: 0.0 }
+    val gpaJw = if (jwCredit > 0.0) jwWeighted / jwCredit else null
+    val gpaLocal = if (localCredit > 0.0) localWeighted / localCredit else null
+    return GradeApi.Summary(
+        count = list.size,
+        totalCredit = credit,
+        gpa = if (gpaCredit > 0) weighted / gpaCredit else 0.0,
+        failedCount = failed,
+        mergeNote = merged.note,
+        gpaJw = gpaJw,
+        gpaLocal = gpaLocal,
+        caliber = com.haut.assistant.data.repo.GpaStat.caliberText(gpaJw, jwCourses, gpaLocal, localCourses)
+    )
+}
+
+/**
+ * 本地绩点换算：直接走 [com.haut.assistant.data.repo.GpaStat.localPoint]（`(成绩-50)/10`）。
+ *
+ * 这里原来是**一张查表**（85 → 3.7），与成绩页的公式（85 → 3.5）不一致，
+ * 同一个学生在「成绩页」与「成绩总览」会看到两个不同的本地估算；现在只留公式那一份。
+ */
+private fun pointOfScore(score: Double): Double =
+    if (score >= 60.0) com.haut.assistant.data.repo.GpaStat.localPoint(score) else 0.0

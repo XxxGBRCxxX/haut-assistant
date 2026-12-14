@@ -4,8 +4,10 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -268,6 +270,30 @@ object XgxtClient {
             .url(url)
             .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) GongdaAssistant")
             .header("Accept", "application/json, text/html;q=0.9,*/*;q=0.8")
+            .build()
+        return runCatching {
+            client(cookieHeader).newCall(req).execute().use { r ->
+                if (!r.isSuccessful) null else r.body?.string()
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * 针对已经**实证过**的接口发一次 POST（2026-12-14）。
+     *
+     * 学工系统的接口不认 GET 参数：它自己前端把参数拼成
+     * `requestParamStr=<JSON 原文>` 塞进表单体，所以这里也只发这一种。
+     * [body] 必须是已经拼好的表单体，**不要**再套一层 `data=` ——
+     * 那样对面回的是 `参数字符串解析失败`（实测）。
+     */
+    fun post(url: String, body: String, cookieHeader: String): String? {
+        val form = body.toRequestBody("application/x-www-form-urlencoded".toMediaTypeOrNull())
+        val req = Request.Builder()
+            .url(url)
+            .post(form)
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) GongdaAssistant")
+            .header("Accept", "application/json, text/html;q=0.9,*/*;q=0.8")
+            .header("X-Requested-With", "XMLHttpRequest")
             .build()
         return runCatching {
             client(cookieHeader).newCall(req).execute().use { r ->

@@ -30,7 +30,8 @@ import java.util.Locale
  * 课表网格画格子用的是 [WeekLayout.occursIn]：**周次空着或者认不出，就当每周都有**
  * （宁可多显示，不可少显示）。统计也用同一套判断，否则会出现「课表上看得见、
  * 统计里算 0 分钟」这种自相矛盾 —— 那比数字不准更让人不信任。
- * 注意这跟 [Course.occursInWeek] 不一样：那边空周次回 false。
+ * 注意 [Course.occursInWeek] 现在的口径与之一致（空周次与认不出的周次都按「会上」算），
+ * 两边不再互相矛盾；真正需要反着来的是找空教室（`timetable/FreeRoom.kt`，未认出按有课）。
  */
 object StatsChart {
 

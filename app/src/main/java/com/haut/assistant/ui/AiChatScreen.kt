@@ -467,6 +467,14 @@ fun AiChatScreen(vm: RootViewModel) {
     var ctxNote by remember { mutableStateOf("") }
     // 队列面板（2026-12-02 F2）：可上移/下移/删除/插队
     var showQueue by remember { mutableStateOf(false) }
+    // 写入类工具的审批（2026-12-14）：AI 要改东西时在这里问一句
+    var pendingApproval by remember {
+        mutableStateOf<com.haut.assistant.ai.Approval.Ask?>(null)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        com.haut.assistant.ai.Approval.asker = { a -> pendingApproval = a }
+        onDispose { com.haut.assistant.ai.Approval.asker = null }
+    }
     // 按轮折叠（F4）：只看最近 2 轮
     var foldTurns by remember { mutableStateOf(false) }
     // 图片查看器（D4）：点附件里的图片名打开
@@ -2806,30 +2814,7 @@ fun AiChatScreen(vm: RootViewModel) {
             }
         },
         actions = {
-            // **消息中心**（2026-12-08）：未读角标；点开是收件箱，不是一条条系统通知
-            Box(contentAlignment = Alignment.TopEnd) {
-                IconButton(onClick = { showMsgs = true }, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        Icons.Filled.Notifications,
-                        contentDescription = if (msgUnread > 0) "消息中心，$msgUnread 条未读" else "消息中心",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                val badge = com.haut.assistant.notify.MessageFeed.badge(msgUnread)
-                if (badge.isNotEmpty()) {
-                    Text(
-                        badge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onError,
-                        modifier = Modifier
-                            .padding(top = 4.dp, end = 2.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.error)
-                            .padding(horizontal = 4.dp, vertical = 0.dp)
-                    )
-                }
-            }
+            // 消息中心（2026-12-08，2026-12-14 挪走）：铃铛现在在「我的」右上角，这里不再画
             // **登录状态小圆点**（2026-12-03 用户要求）：绿=有票、红=没票；点一下重登。
             // 以前这行是「Pro 模式 · 无障碍 · 每次询问 … 重登」一整行字，白占高度。
             Box(
@@ -4789,6 +4774,54 @@ fun AiChatScreen(vm: RootViewModel) {
         )
     }
 
+    // 写入审批弹窗（2026-12-14）
+    pendingApproval?.let { req ->
+        AlertDialog(
+            onDismissRequest = {
+                req.resume(com.haut.assistant.ai.Approval.Choice.DENY)
+                pendingApproval = null
+            },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("要执行「${req.title}」") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    Text("这个工具会改东西。参数：")
+                    Text(
+                        req.preview.ifBlank { "（没有参数）" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(androidx.compose.ui.Modifier.height(8.dp))
+                    Text("以后这个工具还要不要问，你定。", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = {
+                        req.resume(com.haut.assistant.ai.Approval.Choice.ONCE)
+                        pendingApproval = null
+                    }) { Text("允许一次") }
+                    TextButton(onClick = {
+                        req.resume(com.haut.assistant.ai.Approval.Choice.SESSION)
+                        pendingApproval = null
+                    }) { Text("本会话") }
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        req.resume(com.haut.assistant.ai.Approval.Choice.ALWAYS)
+                        pendingApproval = null
+                    }) { Text("永久允许") }
+                    TextButton(onClick = {
+                        req.resume(com.haut.assistant.ai.Approval.Choice.DENY)
+                        pendingApproval = null
+                    }) { Text("拒绝") }
+                }
+            }
+        )
+    }
+
     // 确认对话框
     val ask = askConfirm
     if (ask != null) {
@@ -5806,13 +5839,13 @@ fun AiChatScreen(vm: RootViewModel) {
                     sectionTitle("朗读")
                     var rate by remember { mutableStateOf(Prefs.speechRate(ctx)) }
                     var pitch by remember { mutableStateOf(Prefs.speechPitch(ctx)) }
-                    Text("语速 " + String.format("%.1f", rate) + "×", style = MaterialTheme.typography.labelSmall)
+                    Text("语速 " + String.format(java.util.Locale.ROOT, "%.1f", rate) + "×", style = MaterialTheme.typography.labelSmall)
                     androidx.compose.material3.Slider(
                         value = rate, valueRange = 0.6f..1.6f,
                         onValueChange = { rate = it },
                         onValueChangeFinished = {
                             Prefs.setSpeechRate(ctx, rate)
-                            Voice.speak(ctx, "语速现在是 " + String.format("%.1f", rate) + " 倍")
+                            Voice.speak(ctx, "语速现在是 " + String.format(java.util.Locale.ROOT, "%.1f", rate) + " 倍")
                         }
                     )
                     Text(

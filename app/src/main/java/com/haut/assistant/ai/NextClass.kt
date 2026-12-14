@@ -62,7 +62,8 @@ object NextClass {
             for (s in c.sections) {
                 if (!s.valid || s.day != day) continue
                 if (afterPeriod > 0 && s.startPeriod <= afterPeriod) continue
-                if (week > 0 && s.weeks.isNotBlank() && week !in WeekParser.weeks(s.weeks)) continue
+                // 认不出的周次按「会上」算（WeekParser.mayOccur）：漏一课比多列一课贵得多
+                if (week > 0 && !WeekParser.mayOccur(s.weeks, week)) continue
                 val slot = TimeEngine.buildDay(
                     listOf(
                         TimeEngine.CourseTime(

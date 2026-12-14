@@ -1,5 +1,6 @@
 package com.haut.assistant.service
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -22,6 +23,8 @@ import android.widget.TextView
  * 约束与 `AgentHud` 一致：需要「显示在其他应用上层」；不抢焦点（`FLAG_NOT_FOCUSABLE`）；
  * 只允许存在一条；`hide()` 幂等。
  */
+// 同 AgentAskOverlay：hide() 里窗口与视图都置空
+@SuppressLint("StaticFieldLeak")
 object ScreenShareOverlay {
 
     private var wm: WindowManager? = null
@@ -36,6 +39,9 @@ object ScreenShareOverlay {
      *
      * @param onStop 点提示条时调用（界面把共享关掉）
      */
+    // 框架类（TextView / LinearLayout）override 不了 performClick；ACTION_UP 里已经显式调了 performClick，
+    // 所以这一条按 lint 的建议就地豁免（2026-12-14）
+    @SuppressLint("ClickableViewAccessibility")
     fun show(ctx: Context, onStop: () -> Unit) {
         this.onStop = onStop
         if (view != null) return
@@ -68,6 +74,9 @@ object ScreenShareOverlay {
         }
         pill.addView(dot)
         pill.addView(label)
+        // 整颗胶囊当一个节点念，读屏用户才知道「点一下会发生什么」
+        pill.contentDescription = "正在共享屏幕，点一下停止共享"
+
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -90,7 +99,8 @@ object ScreenShareOverlay {
         var downX = 0f
         var downY = 0f
         var moved = false
-        pill.setOnTouchListener { _, e ->
+        pill.setOnClickListener { runCatching { onStop?.invoke() } }
+        pill.setOnTouchListener { v, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
                     dx = lp.x.toFloat(); dy = lp.y.toFloat()
@@ -107,7 +117,7 @@ object ScreenShareOverlay {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) runCatching { onStop?.invoke() }
+                    if (!moved) v.performClick()
                     true
                 }
                 else -> false

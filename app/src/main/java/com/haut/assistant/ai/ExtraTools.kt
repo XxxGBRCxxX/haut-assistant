@@ -223,7 +223,9 @@ object ExtraTools {
             }
         }
         if (com.haut.assistant.files.AllFiles.can(ctx)) {
-            val top = listOf("/sdcard/Download", "/sdcard/DCIM", "/sdcard/Music", "/sdcard/Android")
+            // 根目录从系统取：个别 ROM 上 /sdcard 是个不存在的别名，写死会去统计空目录
+            val root = Environment.getExternalStorageDirectory().absolutePath
+            val top = listOf("$root/Download", "$root/DCIM", "$root/Music", "$root/Android")
                 .mapNotNull { p -> runCatching { File(p).let { p to (it.walkTopDown().filter { f -> f.isFile }.sumOf { f -> f.length() }) } }.getOrNull() }
                 .sortedByDescending { it.second }
                 .take(4)
@@ -238,8 +240,8 @@ object ExtraTools {
     }
 
     private fun gb(b: Long): String =
-        if (b >= 1024L * 1024 * 1024) String.format("%.1f GB", b / 1073741824.0)
-        else String.format("%.0f MB", b / 1048576.0)
+        if (b >= 1024L * 1024 * 1024) String.format(java.util.Locale.ROOT, "%.1f GB", b / 1073741824.0)
+        else String.format(java.util.Locale.ROOT, "%.0f MB", b / 1048576.0)
 
     /** 装了哪些应用（桌面能看到的那些；系统按包可见性给多少就列多少）。 */
     private fun apps(ctx: Context, args: org.json.JSONObject): AgentTools.Result {
@@ -499,9 +501,9 @@ object ExtraTools {
     }
 
     private fun human(b: Long): String = when {
-        b >= 1024L * 1024 * 1024 -> String.format("%.2f GB", b / 1073741824.0)
-        b >= 1024L * 1024 -> String.format("%.1f MB", b / 1048576.0)
-        b >= 1024 -> String.format("%.1f KB", b / 1024.0)
+        b >= 1024L * 1024 * 1024 -> String.format(java.util.Locale.ROOT, "%.2f GB", b / 1073741824.0)
+        b >= 1024L * 1024 -> String.format(java.util.Locale.ROOT, "%.1f MB", b / 1048576.0)
+        b >= 1024 -> String.format(java.util.Locale.ROOT, "%.1f KB", b / 1024.0)
         else -> "$b B"
     }
 
@@ -590,7 +592,7 @@ object ExtraTools {
             val newName = if (prefix.isNotEmpty()) {
                 val n = seq++
                 val ext = f.name.substringAfterLast('.', "")
-                prefix + String.format("%02d", n) + if (ext.isBlank()) "" else "." + ext
+                prefix + String.format(java.util.Locale.ROOT, "%02d", n) + if (ext.isBlank()) "" else "." + ext
             } else {
                 runCatching { f.name.replace(Regex(find), replaceText) }.getOrDefault(f.name)
             }

@@ -47,9 +47,9 @@ object AppOps {
     /** 人看体积（读不到时说清楚为什么）。 */
     fun sizeText(bytes: Long): String = when {
         bytes < 0 -> "读不到（缺「使用情况访问」权限）"
-        bytes >= 1024L * 1024 * 1024 -> String.format("%.2f GB", bytes / 1073741824.0)
-        bytes >= 1024L * 1024 -> String.format("%.1f MB", bytes / 1048576.0)
-        bytes >= 1024 -> String.format("%.1f KB", bytes / 1024.0)
+        bytes >= 1024L * 1024 * 1024 -> String.format(java.util.Locale.ROOT, "%.2f GB", bytes / 1073741824.0)
+        bytes >= 1024L * 1024 -> String.format(java.util.Locale.ROOT, "%.1f MB", bytes / 1048576.0)
+        bytes >= 1024 -> String.format(java.util.Locale.ROOT, "%.1f KB", bytes / 1024.0)
         else -> "$bytes B"
     }
 

@@ -33,6 +33,7 @@ import com.haut.assistant.campus.SchoolCookieStore
 import com.haut.assistant.campus.XgxtCas
 import com.haut.assistant.campus.XgxtClient
 import com.haut.assistant.campus.XgxtPages
+import com.haut.assistant.campus.XgxtWjcf
 import com.haut.assistant.ui.common.GdPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -84,7 +85,7 @@ fun XgxtNativeScreen(
 
     LaunchedEffect(page.key, round, fullCookie) {
         outcome = null
-        outcome = withContext(Dispatchers.IO) { XgxtClient.load(page, fullCookie) }
+        outcome = withContext(Dispatchers.IO) { loadOutcome(page, fullCookie) }
     }
 
     if (showWeb) {
@@ -121,6 +122,14 @@ fun XgxtNativeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 6.dp)
                         )
+                        if (page.key == "discipline") {
+                            Text(
+                                if (o.records.isEmpty()) XgxtWjcf.EMPTY_NOTE else XgxtWjcf.CODE_NOTE,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { round++ }) { Text("重读") }
                             OutlinedButton(onClick = { showWeb = true }) { Text("官方网页（提交用）") }
@@ -208,8 +217,29 @@ fun XgxtNativeScreen(
     }
 }
 
-/** 顶部那句说明：与网页版同一句，免得两个入口说法不一致。 */
-@Composable
+/**
+ * 这一页该走哪条路读数据（2026-12-14：违纪页改用实证过的确定性接口）。
+ *
+ * - 违纪：先走 [XgxtWjcf]（接口名、请求体、成功码都是实测出来的）；
+ *   只有它**真失败**时才退回 [XgxtClient] 的「抓脚本猜接口」—— 那一步是留给
+ *   学校哪天换了接口的情形，猜不到就如实报错，不假装在读。
+ * - 别的页：仍然走猜。
+ */
+private fun loadOutcome(page: XgxtPages.Page, cookieHeader: String): XgxtClient.Outcome {
+    if (page.key != "discipline") return XgxtClient.load(page, cookieHeader)
+    return when (val r = XgxtWjcf.load(cookieHeader)) {
+        is XgxtWjcf.Result.Ok ->
+            XgxtClient.Outcome.Ok(r.rows.map { it.toRecord() }, XgxtWjcf.SHOW_PATH)
+
+        // 成功了但没有记录：画成「0 条」+ 那句说明，不画成失败
+        is XgxtWjcf.Result.Empty -> XgxtClient.Outcome.Ok(emptyList(), XgxtWjcf.SHOW_PATH)
+
+        is XgxtWjcf.Result.NeedLogin -> XgxtClient.Outcome.NeedLogin(r.why)
+        is XgxtWjcf.Result.Failed -> XgxtClient.load(page, cookieHeader)
+    }
+}
+
+/** 顶部那句说明：与网页版同一句，免得两个入口说法不一致。 */@Composable
 private fun Banner(note: String) {
     Column(Modifier.fillMaxWidth()) {
         Text(

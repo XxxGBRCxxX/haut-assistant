@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -116,6 +117,9 @@ fun DashboardScreen(vm: RootViewModel) {
             busy = false
         }
     }
+
+    // 首屏自动查一次（2026-12-14）：进仪表盘就有数，不必先点「一键查全部」
+    LaunchedEffect(Unit) { runCatching { loadAll() } }
 
     GdBackPage(nav = vm.nav, title = "仪表盘") { padding ->
         Column(

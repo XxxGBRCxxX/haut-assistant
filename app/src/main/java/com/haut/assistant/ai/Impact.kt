@@ -1,5 +1,6 @@
 package com.haut.assistant.ai
 
+import android.annotation.SuppressLint
 import org.json.JSONObject
 
 /**
@@ -43,7 +44,13 @@ object Impact {
  */
 object PathPolicy {
 
-    /** 一律不许写的前缀（系统区、密钥区、本应用私有数据区）。 */
+    /**
+     * 一律不许写的前缀（系统区、密钥区、本应用私有数据区）。
+     *
+     * 这里**故意留着 `/sdcard/…` 这种别名**（lint SdCardPath 会报）：黑名单要比对用户
+     * 真的可能输进来的写法，换成「系统给的根」反而漏掉 `/sdcard/Android/data` 这条。
+     */
+    @SuppressLint("SdCardPath")
     private val DENY = listOf(
         "/system", "/vendor", "/product", "/apex", "/proc", "/sys", "/dev", "/data",
         "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/obb",

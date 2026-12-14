@@ -75,5 +75,5 @@ object Locate {
     }
 
     /** 格式化成 4 位小数（正好够用，也不会把精度吹大）。 */
-    fun fmt(v: Double): String = String.format("%.4f", v)
+    fun fmt(v: Double): String = String.format(java.util.Locale.ROOT, "%.4f", v)
 }

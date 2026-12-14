@@ -116,9 +116,24 @@ fun ProfileScreen(vm: RootViewModel) {
     val nav = vm.nav
     val accountId = vm.ui.accountId
 
+    // 消息中心（2026-12-14 用户要求：铃铛从 AI 页挪到这一页右上角）
+    val msgCtx = LocalContext.current
+    var showMsgs by remember { mutableStateOf(false) }
+    val act = msgCtx as? com.haut.assistant.MainActivity
+    androidx.compose.runtime.LaunchedEffect(act?.openMessages) {
+        if (act?.openMessages == true) {
+            showMsgs = true
+            act.openMessages = false
+        }
+    }
+
     // 一个账号都没有：整页换成空态。统计、头像、同步时刻都没有意义。
     if (accountId == 0L) {
-        GdPage(title = "个人主页", onBack = null) { inner ->
+    GdPage(
+        title = "个人主页",
+        onBack = null,
+        actions = { com.haut.assistant.ui.common.MsgBell(onOpen = { showMsgs = true }) }
+    ) { inner ->
             Box(modifier = Modifier.fillMaxSize().padding(inner)) {
                 GdEmpty(
                     title = "还没有登录",
@@ -179,8 +194,11 @@ fun ProfileScreen(vm: RootViewModel) {
 
     // 绩点：库里的成绩算出来才有数字
     var gpa by remember(accountId) { mutableStateOf<GpaStat.Result?>(null) }
+    // 按学期分开的绩点：保研/评优看的是「学年 + 累计」两种口径，只给累计值说不清变化
+    var gpaTerms by remember(accountId) { mutableStateOf<List<GpaStat.TermRow>>(emptyList()) }
     var gpaLoaded by remember(accountId) { mutableStateOf(false) }
     LaunchedEffect(accountId) {
+        gpaTerms = withContext(Dispatchers.IO) { vm.repo.grades.gradeTerms(accountId) }
         gpa = withContext(Dispatchers.IO) { vm.repo.grades.gpa(accountId) }
         gpaLoaded = true
     }
@@ -240,7 +258,11 @@ fun ProfileScreen(vm: RootViewModel) {
     // 教务这一项的判据**一个字都没改**：只看「刚才那次教务请求有没有被接受」
     val jwcLevel = if (vm.ui.loggedIn) PlatformLoginText.Level.IN else PlatformLoginText.Level.OUT
 
-    GdPage(title = "个人主页", onBack = null) { inner ->
+    GdPage(
+        title = "个人主页",
+        onBack = null,
+        actions = { com.haut.assistant.ui.common.MsgBell(onOpen = { showMsgs = true }) }
+    ) { inner ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -312,193 +334,9 @@ fun ProfileScreen(vm: RootViewModel) {
             // 它进的就是同一页（MoreScreen），同一个去处两个入口只会让人犹豫点哪个。
             // 需要它的地方（老用户习惯）还在：底栏「校园」与设置里的入口都没动。
 
-            GdSection("快捷入口")
-            // 统一登录（2026-12-01 用户要求）：我的页也要有一个一眼能点的入口
-            Row(modifier = Modifier.fillMaxWidth()) {
-                QuickEntryCard(
-                    icon = Icons.Filled.VpnKey,
-                    title = "统一登录",
-                    subtitle = "教务 / 学习通 / 闪动 / 胖乖",
-                    modifier = Modifier.weight(1f),
-                    onClick = { vm.nav.push(Route.UnifiedLogin) }
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            // **图书馆与抢课放第一排**（2026-11-30）：这两件事一个学期里天天要用，
-            // 而它们的入口此前藏在「更多 → 功能」里（图书馆那一格更是根本点不进去，
-            // 见 MoreScreen 里那条修复），要滑好几屏才找得到。
-            // 摆在这一页最前面，进「我的」一眼就能点。
-            Row(modifier = Modifier.fillMaxWidth()) {
-                QuickEntryCard(
-                    icon = Icons.Filled.LocalLibrary,
-                    title = "图书馆",
-                    subtitle = "书目检索、座位预约、研讨间",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.Lib) }
-                Spacer(modifier = Modifier.width(12.dp))
-                QuickEntryCard(
-                    icon = Icons.Filled.Search,
-                    title = "抢课",
-                    subtitle = "选课季狂点那几天用",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.Grab) }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            // **仪表盘 + 宿舍水电**（2026-11-30）：一键查全部数据，或直接进水电页
-            Row(Modifier.fillMaxWidth()) {
-                QuickEntryCard(
-                    icon = Icons.Filled.Dashboard,
-                    title = "仪表盘",
-                    subtitle = "校园网、电费、考试、天气一次查完",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.Dashboard) }
-                Spacer(modifier = Modifier.width(12.dp))
-                QuickEntryCard(
-                    icon = Icons.Filled.WaterDrop,
-                    title = "宿舍水电",
-                    subtitle = "余额与今日用电",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.Utilities) }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth()) {
-                // AI 已经是底部一级 Tab（2026-12-02），这里不再放同一入口的快捷卡；
-                // 空出来的位置给「分享课表」，它在本页没有别的入口。
-                QuickEntryCard(
-                    icon = Icons.Filled.QrCode,
-                    title = "分享课表",
-                    subtitle = "生成二维码，别人扫码就能导入",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.QrShare) }
-                Spacer(modifier = Modifier.width(12.dp))
-                QuickEntryCard(
-                    icon = Icons.Filled.FolderZip,
-                    title = "文件工具",
-                    subtitle = "压缩解压、Word 转 PDF",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.FileTools) }
-            }
-            Spacer(Modifier.height(12.dp))
-            // 学习资源（2026-12-13）：校内检索与刷题宝典都是本仓的静态页，交给浏览器打开。
-            // 放在这一行是为了让「我的」也能一眼到这两个天天用的工具，不必再进「更多」翻分组。
-            Row(Modifier.fillMaxWidth()) {
-                QuickEntryCard(
-                    icon = Icons.Filled.Search,
-                    title = "校内检索",
-                    subtitle = "通知、教务、图书馆一起搜",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.SearchAgg) }
-                Spacer(Modifier.width(12.dp))
-                QuickEntryCard(
-                    icon = Icons.Filled.Description,
-                    title = "刷题宝典",
-                    subtitle = "按题库刷题、看解析",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.Tiku) }
-            }
-            Spacer(Modifier.height(12.dp))
-            // **考试倒计时**（2026-11-30 用户要求）：把最近几场考试摆在这里，一眼看到「还有几天」。
-            // 数据是后台检查考试安排时顺手存下来的那份文本（`Prefs.examTexts`），
-            // 这一页不再单独去教务拉一遍 —— 少一次网络请求，也不会因为没网就显示空白。
-            val examCtx = androidx.compose.ui.platform.LocalContext.current
-            ExamCountdownCard(
-                accountId = accountId,
-                onOpen = {
-                    val sem = Prefs.semester(examCtx, Prefs.curAccountId(examCtx))
-                    nav.push(
-                        Route.InfoDetail(
-                            InfoPages.EXAM_KEY,
-                            EXAM_TITLE,
-                            InfoPages.examPath(sem.xnm, sem.xqm)
-                        )
-                    )
-                }
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            // 起床闹钟只记住「上次选的时间」（存在偏好里，重开 App 还在），真正响的是系统时钟
-            // （见 launchWakeAlarm —— 自己实现闹钟既重复了系统已有的东西，又会在厂商省电策略下
-            // 该响的时候不响）。默认 7:00：多数人的起床时间，选中之后这一次点一下就能改。
-            val alarmCtx = LocalContext.current
-            var alarmHour by remember { mutableIntStateOf(Prefs.wakeAlarmHour(alarmCtx)) }
-            var alarmMinute by remember { mutableIntStateOf(Prefs.wakeAlarmMinute(alarmCtx)) }
-            Row(modifier = Modifier.fillMaxWidth()) {
-                QuickEntryCard(
-                    icon = Icons.Filled.Grade,
-                    title = "成绩查询",
-                    subtitle = "按学期看成绩与绩点",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.Grades) }
-                Spacer(modifier = Modifier.width(12.dp))
-                QuickEntryCard(
-                    icon = Icons.Filled.Description,
-                    title = "教务信息",
-                    subtitle = "预警、旷课、学分、个人信息",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.InfoList) }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
-                QuickEntryCard(
-                    icon = Icons.Filled.Schedule,
-                    title = "上课时间",
-                    subtitle = "节次对应的起止时刻",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.TimeRulePage) }
-                Spacer(modifier = Modifier.width(12.dp))
-                QuickEntryCard(
-                    icon = Icons.Filled.Notifications,
-                    title = "课前提醒",
-                    subtitle = "每门课可单独设置",
-                    modifier = Modifier.weight(1f)
-                ) { nav.push(Route.Reminders) }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
-                QuickEntryCard(
-                    icon = Icons.Filled.EventNote,
-                    title = "考试安排",
-                    subtitle = "教务里的考试时间与考场",
-                    modifier = Modifier.weight(1f)
-                ) {
-                    // 就是教务信息里的那一页：走同一条取页/缓存/导出的路，
-                    // 不为它单独写一个页面（单独写一套迟早与「教务信息」的解析跑偏）。
-                    // 路径要带学年学期：考试表按学期查（见 InfoPages.examPath）
-                    val sem = Prefs.semester(examCtx, Prefs.curAccountId(examCtx))
-                    nav.push(
-                        Route.InfoDetail(
-                            InfoPages.EXAM_KEY,
-                            EXAM_TITLE,
-                            InfoPages.examPath(sem.xnm, sem.xqm)
-                        )
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                QuickEntryCard(
-                    icon = Icons.Filled.Alarm,
-                    title = "起床闹钟",
-                    subtitle = "选个时间，交给系统时钟",
-                    modifier = Modifier.weight(1f)
-                ) {
-                    showWakeAlarmPicker(alarmCtx, alarmHour, alarmMinute) { h, m ->
-                        alarmHour = h
-                        alarmMinute = m
-                        // 先记下再拉起系统时钟：用户取消系统那一步，下次进来仍是他刚选的时间
-                        Prefs.setWakeAlarm(alarmCtx, h, m)
-                        launchWakeAlarm(alarmCtx, h, m)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            // 学校常用软件：充话费、充水电费、接水/洗衣机、校园跑、校园墙这些事都在**别的 App** 里，
-            // 这一页只负责把它们找出来、一键打开（缴费与洗衣我们自己做不了，不假装做得了一行都不写）。
-            QuickEntryCard(
-                icon = Icons.Filled.Apps,
-                title = "学校常用软件",
-                subtitle = "充话费、水电费、洗衣机、校园跑、校园墙",
-                modifier = Modifier.fillMaxWidth()
-            ) { nav.push(Route.SchoolApps) }
-
+            // 2026-12-14 用户要求：这一页只显示「信息」，不再挂功能入口。
+            // 原来这里是一大片「快捷入口」（统一登录 / 图书馆 / 抢课 / 闹钟 / 学校常用软件……），
+            // 全部撤掉 —— 底栏「校园」与各功能页自己都有入口，同一件事摆两处只会让人犹豫点哪个。
             GdSection("数据统计")
             Row(modifier = Modifier.fillMaxWidth()) {
                 StatCard(
@@ -568,6 +406,24 @@ fun ProfileScreen(vm: RootViewModel) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (gpaValue.caliber.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = gpaValue.caliber,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        // 「最近学期 vs 累计」：只有一个学期时这一句是空串（两个数字必然相同）
+                        val termLine = GpaStat.termLine(gpaValue, gpaTerms)
+                        if (termLine.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = termLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     } else if (gpaLoaded) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
@@ -774,6 +630,26 @@ fun ProfileScreen(vm: RootViewModel) {
             },
             onDismiss = { showAccounts = false }
         )
+    }
+
+    // 消息中心（2026-12-14）：整页盖在个人页上，返回键先关它
+    if (showMsgs) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showMsgs = false },
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            com.haut.assistant.ui.MessageCenterPane(
+                ctx = msgCtx,
+                onClose = { showMsgs = false },
+                onOpenTarget = { t ->
+                    showMsgs = false
+                    vm.openRoute(t)
+                }
+            )
+        }
     }
 }
 

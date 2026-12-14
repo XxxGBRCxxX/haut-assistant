@@ -1,5 +1,6 @@
 package com.haut.assistant.floatball
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
@@ -91,11 +92,16 @@ class FloatingBallService : Service() {
         else
             @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
 
+    // 框架类（TextView / LinearLayout）override 不了 performClick；ACTION_UP 里已经显式调了 performClick，
+    // 所以这一条按 lint 的建议就地豁免（2026-12-14）
+    @SuppressLint("ClickableViewAccessibility")
     private fun showBall() {
         // 与软件内那颗 Compose 球对齐：52dp、圆、主色底（2026-12-01 统一外观）
         val size = (52 * resources.displayMetrics.density).toInt()
         val tv = TextView(this).apply {
             text = "AI"
+            // **读屏用户只能靠这条描述知道这是什么、点一下会怎样**（2026-12-14）
+            contentDescription = "工大 AI 悬浮球，点一下打开对话，按住可以拖动"
             setTextColor(Color.WHITE)
             textSize = 15f
             gravity = Gravity.CENTER
@@ -119,7 +125,10 @@ class FloatingBallService : Service() {
         var startX = 0
         var startY = 0
         var moved = false
-        tv.setOnTouchListener { _, e ->
+        // 真的点击动作：onTouch 只负责「拖动 / 不算点」，点由 performClick 走这一条，
+        // 这样 TalkBack 的「双击激活」也能进来（lint ClickableViewAccessibility）
+        tv.setOnClickListener { togglePanel() }
+        tv.setOnTouchListener { v, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX; downY = e.rawY
@@ -143,7 +152,7 @@ class FloatingBallService : Service() {
                     lp.x = if (lp.x + size / 2 < screenW / 2) margin else screenW - size - margin
                     runCatching { wm.updateViewLayout(tv, lp) }
                     Prefs.setBallPos(this@FloatingBallService, lp.x, lp.y)
-                    if (!moved) togglePanel()
+                    if (!moved) v.performClick()
                     true
                 }
                 else -> false

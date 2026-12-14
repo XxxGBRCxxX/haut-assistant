@@ -74,4 +74,29 @@ class DayPlanTest {
         // 没有周次时不写「第 0 周」这种假话
         assertTrue(!text.contains("第 0 周"))
     }
+    @Test
+    fun `周次认不出时当天课表不吞掉这门课`() {
+        val rule = com.haut.assistant.core.time.TimeEngine.TimeRule()
+        val c = com.haut.assistant.data.model.Course(
+            id = 7,
+            name = "信号与系统",
+            sections = listOf(
+                com.haut.assistant.data.model.CourseSection(
+                    day = 2, startPeriod = 1, endPeriod = 2, room = "A101", weeks = "见通知"
+                )
+            )
+        )
+        val list = DayPlan.lessonsOn(listOf(c), rule, week = 5, day = 2)
+        assertEquals(1, list.size)
+        assertEquals("信号与系统", list[0].name)
+        // 真的不在这一周的仍然要挡掉
+        val c2 = c.copy(
+            sections = listOf(
+                com.haut.assistant.data.model.CourseSection(
+                    day = 2, startPeriod = 1, endPeriod = 2, room = "A101", weeks = "1-4"
+                )
+            )
+        )
+        assertTrue(DayPlan.lessonsOn(listOf(c2), rule, week = 5, day = 2).isEmpty())
+    }
 }

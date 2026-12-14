@@ -181,4 +181,35 @@ class WeekParserTest {
         val twice = WeekParser.normalize(once)
         assertEquals(once, twice)
     }
+
+    // ---------- 三态判定（2026-12-14：认不出 ≠ 不上） ----------
+
+    @Test
+    fun `fit 空周次就是每周`() {
+        assertEquals(WeekParser.Fit.YES, WeekParser.fit("", 5))
+        assertEquals(WeekParser.Fit.YES, WeekParser.fit("   ", 1))
+    }
+
+    @Test
+    fun `fit 解析得出来就按集合判`() {
+        assertEquals(WeekParser.Fit.YES, WeekParser.fit("1-16", 9))
+        assertEquals(WeekParser.Fit.NO, WeekParser.fit("1-8", 9))
+        assertEquals(WeekParser.Fit.YES, WeekParser.fit("9周,12周,15-17周(单)", 9))
+        assertEquals(WeekParser.Fit.NO, WeekParser.fit("9周,12周,15-17周(单)", 10))
+    }
+
+    @Test
+    fun `fit 认不出周次时不敢说不上`() {
+        // 「见通知」「未安排」这类写法：解析器给空集合，但这一节并不是「这周不上」
+        assertEquals(WeekParser.Fit.UNKNOWN, WeekParser.fit("见通知", 5))
+        assertEquals(WeekParser.Fit.UNKNOWN, WeekParser.fit("未安排", 5))
+        // 认不出时必须与「确实不上」分得开 —— 这正是旧写法埋掉的差别
+        assertFalse(WeekParser.fit("见通知", 5) == WeekParser.fit("1-8", 12))
+    }
+
+    @Test
+    fun `fit 传 0 或负数表示不按周次筛`() {
+        assertEquals(WeekParser.Fit.YES, WeekParser.fit("1-8", 0))
+        assertEquals(WeekParser.Fit.YES, WeekParser.fit("见通知", -1))
+    }
 }

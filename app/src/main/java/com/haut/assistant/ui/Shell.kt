@@ -689,6 +689,7 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         // 内嵌的学校网页（2026-12-08）：请假、违纪、体育场地预约。
         // 登录态用两套：haut 那两页喂教务 Cookie，超星那页喂学习通 Cookie。
         Route.SchoolWeb -> SchoolWebScreen(vm)
+        Route.UnipusCourses -> UnipusCoursesScreen(vm)
         Route.Reserve -> ReserveScreen(vm)
         Route.VenueBook -> VenueBookScreen(vm)
         Route.Huyou -> HuyouScreen(vm)
@@ -706,6 +707,9 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
                         runCatching {
                             vm.sessions.session(vm.ui.accountId)?.cookieJar?.allCookieHeader().orEmpty()
                         }.getOrDefault("")
+                    } else if (!page.sendXxtCookie) {
+                        // 学习平台那三家不是超星的站：一个 Cookie 都不带（见 Page.sendXxtCookie）
+                        ""
                     } else {
                         // 学习通：拿第一个已登录账号的会话头（`_uid=..; fid=..; uf=..`）
                         runCatching {

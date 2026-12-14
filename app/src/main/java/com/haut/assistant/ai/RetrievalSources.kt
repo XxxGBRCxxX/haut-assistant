@@ -50,6 +50,6 @@ object RetrievalSources {
         val host = runCatching { java.net.URI(s.url).host }.getOrNull().orEmpty()
         val where = if (host.isNotBlank()) host else s.url.take(40)
         "· " + s.title + (if (where.isBlank()) "" else " — " + where) +
-            (s.score?.let { "（相关度 " + String.format("%.2f", it) + "）" } ?: "")
+            (s.score?.let { "（相关度 " + String.format(java.util.Locale.ROOT, "%.2f", it) + "）" } ?: "")
     }
 }

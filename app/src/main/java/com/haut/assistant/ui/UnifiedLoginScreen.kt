@@ -1,7 +1,12 @@
 package com.haut.assistant.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -84,9 +90,19 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
             val no = Prefs.studentNo(ctx)
             if (no.isBlank()) "" else SecureStore.passwordOf(ctx, no + "." + key)
         }.getOrDefault("")
+    fun byPhone(key: String): String =
+        runCatching {
+            val ph = Prefs.loginPhone(ctx)
+            if (ph.isBlank()) "" else SecureStore.passwordOf(ctx, ph + "." + key)
+        }.getOrDefault("")
     var libPwd by remember { mutableStateOf(saved("lib")) }
     var wsPwd by remember { mutableStateOf(saved("ws")) }
     var aiPwd by remember { mutableStateOf(saved("ai")) }
+    // 2026-12-14 用户要求：U校园 / ITEST / 学堂在线 账号都是手机号，各给一个密码框。
+    // 这三个平台现在只存凭据（还没有公开协议可查进度），所以密码按手机号分份存。
+    var uPwd by remember { mutableStateOf(byPhone("u")) }
+    var itestPwd by remember { mutableStateOf(byPhone("itest")) }
+    var xtPwd by remember { mutableStateOf(byPhone("xt")) }
     var pgCode by remember { mutableStateOf("") }
     var remember by remember { mutableStateOf(true) }
 
@@ -168,6 +184,40 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
+            // U校园 / ITEST / 学堂在线：账号都是手机号（2026-12-14 用户要求）。
+            OutlinedTextField(
+                value = uPwd, onValueChange = { uPwd = it },
+                label = { Text("U校园密码（手机号登录，没填就跳过）") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = itestPwd, onValueChange = { itestPwd = it },
+                label = { Text("ITEST 密码（手机号登录，没填就跳过）") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = xtPwd, onValueChange = { xtPwd = it },
+                label = { Text("学堂在线密码（手机号登录，没填就跳过）") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            LoginDots(
+                jw = vm.ui.accountId > 0,
+                xxt = XxtAccountStore.list(ctx).isNotEmpty(),
+                sd = Prefs.shandongToken(ctx).isNotBlank(),
+                lib = libPwd.isNotBlank(),
+                ws = wsPwd.isNotBlank(),
+                ai = aiPwd.isNotBlank(),
+                u = uPwd.isNotBlank(),
+                itest = itestPwd.isNotBlank(),
+                xt = xtPwd.isNotBlank()
+            )
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = pgCode, onValueChange = { pgCode = it },
@@ -225,6 +275,13 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                     if (libPwd.isNotBlank()) SecureStore.putPassword(ctx, no + ".lib", libPwd)
                                     if (wsPwd.isNotBlank()) SecureStore.putPassword(ctx, no + ".ws", wsPwd)
                                     if (aiPwd.isNotBlank()) SecureStore.putPassword(ctx, no + ".ai", aiPwd)
+                                    // U校园 / ITEST / 学堂在线 按手机号分份（账号就是手机号）
+                                    val ph = phone.trim()
+                                    if (ph.isNotBlank()) {
+                                        if (uPwd.isNotBlank()) SecureStore.putPassword(ctx, ph + ".u", uPwd)
+                                        if (itestPwd.isNotBlank()) SecureStore.putPassword(ctx, ph + ".itest", itestPwd)
+                                        if (xtPwd.isNotBlank()) SecureStore.putPassword(ctx, ph + ".xt", xtPwd)
+                                    }
                                     // 工大 AI 页「重登」读的是「无后缀学号」那一格，顺手也写一份
                                     if (aiPwd.isNotBlank()) SecureStore.putPassword(ctx, no, aiPwd)
                                 }
@@ -416,6 +473,43 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/**
+ * 各平台登录状态的小圆点（2026-12-14 用户要求）。
+ *
+ * 绿 = 这一台手机上已经有能用的凭据或会话；红 = 还没有。
+ * **「有密码」不等于「登录过」** —— U校园 / ITEST / 学堂在线 目前没有可调用的公开协议，
+ * 所以它们的点只代表「凭据已保存」，文案里也这么写，不冒充在线。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LoginDots(
+    jw: Boolean, xxt: Boolean, sd: Boolean, lib: Boolean, ws: Boolean,
+    ai: Boolean, u: Boolean, itest: Boolean, xt: Boolean
+) {
+    val items = listOf(
+        "教务" to jw, "学习通" to xxt, "闪动" to sd,
+        "图书馆" to lib, "智慧空间" to ws, "工大 AI" to ai,
+        "U校园" to u, "ITEST" to itest, "学堂在线" to xt
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items.forEach { (name, on) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .background(
+                            if (on) androidx.compose.ui.graphics.Color(0xFF2E7D32)
+                            else androidx.compose.ui.graphics.Color(0xFFC62828),
+                            CircleShape
+                        )
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(name, style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }

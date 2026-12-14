@@ -67,9 +67,9 @@ object Notifications {
         mgr.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_EXAM,
-                "考试安排",
+                "考试与成绩",
                 NotificationManager.IMPORTANCE_HIGH
-            ).apply { description = "教务那边多出新的考试安排时通知" }
+            ).apply { description = "教务那边多出新的考试安排、或者出了新成绩时通知" }
         )
         // 与课前提醒分开一条渠道：图书馆的座位预约是另一件事，用户可以单独把
         // 课前提醒静音、只留座位预约（反过来也一样）。渠道 id 固定成 gongda_seat。

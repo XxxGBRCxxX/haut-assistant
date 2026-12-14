@@ -31,6 +31,7 @@ import com.haut.assistant.assistant.BookAlarm
 import com.haut.assistant.assistant.BookWatch
 import com.haut.assistant.core.time.TimeEngine
 import com.haut.assistant.data.prefs.Prefs
+import com.haut.assistant.data.repo.GradeCheck
 import com.haut.assistant.exam.ExamCheck
 import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.ui.common.GdInfoCard
@@ -125,6 +126,10 @@ fun SettingsScreen(
     var checking by remember { mutableStateOf(false) }
     var checkNote by remember { mutableStateOf("") }
     var examCheckedAt by remember { mutableStateOf(Prefs.examCheckedAt(ctx, Prefs.curAccountId(ctx))) }
+    // 每天自动看一次成绩、有新成绩就通知（默认 true，见 data/repo/GradeCheck）
+    var gradeNotify by remember { mutableStateOf(Prefs.gradeNotify(ctx)) }
+    var gradeChecking by remember { mutableStateOf(false) }
+    var gradeNote by remember { mutableStateOf("") }
     val themeMode = remember { Prefs.themeMode(ctx) }
 
     val rule = vm.ui.timeRule
@@ -269,6 +274,23 @@ fun SettingsScreen(
                         description = "只跑白名单命令（ls/cat/echo/grep 等），碰不到工作区与系统设置。",
                         checked = shellOn,
                         onCheckedChange = { on -> shellOn = on; Prefs.setAgentShellOn(ctx, on) }
+                    )
+                    // 写入类工具的审批门（2026-12-14）：默认开着，AI 改东西之前先问一句
+                    var askWrite by androidx.compose.runtime.remember {
+                        androidx.compose.runtime.mutableStateOf(
+                            com.haut.assistant.ai.Approval.askEnabled(ctx)
+                        )
+                    }
+                    GdSwitchRow(
+                        label = "AI 改东西前先问我",
+                        description = if (askWrite)
+                            "写文件、跑脚本这类会留下改动的工具，执行前弹一次窗：允许一次 / 本会话 / 永久 / 拒绝。"
+                        else "现在不问就执行（只在你自己盯着屏幕、想让它连着干的时候关掉）。",
+                        checked = askWrite,
+                        onCheckedChange = { on ->
+                            askWrite = on
+                            com.haut.assistant.ai.Approval.setAskEnabled(ctx, on)
+                        }
                     )
                     // AI 步骤浮窗（2026-12-01 用户要求）：AI 在别的应用里干活时也要看得见进度。
                     // 没「显示在其他应用上层」权限时它会自己退场（不硬画），所以这一行要把话说全。
@@ -426,6 +448,80 @@ fun SettingsScreen(
                     if (checkNote.isNotBlank()) {
                         Text(
                             text = checkNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                // 每天看一次成绩，多出新成绩或者分数被改了才通知（判据与文案在 data/repo/GradeFresh，
+                // 跑法在 data/repo/GradeCheck）。与考试提醒**分成两个开关**：
+                // 有人只想被考试安排吵醒、不想每次出分都响一遍，两件事的用户期望不一样。
+                Spacer(Modifier.height(8.dp))
+                GdInfoCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("有新成绩就通知", style = MaterialTheme.typography.bodyLarge)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "每天自动看一次教务里的成绩，比上次多出来的、或者分数被改过的发通知。" +
+                                    "第一次检查只记下来、不通知（不然装完就会被已有的成绩刷一遍屏幕）。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        GdSwitch(
+                            checked = gradeNotify,
+                            onCheckedChange = { on ->
+                                gradeNotify = on
+                                Prefs.setGradeNotify(ctx, on)
+                            }
+                        )
+                    }
+                    // 「到底查没查」必须看得见：不然用户分不清「没有新成绩」和「这件事根本没跑」
+                    Spacer(Modifier.height(6.dp))
+                    val gradeAccountId = Prefs.curAccountId(ctx)
+                    Text(
+                        text = SettingsText.gradeCheckNote(
+                            notify = gradeNotify,
+                            checkedAt = Prefs.gradeCheckedAt(ctx, gradeAccountId),
+                            loggedIn = gradeAccountId > 0L
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    // 「现在检查一次」：干等一天才知道有没有生效太慢，也让「跑没跑通」当场看得见
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(
+                        enabled = !gradeChecking && gradeNotify,
+                        onClick = {
+                            gradeChecking = true
+                            gradeNote = ""
+                            scope.launch {
+                                val text = withContext(Dispatchers.IO) {
+                                    try {
+                                        GradeCheck.checkOnce(ctx).note()
+                                    } catch (e: Exception) {
+                                        "检查没跑成：" + (e.message ?: e.javaClass.simpleName)
+                                    }
+                                }
+                                gradeNote = text
+                                gradeChecking = false
+                            }
+                        }
+                    ) {
+                        Text(if (gradeChecking) "正在查…" else "现在检查一次")
+                    }
+                    if (gradeNote.isNotBlank()) {
+                        Text(
+                            text = gradeNote,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )

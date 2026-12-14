@@ -1,5 +1,6 @@
 package com.haut.assistant.run
 
+import android.annotation.SuppressLint
 import android.content.Context
 
 /**
@@ -62,6 +63,8 @@ data class SdProfile(
         private const val P = "sd_profile_"
 
         /** 应用级上下文：SdApi 拿不到 Context，靠这里挂一份（[attach] 只会被调用一次）。 */
+        // attach() 只会收到 applicationContext（自己又 .applicationContext 了一次），不钉 Activity
+        @SuppressLint("StaticFieldLeak")
         @Volatile
         private var appCtx: android.content.Context? = null
 

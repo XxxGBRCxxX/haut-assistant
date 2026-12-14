@@ -20,14 +20,11 @@ import androidx.work.WorkerParameters
 import com.haut.assistant.MainActivity
 import com.haut.assistant.Notifications
 import com.haut.assistant.R
-import com.haut.assistant.data.crypto.CredentialVault
 import com.haut.assistant.data.model.InfoPage
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.data.prefs.SessionRepo
 import com.haut.assistant.data.repo.AppRepository
-import com.haut.assistant.grab.RootViewModelKeys
-import com.haut.assistant.net.AccountCookieJar
-import com.haut.assistant.net.LoginApi
+import com.haut.assistant.data.repo.SessionGate
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.net.SessionStore
 import com.haut.assistant.net.ZfHttp
@@ -259,44 +256,15 @@ object ExamCheck {
      * 只为了给这里用，会让「抢课」和「考试检查」从此互相牵制。
      * 两边都只有十几行，重复的代价小于耦合的代价。
      */
+    /**
+     * 会话获取的唯一实现在 [SessionGate] —— 这一层只留一行委托，
+     * 免得将来「考试提醒能自动重登、成绩提醒不能」这种一半好一半坏。
+     */
     private suspend fun sessionFor(
         ctx: Context,
         accountId: Long,
         forceLogin: Boolean = false
-    ): SessionStore.Session? {
-        val sessions = SessionStore()
-        if (!forceLogin) {
-            sessions.session(accountId)?.let {
-                it.route = Prefs.route(ctx, accountId)
-                return it
-            }
-        }
-        val account = AppRepository.get(ctx).accounts.byId(accountId) ?: return null
-        val jar = AccountCookieJar()
-        val session = sessions.open(accountId, account.studentNo, account.host, jar)
-        session.route = Prefs.route(ctx, accountId)
-        if (!forceLogin && SessionRepo.load(ctx, accountId, jar) > 0) return session
-
-        val password = try {
-            CredentialVault.load(ctx, RootViewModelKeys.credential(accountId))
-        } catch (e: Exception) {
-            null
-        } ?: return null
-        val input = LoginApi.Input(studentNo = account.studentNo, password = password)
-        return when (val outcome = LoginApi(session).login(input)) {
-            is LoginApi.Outcome.Ok -> {
-                try {
-                    SessionRepo.save(ctx, accountId, session.cookieJar)
-                } catch (e: Exception) {
-                    // 存不下来不影响这一次检查
-                }
-                Prefs.setRoute(ctx, accountId, session.route)
-                session
-            }
-            else -> null
-        }
-    }
-}
+    ): SessionStore.Session? = SessionGate.open(ctx, accountId, forceLogin)}
 
 /**
  * 每天跑一次 [ExamCheck.checkOnce]。

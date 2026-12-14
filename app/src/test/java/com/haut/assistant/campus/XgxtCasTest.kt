@@ -16,12 +16,12 @@ class XgxtCasTest {
     @Test
     fun keepsOnlyHautDomains() {
         val lines = listOf(
-            line("xgxt.haut.edu.cn", "/", "_uid", "261070100612"),
+            line("xgxt.haut.edu.cn", "/", "_uid", "261070100000"),
             line("mapp.haut.edu.cn", "/", "CASTGC", "TGT-1"),
             line("passport2.chaoxing.com", "/", "JSESSIONID", "abc")
         )
         val h = XgxtCas.headerOf(lines)
-        assertEquals("_uid=261070100612; CASTGC=TGT-1", h)
+        assertEquals("_uid=261070100000; CASTGC=TGT-1", h)
     }
 
     @Test

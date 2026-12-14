@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import android.annotation.SuppressLint
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -44,6 +45,8 @@ import java.time.ZoneId
  */
 class RootViewModel(app: Application) : AndroidViewModel(app) {
 
+    // 存的是 Application 上下文（AndroidViewModel 本来就是这么用的），不是 Activity
+    @SuppressLint("StaticFieldLeak")
     private val ctx = app.applicationContext
 
     /** 数据层门面。所有 Room 操作都从这里进，界面不直接拿 DAO。 */

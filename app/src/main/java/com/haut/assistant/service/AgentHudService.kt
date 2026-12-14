@@ -1,5 +1,6 @@
 package com.haut.assistant.service
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.Service
 import android.content.Context
@@ -131,6 +132,9 @@ class AgentHudService : Service() {
 
     // ────────────────────────── 窗口 ──────────────────────────
 
+    // 框架类（TextView / LinearLayout）override 不了 performClick；ACTION_UP 里已经显式调了 performClick，
+    // 所以这一条按 lint 的建议就地豁免（2026-12-14）
+    @SuppressLint("ClickableViewAccessibility")
     private fun showCard() {
         val dp = resources.displayMetrics.density
         fun px(v: Float) = (v * dp).toInt()
@@ -236,6 +240,9 @@ class AgentHudService : Service() {
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                     Prefs.setHudX(this@AgentHudService, lp.x)
                     Prefs.setHudY(this@AgentHudService, lp.y)
+                    // 标题栏本身没有点击动作，但按无障碍惯例要给出 click 语义，
+                    // 读屏用户才能用「双击」把它当成一个可聚焦、可操作的对象（lint ClickableViewAccessibility）
+                    if (e.actionMasked == android.view.MotionEvent.ACTION_UP) v.performClick()
                     true
                 }
                 else -> false

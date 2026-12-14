@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,6 +141,9 @@ fun XxtWorkScreen(vm: RootViewModel) {
             busy = false
         }
     }
+
+    // 首屏自动查一次（2026-12-14 用户要求：进页面就有，不用先点一下）
+    LaunchedEffect(Unit) { runCatching { load() } }
 
     GdBackPage(nav = vm.nav, title = "学习通待办") { padding ->
         Column(

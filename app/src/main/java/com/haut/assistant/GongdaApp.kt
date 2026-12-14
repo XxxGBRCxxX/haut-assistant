@@ -23,6 +23,8 @@ class GongdaApp : Application() {
         // 所以这里重复调用不会越排越多。用户升级、换机、清了数据之后，
         // 靠的就是这一次启动把任务重新挂上。
         ExamCheck.schedule(this)
+        // 成绩同理：每天看一次，有新成绩或分数变了才通知（见 data/repo/GradeCheck）。
+        com.haut.assistant.data.repo.GradeCheck.schedule(this)
         // 定时任务同理：AlarmManager 里的闹钟被强停/清理/升级之后会没，每次启动重排一遍（2026-12-01）
         runCatching { com.haut.assistant.schedule.TaskAlarm.scheduleAll(this) }
         // 自动预约的闹钟同理要每次启动重排一次：`AlarmManager` 里的闹钟

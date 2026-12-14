@@ -120,4 +120,18 @@ class NextClassTest {
         val empty = NextClass.tomorrowFirstAnswer(emptyList(), rule, 12, 2)
         assertNull(empty)
     }
+    @Test
+    fun `周次认不出的那节课不会被漏掉`() {
+        // 旧写法 `week !in WeekParser.weeks(...)` 会把「见通知」当成不上，直接 continue
+        val courses = listOf(c("信号与系统", sec(2, 1, 2, weeks = "见通知")))
+        val l = NextClass.tomorrowFirst(courses, rule, week = 5, today = 1)
+        assertTrue(l != null)
+        assertEquals("信号与系统", l!!.name)
+    }
+
+    @Test
+    fun `周次确实不含这一周就跳过`() {
+        val courses = listOf(c("数值分析", sec(2, 1, 2, weeks = "1-4")))
+        assertNull(NextClass.tomorrowFirst(courses, rule, week = 5, today = 1))
+    }
 }

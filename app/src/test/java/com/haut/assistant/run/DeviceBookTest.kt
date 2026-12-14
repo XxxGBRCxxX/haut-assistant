@@ -16,8 +16,8 @@ class DeviceBookTest {
 
     @Test
     fun `同一账号永远算出同一个设备 id（可复现）`() {
-        val a = DeviceBook.generate("15039885824")
-        val b = DeviceBook.generate("15039885824")
+        val a = DeviceBook.generate("15000000000")
+        val b = DeviceBook.generate("15000000000")
         assertEquals(a, b)
         assertEquals(DeviceBook.LEN, a.length)
         assertTrue("不是小写十六进制：" + a, a.all { it in '0'..'9' || it in 'a'..'f' })
@@ -25,7 +25,7 @@ class DeviceBookTest {
 
     @Test
     fun `不同账号算出不同设备 id`() {
-        val ids = listOf("15039885824", "18638012509", "15836225989", "16638036801")
+        val ids = listOf("15000000000", "18600000000", "15800000000", "16600000000")
             .map { DeviceBook.generate(it) }
         assertEquals("有重复的设备 id：" + ids, ids.size, ids.toSet().size)
     }
@@ -39,55 +39,55 @@ class DeviceBookTest {
 
     @Test
     fun `账号里的空格与横线不影响结果`() {
-        val a = DeviceBook.generate("15039885824")
-        assertEquals(a, DeviceBook.generate("150 3988 5824"))
-        assertEquals(a, DeviceBook.generate("150-3988-5824"))
+        val a = DeviceBook.generate("15000000000")
+        assertEquals(a, DeviceBook.generate("150 0000 0000"))
+        assertEquals(a, DeviceBook.generate("150-0000-0000"))
     }
 
     @Test
     fun `账本编解码往返一致`() {
-        val book = DeviceBook.put(DeviceBook.put("", "15039885824", "aaaa1111aaaa1111aaaa1111aaaa1111"), "18638012509", "bbbb2222bbbb2222bbbb2222bbbb2222")
+        val book = DeviceBook.put(DeviceBook.put("", "15000000000", "aaaa1111aaaa1111aaaa1111aaaa1111"), "18600000000", "bbbb2222bbbb2222bbbb2222bbbb2222")
         val map = DeviceBook.parse(book)
         assertEquals(2, map.size)
-        assertEquals("aaaa1111aaaa1111aaaa1111aaaa1111", map["15039885824"])
-        assertEquals("bbbb2222bbbb2222bbbb2222bbbb2222", map["18638012509"])
+        assertEquals("aaaa1111aaaa1111aaaa1111aaaa1111", map["15000000000"])
+        assertEquals("bbbb2222bbbb2222bbbb2222bbbb2222", map["18600000000"])
     }
 
     @Test
     fun `解析会丢掉认不出的片段，不猜`() {
-        val map = DeviceBook.parse("15039885824=aaaa;坏片段;=没有账号;18638012509=")
+        val map = DeviceBook.parse("15000000000=aaaa;坏片段;=没有账号;18600000000=")
         assertEquals(1, map.size)
-        assertEquals("aaaa", map["15039885824"])
+        assertEquals("aaaa", map["15000000000"])
     }
 
     @Test
     fun `手填的优先于自动生成`() {
         val custom = "cccc3333cccc3333cccc3333cccc3333"
-        val book = DeviceBook.put("", "15039885824", custom)
-        assertEquals(custom, DeviceBook.deviceFor("15039885824", DeviceBook.parse(book)))
-        assertTrue(DeviceBook.isCustom(book, "15039885824"))
+        val book = DeviceBook.put("", "15000000000", custom)
+        assertEquals(custom, DeviceBook.deviceFor("15000000000", DeviceBook.parse(book)))
+        assertTrue(DeviceBook.isCustom(book, "15000000000"))
     }
 
     @Test
     fun `没填过的账号回落成自动生成，且不算自定义`() {
-        val book = DeviceBook.put("", "15039885824", "aaaa1111aaaa1111aaaa1111aaaa1111")
-        val other = DeviceBook.deviceFor("18638012509", DeviceBook.parse(book))
-        assertEquals(DeviceBook.generate("18638012509"), other)
-        assertFalse(DeviceBook.isCustom(book, "18638012509"))
+        val book = DeviceBook.put("", "15000000000", "aaaa1111aaaa1111aaaa1111aaaa1111")
+        val other = DeviceBook.deviceFor("18600000000", DeviceBook.parse(book))
+        assertEquals(DeviceBook.generate("18600000000"), other)
+        assertFalse(DeviceBook.isCustom(book, "18600000000"))
     }
 
     @Test
     fun `清空某个账号的 id 会把它从账本里摘掉`() {
-        val book = DeviceBook.put("", "15039885824", "aaaa1111aaaa1111aaaa1111aaaa1111")
-        val cleared = DeviceBook.put(book, "15039885824", "")
-        assertFalse(DeviceBook.isCustom(cleared, "15039885824"))
-        assertEquals(DeviceBook.generate("15039885824"), DeviceBook.deviceFor("15039885824", DeviceBook.parse(cleared)))
+        val book = DeviceBook.put("", "15000000000", "aaaa1111aaaa1111aaaa1111aaaa1111")
+        val cleared = DeviceBook.put(book, "15000000000", "")
+        assertFalse(DeviceBook.isCustom(cleared, "15000000000"))
+        assertEquals(DeviceBook.generate("15000000000"), DeviceBook.deviceFor("15000000000", DeviceBook.parse(cleared)))
     }
 
     @Test
     fun `编码输出稳定（同内容不同插入顺序，结果一样）`() {
-        val m1 = linkedMapOf("15039885824" to "aaaa", "18638012509" to "bbbb")
-        val m2 = linkedMapOf("18638012509" to "bbbb", "15039885824" to "aaaa")
+        val m1 = linkedMapOf("15000000000" to "aaaa", "18600000000" to "bbbb")
+        val m2 = linkedMapOf("18600000000" to "bbbb", "15000000000" to "aaaa")
         assertEquals(DeviceBook.encode(m1), DeviceBook.encode(m2))
     }
 

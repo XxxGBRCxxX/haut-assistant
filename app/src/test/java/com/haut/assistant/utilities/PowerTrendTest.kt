@@ -47,10 +47,22 @@ class PowerTrendTest {
 
     @Test
     fun `只有一天数据时不给平均`() {
-        val r = PowerTrend.report(listOf(s(2026, 11, 30, 2.0)))
+        // **nowMs 必须固定**：以前这里没传 nowMs，等于把 2026-11-30 这条样本交给真实时钟判窗口 ——
+        // 2026-12-14 12:04 一过 14 天窗口，样本被筛掉，这条断言就突然红了（上午跑还是绿的）。
+        // 时间炸弹类测试的修法只有一种：把「现在」变成入参。
+        val r = PowerTrend.report(listOf(s(2026, 11, 30, 2.0)), nowMs = ms(2026, 11, 30))
         assertFalse(r.ok)
         assertNull(r.averageKwh)
         assertTrue(PowerTrend.text(r).contains("还不够看趋势"))
+    }
+
+    @Test
+    fun `样本全落在窗口外时说还没采样而不是给个假平均`() {
+        // 同一份数据，把「现在」推到 20 天后：样本不在最近 14 天里 ⇒ 只能老实说没采样
+        val r = PowerTrend.report(listOf(s(2026, 11, 30, 2.0)), nowMs = ms(2026, 12, 20))
+        assertFalse(r.ok)
+        assertNull(r.averageKwh)
+        assertTrue(PowerTrend.text(r).contains("还没有采样"))
     }
 
     @Test

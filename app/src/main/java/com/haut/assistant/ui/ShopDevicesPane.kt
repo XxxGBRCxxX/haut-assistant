@@ -21,12 +21,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,16 +111,40 @@ fun ShopDevicesPane(
 
     val totalFree = filtered.count { it.free }
 
+    // 盯单台机器（2026-12-14）：记下名字，从「使用中」变「空闲」时发一条消息。
+    // 只在进程活着时有效 —— 真正的后台盯守要协议，这里不假装有。
+    val wasFree = remember { mutableMapOf<String, Boolean>() }
+
     // 「设备空出来了」提醒（2026-12-08）：只在进程活着时有基线，见 PangAlerts 的说明。
     // 用全部设备（不是当前筛选/分页后的那一屏）算，翻页、切分类都不会误报。
     val allDevices = remember(groups) { groups.values.flatten() }
     val allFree = remember(groups) { allDevices.count { it.free } }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    var watching by remember { mutableStateOf(WatchDesk.names(ctx)) }
     androidx.compose.runtime.LaunchedEffect(groups) {
         runCatching {
             com.haut.assistant.notify.PangAlerts.onDevices(
                 ctx, shopName, allFree, allDevices.size
             )
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(groups) {
+        runCatching {
+            for (d in allDevices) {
+                val key = WatchDesk.key(shopName, d.name)
+                val before = wasFree[key]
+                wasFree[key] = d.free
+                if (before == false && d.free && WatchDesk.names(ctx).contains(key)) {
+                    com.haut.assistant.notify.MessageStore.post(
+                        ctx,
+                        com.haut.assistant.notify.MessageFeed.Kind.UTILITY,
+                        "洗衣机空了",
+                        "${d.name} 刚空出来，去胖乖里约。",
+                        "pangguai"
+                    )
+                }
+            }
         }
     }
 
@@ -227,6 +253,28 @@ fun ShopDevicesPane(
                             color = col,
                             maxLines = 1
                         )
+                        if (!d.free) {
+                            val key = WatchDesk.key(shopName, d.name)
+                            TextButton(
+                                onClick = {
+                                    WatchDesk.toggle(ctx, key)
+                                    watching = WatchDesk.names(ctx)
+                                    com.haut.assistant.notify.MessageStore.post(
+                                        ctx,
+                                        com.haut.assistant.notify.MessageFeed.Kind.SYSTEM,
+                                        if (watching.contains(key)) "已盯上这台" else "不再盯这台",
+                                        d.name,
+                                        "pangguai"
+                                    )
+                                },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
+                            ) {
+                                Text(
+                                    if (watching.contains(key)) "已预约" else "预约",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
                     }
                 }
                 if (shown.isEmpty()) {
@@ -307,4 +355,22 @@ fun deviceStateText(status: Int, endTime: String): String = when (status) {
     10 -> "空闲"
     20, 21, 30 -> if (endTime.isNotBlank()) "使用中（剩 $endTime）" else "使用中"
     else -> "未知"
+}
+
+/**
+ * 「盯这台机器」的名单。
+ *
+ * 存的是「店铺 + 设备名」拼成的键 —— 接口回包里设备名就够定位，
+ * 不编一个假的 machineId 去调详情接口。
+ */
+internal object WatchDesk {
+    private const val PREF = "pg_watch"
+    fun key(shop: String, name: String): String = shop.trim() + "|" + name.trim()
+    fun names(ctx: android.content.Context): Set<String> =
+        com.haut.assistant.data.prefs.Prefs.raw(ctx).getStringSet(PREF, emptySet()).orEmpty()
+    fun toggle(ctx: android.content.Context, key: String) {
+        val now = names(ctx).toMutableSet()
+        if (!now.add(key)) now.remove(key)
+        com.haut.assistant.data.prefs.Prefs.raw(ctx).edit().putStringSet(PREF, now).apply()
+    }
 }

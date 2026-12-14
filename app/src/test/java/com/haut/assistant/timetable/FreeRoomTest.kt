@@ -110,4 +110,53 @@ class FreeRoomTest {
         assertTrue(FreeRoom.SCOPE_WHY.contains("别的班"))
         assertTrue(FreeRoom.SCOPE_WHY.contains("空教室查询接口"))
     }
+
+    // ---------- 周次认不出的那几间（2026-12-14） ----------
+
+    @Test
+    fun `周次认不出不许说成空着`() {
+        // 旧实现把「见通知」当成「这一周不上」，于是 D404 被说成空着
+        val list = listOf(c("形势与政策", sec(4, 1, 2, "D404", weeks = "见通知")))
+        val st = FreeRoom.statusAt(list, day = 4, startPeriod = 1, endPeriod = 2, week = 6)
+        val d404 = st.first { it.room == "D404" }
+        assertFalse("周次认不出时不能算空", d404.free)
+        assertTrue(d404.unsure)
+        // 并且不许说成「确实有课」——它是「不敢说空」
+        assertTrue(FreeRoom.lineOf(d404).contains("周次认不出"))
+        assertFalse(FreeRoom.freeRooms(list, 4, 1, 2, 6).contains("D404"))
+    }
+
+    @Test
+    fun `周次写得清楚就不算 unsure`() {
+        val list = listOf(c("高数", sec(4, 1, 2, "D404", weeks = "1-8")))
+        val busy = FreeRoom.statusAt(list, 4, 1, 2, week = 6).first { it.room == "D404" }
+        assertFalse(busy.free)
+        assertFalse("1-8 第 6 周确实有课，这是确定的占用", busy.unsure)
+        // 第 12 周就真不上
+        val later = FreeRoom.statusAt(list, 4, 1, 2, week = 12).first { it.room == "D404" }
+        assertTrue(later.free)
+    }
+
+    @Test
+    fun `总结里把说不清的那几间单独说一句`() {
+        val list = listOf(
+            c("A 课", sec(4, 1, 2, "E101")),
+            c("B 课", sec(4, 1, 2, "E102", weeks = "见通知")),
+            c("C 课", sec(4, 5, 6, "E103"))
+        )
+        val st = FreeRoom.statusAt(list, 4, 1, 2, week = 6)
+        val text = FreeRoom.summary(st)
+        assertTrue(text, text.contains("间空着"))
+        assertTrue(text, text.contains("周次认不出"))
+        assertTrue(text, text.contains("不敢说"))
+        // 只有 E103 是真空，E101 确实有课，E102 说不清
+        assertTrue(text, text.startsWith("3 间里 1 间空着"))
+    }
+
+    @Test
+    fun `没有说不清的就不多那句尾巴`() {
+        val list = listOf(c("A 课", sec(4, 1, 2, "E101", weeks = "1-8")))
+        val text = FreeRoom.summary(FreeRoom.statusAt(list, 4, 1, 2, week = 12))
+        assertFalse(text.contains("周次认不出"))
+    }
 }

@@ -169,8 +169,8 @@ object CourseDetailText {
         val sec = course.sections.firstOrNull {
             it.day == line.day && it.startPeriod == line.startPeriod && it.endPeriod == line.endPeriod
         } ?: return true
-        if (sec.weeks.isBlank()) return true
-        return week in com.haut.assistant.core.time.WeekParser.weeks(sec.weeks)
+        // 空串 = 每周；**认不出的写法按会上算**（宁可多报一次，不许把学生的课说没了）
+        return com.haut.assistant.core.time.WeekParser.mayOccur(sec.weeks, week)
     }
 
     fun countText(lines: List<SlotLine>): String {

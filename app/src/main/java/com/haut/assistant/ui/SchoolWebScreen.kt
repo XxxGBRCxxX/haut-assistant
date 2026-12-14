@@ -29,6 +29,10 @@ import com.haut.assistant.ui.theme.GdLook
 /**
  * 「校内网页」总入口（2026-12-13 用户要求：给所有 web 功能设计功能页面）。
  *
+ * 2026-12-14 补上「学习平台」一组：ITEST / U校园 / 学堂在线 三页原来在
+ * [XgxtPages.PLATFORM_LIST] 里定义好了，但**没有任何界面引用它们** ——
+ * 定义得再全，用户也到不了。这一页是它们唯一的入口。
+ *
  * ## 为什么要有这一页
  * 学校那些页面（学工 4 页、教务 10 页、超星场地 1 页）原来散在「更多」的不同分组里，
  * 每一页都要在分组里翻；这一页按**系统**分块摆出来，一屏看清「我在学校还有哪些网页能查」。
@@ -47,6 +51,7 @@ fun SchoolWebScreen(vm: RootViewModel) {
     val groups = listOf(
         "学工系统" to XgxtPages.XGXT_LIST,
         "教务系统" to XgxtPages.JW_LIST,
+        "学习平台" to XgxtPages.PLATFORM_LIST,
         "超星 · 场地" to listOf(XgxtPages.SPORTS)
     )
 
@@ -62,7 +67,10 @@ fun SchoolWebScreen(vm: RootViewModel) {
             item {
                 Text(
                     "这些页都是学校自己的网站，应用只负责装进来并带上你的登录态；" +
-                        "提交类的动作（请假、申诉、约场地）仍然在学校页面里完成。",
+                        "提交类的动作（请假、申诉、约场地）仍然在学校页面里完成。" +
+                        "学习平台那三家（ITEST / U校园 / 学堂在线）用的是自己的账号，" +
+                        "第一次进页面要自己登一次，密码可以在「统一登录」里存好，" +
+                        "然后在页顶一键复制过去。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = GdLook.GapS)
@@ -107,6 +115,45 @@ fun SchoolWebScreen(vm: RootViewModel) {
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+                }
+            }
+            item(key = "h-native") {
+                Text(
+                    "原生读（不走网页）",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = GdLook.GapL, bottom = GdLook.GapXs)
+                )
+            }
+            item(key = "native-unipus") {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable { nav.push(Route.UnipusCourses) }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(GdLook.GapL),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("U校园课程列表", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "直接读课程接口，一门课一行；要先把上面那页登一次。作业与提交仍然在网页里。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(GdLook.GapS))
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

@@ -156,5 +156,5 @@ private fun sizeText(path: String): String {
     if (len <= 0L) return ""
     return if (len < 1024) len.toString() + " B"
     else if (len < 1024 * 1024) (len / 1024).toString() + " KB"
-    else String.format("%.1f MB", len / 1048576.0)
+    else String.format(java.util.Locale.ROOT, "%.1f MB", len / 1048576.0)
 }

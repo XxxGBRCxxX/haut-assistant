@@ -35,7 +35,7 @@ class CampusNetTextTest {
 
     @Test
     fun `CSV 与 JSON 分得开`() {
-        assertTrue(CampusNetText.looksLikeCsv("261070100612,1,2,3,4,5,6,7,172.33.9.96,0"))
+        assertTrue(CampusNetText.looksLikeCsv("261070100000,1,2,3,4,5,6,7,172.33.9.96,0"))
         assertFalse(CampusNetText.looksLikeCsv("""{"a":1}"""))
         assertFalse(CampusNetText.looksLikeCsv("cb({\"a\":1})"))
     }
@@ -43,8 +43,8 @@ class CampusNetTextTest {
     @Test
     fun `老版 CSV 按位解析`() {
         // 实测这条服务器 CSV 形态：username,add_time,keepalive,bytes_in,bytes_out,?,sum_bytes,sum_seconds,online_ip
-        val i = CampusNetText.parseCsv("261070100612,1796014045,1796035858,3959726620,1307273408,0,347843064086,868000,172.33.9.96,0")
-        assertEquals("261070100612", i.username)
+        val i = CampusNetText.parseCsv("261070100000,1796014045,1796035858,3959726620,1307273408,0,347843064086,868000,172.33.9.96,0")
+        assertEquals("261070100000", i.username)
         assertEquals("172.33.9.96", i.onlineIp)
         assertEquals(3959726620L, i.bytesIn)
         assertEquals(1307273408L, i.bytesOut)
@@ -91,7 +91,7 @@ class CampusNetTextTest {
     @Test
     fun `摘要那行写清本次上下行`() {
         val i = CampusNetText.Info(
-            username = "261070100612", onlineIp = "172.33.9.96",
+            username = "261070100000", onlineIp = "172.33.9.96",
             bytesIn = 3959726620, bytesOut = 1307273408, allBytes = 4441564197L,
             sumBytes = 347843064086, sumSeconds = 868000
         )

@@ -20,10 +20,20 @@ import java.io.File
  */
 object Files {
 
-    private val COMMON = listOf(
-        "/sdcard/Download", "/sdcard/Documents", "/sdcard/Music",
-        "/sdcard/Pictures", "/sdcard/DCIM", "/sdcard", "/storage/emulated/0/Download"
-    )
+    /**
+     * 找文件时按顺序试的常见目录。
+     *
+     * **根目录从系统取**（2026-12-14）：写死 `/sdcard/…` 在个别 ROM 上是不存在的别名，
+     * 而 `Environment.getExternalStorageDirectory()` 给的是这台机器真正的挂载点。
+     * 最后留一条 `/storage/emulated/0/Download` 兜底（少数 ROM 上两者不一致时还能命中）。
+     */
+    private val COMMON: List<String> = run {
+        val root = android.os.Environment.getExternalStorageDirectory().absolutePath
+        listOf(
+            "$root/Download", "$root/Documents", "$root/Music",
+            "$root/Pictures", "$root/DCIM", root, "/storage/emulated/0/Download"
+        )
+    }
 
     /**
      * 在 App 语境里解析（Composable 用）。
