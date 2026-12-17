@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.BuildConfig
 import android.os.Build
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
@@ -214,7 +215,7 @@ fun SettingsScreen(
                 // ---------------------------------------------------------- 抢课
                 // 两行包一张卡：与上面「课表」那一节的形状一致（原来两行裸摆，
                 // 更下面「通知」那两行又在卡里，同一页里两套形状看着像两页）。
-                if (cat == "grab") {
+                if (!BuildConfig.BETA_BUILD && cat == "grab") {
                 // 分类标题由顶栏显示（2026-12-10 拆页），这里不再重复一行
                 GdInfoCard {
                     GdLinkRow(title = "抢课设置") { vm.nav.push(Route.GrabRules) }

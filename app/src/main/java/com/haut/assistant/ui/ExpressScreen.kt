@@ -225,6 +225,8 @@ fun ExpressScreen(vm: RootViewModel) {
                     onRun = { run(input) }
                 )
 
+                ExpressOfficialLoginCard()
+
                 if (problem.isNotBlank()) {
                     ExpressProblemCard(
                         problem = problem,
@@ -966,3 +968,42 @@ private fun HistoryRow(h: ExpressHistory, onOpen: () -> Unit, onDelete: () -> Un
 }
 
 private fun timeText(at: Long): String = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(at))
+
+
+/** 部分快递平台已收紧免登录查询：这里提供官方登录查件入口，登录与轨迹都由官方页面完成。 */
+@Composable
+private fun ExpressOfficialLoginCard() {
+    val ctx = LocalContext.current
+    val sites = listOf(
+        "顺丰" to "https://www.sf-express.com/chn/sc/waybill/waybill-detail",
+        "京东快递" to "https://www.jdl.com/",
+        "菜鸟" to "https://www.cainiao.com/",
+        "EMS" to "https://www.ems.com.cn/"
+    )
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text("官方登录查件", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "要求登录的快递平台请在官方页面登录后查询；HAUT 不保存快递账号密码，也不代填验证码。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for ((name, url) in sites) {
+                    OutlinedButton(onClick = {
+                        OfficialWebActivity.open(ctx, "$name · 官方登录查件", url)
+                    }) { Text(name) }
+                }
+            }
+        }
+    }
+}

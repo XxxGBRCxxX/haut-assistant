@@ -77,6 +77,11 @@ fun ProgressCard(title: String, progressText: String, detail: String, percent: I
 
 /** 共享的校园跑进度条状态文本。 */
 fun runDetail(p: com.haut.assistant.run.SunRunProgress): String {
-    val weekly = if (p.weekMin > 0) "每周至少 ${p.weekMin} 次" + if (p.weekMax > 0) "、至多 ${p.weekMax} 次" else "" else "每周要求未公布"
+    val weekly = when {
+        p.weekMin > 0 && p.weekMax > 0 -> "每周至少 ${p.weekMin} 次、至多 ${p.weekMax} 次"
+        p.weekMin > 0 -> "每周至少 ${p.weekMin} 次"
+        p.weekMax > 0 -> "每周至多 ${p.weekMax} 次"
+        else -> "每周要求未公布"
+    }
     return weekly
 }

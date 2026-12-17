@@ -65,4 +65,18 @@ class FreeRoomApiTest {
         assertTrue(r is NetResult.Rejected)
         assertTrue((r as NetResult.Rejected).message.contains("参数错误"))
     }
+
+    @Test
+    fun parseCampusIdsFromSelect() {
+        val html = """
+            <select name="xqh_id" id="xqh_id">
+              <option value="">全部校区</option>
+              <option value="01" selected>莲花街校区</option>
+              <option value='02'>嵩山路校区</option>
+            </select>
+            <select name="other"><option value="99">别处</option></select>
+        """.trimIndent()
+        assertEquals(listOf("01", "02"), FreeRoomApi.parseCampusIds(html))
+        assertTrue(FreeRoomApi.parseCampusIds("").isEmpty())
+    }
 }

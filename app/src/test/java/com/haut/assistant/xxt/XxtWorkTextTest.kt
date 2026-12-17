@@ -153,4 +153,37 @@ class XxtWorkTextTest {
         assertEquals("a b", XxtWorkText.unescape("a&nbsp;b"))
         assertEquals("A & B", XxtWorkText.unescape("A &amp; B"))
     }
+
+    @Test
+    fun `章节 id 去重并保持出现顺序`() {
+        val html = """<a href="x?chapterId=111&a=1">一</a><a href="y?knowledgeid=222">二</a>
+            <a href="z?chapterId=111">重复</a>"""
+        assertEquals(listOf("111", "222"), XxtWorkText.parseChapterIds(html))
+    }
+
+    @Test
+    fun `任务点递归解析并保留未知状态`() {
+        val json = """
+            {"cards":[{"name":"第一章","attachments":[
+              {"name":"视频 1","type":"4","isPassed":true},
+              {"name":"文档 1","type":3,"isPassed":false},
+              {"name":"测验 1","typeName":"测验"}
+            ]}]}
+        """.trimIndent()
+        val pts = XxtWorkText.parsePointCards(json, "第 1 章")
+        assertEquals(3, pts.size)
+        assertEquals("第一章", pts[0].chapter)
+        assertEquals("视频", pts[0].kind)
+        assertEquals(true, pts[0].passed)
+        assertEquals("文档", pts[1].kind)
+        assertEquals(false, pts[1].passed)
+        assertEquals("测验", pts[2].kind)
+        assertEquals(null, pts[2].passed)
+    }
+
+    @Test
+    fun `任务点空回包不编造`() {
+        assertTrue(XxtWorkText.parsePointCards("", "第 1 章").isEmpty())
+        assertTrue(XxtWorkText.parsePointCards("{}", "第 1 章").isEmpty())
+    }
 }

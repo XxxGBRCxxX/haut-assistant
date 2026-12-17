@@ -82,7 +82,7 @@ fun FreeRoomScreen(vm: RootViewModel) {
 
     val start = startText.trim().toIntOrNull() ?: 0
     val end = endText.trim().toIntOrNull() ?: 0
-    val key = day.toString() + "|" + start + "|" + end
+    val key = day.toString() + "|" + start + "|" + end + "|" + week
     val list = remember(all, day, start, end, week) {
         if (start < 1 || end < start) emptyList()
         else FreeRoom.statusAt(all, day, start, end, week)
@@ -106,7 +106,7 @@ fun FreeRoomScreen(vm: RootViewModel) {
                 return@launch
             }
             val r = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                FreeRoomApi(session).query(semester, day, start, end)
+                FreeRoomApi(session).query(semester, day, start, end, week)
             }
             when (r) {
                 is NetResult.Ok -> {
@@ -134,7 +134,7 @@ fun FreeRoomScreen(vm: RootViewModel) {
         }
     }
 
-    LaunchedEffect(wholeSchool, day, start, end) {
+    LaunchedEffect(wholeSchool, day, start, end, week) {
         if (wholeSchool && start >= 1 && end >= start) queryWholeSchool()
     }
 

@@ -1,5 +1,9 @@
 package com.haut.assistant.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,11 +15,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +42,7 @@ import com.haut.assistant.net.api.WanxiaoApi
 import com.haut.assistant.ui.common.GdLineChart
 import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.ui.common.GdSection
+import com.haut.assistant.utilities.WanxiaoPay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,6 +94,7 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
     var rooms by remember { mutableStateOf<List<WanxiaoApi.Room>>(emptyList()) }
     var water by remember { mutableStateOf<WanxiaoApi.Water?>(null) }
     var openVerify by remember { mutableStateOf("") }
+    var payRoom by remember { mutableStateOf<WanxiaoApi.Room?>(null) }
 
     fun trimSid(): String = sid.trim()
 
@@ -294,15 +302,129 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
                         room = r,
                         expanded = openVerify == r.verify,
                         detail = if (openVerify == r.verify) water else null,
-                        onClick = { pullWater(r) }
+                        onClick = { pullWater(r) },
+                        onPay = { payRoom = r }
                     )
                     Spacer(Modifier.height(8.dp))
                 }
             }
 
+            payRoom?.let { room ->
+                RechargeDialog(
+                    room = room,
+                    detail = water.takeIf { openVerify == room.verify },
+                    onDismiss = { payRoom = null }
+                )
+            }
+
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+/**
+ * 交电费准备：自定义金额 + 微信/支付宝，然后跳到完美校园完成支付。
+ *
+ * 不在 HAUT 里直接扣款：完美校园下单要它自己的 H5 登录态（outid/openid）与微信小程序环境，
+ * 公开查询接口拿不到；这里把房间、金额和支付方式准备好并复制到剪贴板，避免让用户自己记。
+ */
+@Composable
+private fun RechargeDialog(
+    room: WanxiaoApi.Room,
+    detail: WanxiaoApi.Water?,
+    onDismiss: () -> Unit
+) {
+    val ctx = LocalContext.current
+    var amount by remember { mutableStateOf("50") }
+    var channel by remember { mutableStateOf(WanxiaoPay.Channel.WECHAT) }
+    val parsed = WanxiaoPay.parseAmount(amount)
+    val roomName = detail?.room?.ifBlank { room.name } ?: room.name
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("交电费") },
+        text = {
+            Column {
+                Text(roomName, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "先在统一登录里登录完美校园，再点「App 内缴费」打开官方 H5；支付会交给微信或支付宝。本应用不保存支付密码或银行卡。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("快捷金额", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (p in WanxiaoPay.PRESETS) {
+                        TextButton(onClick = {
+                            amount = p.toInt().toString()
+                        }) {
+                            Text("${p.toInt()} 元")
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = amount,
+                    onValueChange = { amount = it.filter { c -> c.isDigit() || c == '.' }.take(7) },
+                    label = { Text("自定义金额（1–1000 元）") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = parsed == null,
+                    supportingText = {
+                        if (parsed == null) Text("请输入 1–1000 元，最多两位小数")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("支付方式", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = {
+                        val msg = WanxiaoPay.openOfficial(ctx)
+                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("没有官方 H5？打开完美校园客户端") }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (c in WanxiaoPay.Channel.entries) {
+                        if (c == channel) {
+                            Button(onClick = { channel = c }, modifier = Modifier.weight(1f)) {
+                                Text(c.label)
+                            }
+                        } else {
+                            OutlinedButton(onClick = { channel = c }, modifier = Modifier.weight(1f)) {
+                                Text(c.label)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = parsed != null,
+                onClick = {
+                    val yuan = parsed ?: return@Button
+                    val summary = WanxiaoPay.summary(roomName, yuan, channel)
+                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("电费充值", summary))
+                    if (WanxiaoPay.openInApp(ctx)) {
+                        Toast.makeText(ctx, "已打开官方 H5，房间与金额已复制", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val msg = WanxiaoPay.openOfficial(ctx)
+                        Toast.makeText(ctx, "$msg，房间与金额已复制", Toast.LENGTH_SHORT).show()
+                    }
+                    onDismiss()
+                }
+            ) {
+                Text("App 内缴费")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
 }
 
 /** 一行房间：名字 + 点开展示详情（余额/今日用电/电价/近 7 天/近 3 月）。 */
@@ -311,7 +433,8 @@ private fun RoomRow(
     room: WanxiaoApi.Room,
     expanded: Boolean,
     detail: WanxiaoApi.Water?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onPay: () -> Unit
 ) {
     Card(
         colors = CardDefaults.cardColors(
@@ -389,6 +512,10 @@ private fun RoomRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = onPay, modifier = Modifier.fillMaxWidth()) {
+                    Text("去交电费")
+                }
             }
         }
     }

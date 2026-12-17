@@ -4,8 +4,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 校园跑学期进度（只读）：每学期固定按 60 次计算，已完成次数来自平台记录。
- * 只有“状态=1 且有效距离>0”的记录才算跑完一次；与 [SunRecord] 的解析口径一致。
+ * 校园跑学期进度（只读）：目标次数优先取学期规则里的 totalTimes，缺省才用 60；
+ * 已完成次数优先取 querySunRunAbstractInfoV2 的 studentDoneRuleInfo.doneTargetTimes，
+ * 没有汇总字段时才逐条统计“状态=1 且有效距离>0”的记录。
  */
 data class SunRunProgress(
     val target: Int,
@@ -20,25 +21,37 @@ data class SunRunProgress(
     val progressText: String get() = if (target > 0) "$done / $target 次" else "已跑 $done 次"
 
     companion object {
-        /** 本学期校园跑目标次数，固定 60 次；学校规则里的 totalTimes 不再覆盖它。 */
+        /** 规则里没给 totalTimes 时的兜底目标次数。 */
         const val TARGET_PER_TERM = 60
 
-        /** 从学校要求和记录列表算进度；已完成次数只认有效记录，总次数固定 60。 */
+        /**
+         * 从 querySunRunAbstractInfoV2 的 data 和可选记录列表算进度。
+         * `schoolDemandRule` 是嵌套对象（也兼容直接传规则对象）；
+         * `studentDoneRuleInfo.doneTargetTimes` 是服务端已算好的完成次数，优先用它。
+         */
         fun parse(rule: JSONObject?, records: JSONArray?): SunRunProgress {
-            val r = rule ?: JSONObject()
-            val target = TARGET_PER_TERM
+            val root = rule ?: JSONObject()
+            val r = root.optJSONObject("schoolDemandRule") ?: root
+            val target = r.optInt("totalTimes", 0).takeIf { it > 0 } ?: TARGET_PER_TERM
             val weekMin = r.optInt("weekMinTimes", 0).coerceAtLeast(0)
             val weekMax = r.optInt("weekMaxTimes", 0).coerceAtLeast(0)
-            var done = 0
+            val doneInfo = root.optJSONObject("studentDoneRuleInfo")
+            val summaryDone = when {
+                doneInfo != null && doneInfo.has("doneTargetTimes") ->
+                    doneInfo.optInt("doneTargetTimes", 0).coerceAtLeast(0)
+                root.has("doneTargetTimes") -> root.optInt("doneTargetTimes", 0).coerceAtLeast(0)
+                else -> null
+            }
+            var counted = 0
             val arr = records ?: JSONArray()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val status = o.optInt("sunRunRecordStatus", -1)
                 val dist = o.optString("validDistance", "").toDoubleOrNull()
                     ?: o.optDouble("validDistance", 0.0)
-                if (status == 1 && dist > 0.0) done++
+                if (status == 1 && dist > 0.0) counted++
             }
-            return SunRunProgress(target, done, weekMin, weekMax)
+            return SunRunProgress(target, summaryDone ?: counted, weekMin, weekMax)
         }
     }
 }

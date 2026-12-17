@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.BuildConfig
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -654,6 +655,11 @@ private fun ScreenHost(vm: RootViewModel, onThemeChanged: () -> Unit, route: Rou
 
 @Composable
 private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route: Route, depth: Int) {
+    if (BuildConfig.BETA_BUILD && (route == Route.Grab || route == Route.GrabTasks ||
+            route == Route.GrabRules || route == Route.Runs || route == Route.Xxt)) {
+        BetaBlockedScreen(vm)
+        return
+    }
     when (val r = route) {
         Route.Home -> ProfileScreen(vm, onThemeChanged)
         Route.Timetable -> TimetableScreen(vm)
@@ -764,6 +770,7 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
 
         Route.PlatformStatus -> PlatformStatusScreen(vm)
         Route.UnifiedLogin -> UnifiedLoginScreen(vm)
+        Route.Mooc -> MoocScreen(vm)
         Route.AllFiles -> AllFilesScreen(vm)
         Route.LibDue -> LibDueScreen(vm)
         Route.XsPaste -> XsPasteScreen(vm)

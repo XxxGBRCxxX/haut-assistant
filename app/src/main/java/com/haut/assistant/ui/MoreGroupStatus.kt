@@ -1,5 +1,7 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.BuildConfig
+
 /**
  * 「校园」页每个平台分组标题右边那枚状态字（2026-12-10 用户 m07802 第 4 条）。
  *
@@ -68,8 +70,8 @@ object MoreGroupStatus {
      */
     fun routeOf(action: Action): Route? = when (action) {
         Action.UNIFIED_LOGIN -> Route.UnifiedLogin
-        Action.XXT -> Route.Xxt
-        Action.RUN -> Route.Runs
+        Action.XXT -> if (BuildConfig.BETA_BUILD) null else Route.Xxt
+        Action.RUN -> if (BuildConfig.BETA_BUILD) null else Route.Runs
         Action.UTILITIES -> Route.Utilities
         Action.PANG -> Route.Pangguai
         Action.STATUS -> Route.PlatformStatus
@@ -85,3 +87,4 @@ object MoreGroupStatus {
         return s.take(3) + "****" + s.takeLast(4)
     }
 }
+

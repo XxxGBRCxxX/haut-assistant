@@ -36,7 +36,8 @@ class FreeRoomApi(private val session: SessionStore.Session) {
         semester: Semester,
         day: Int,
         startPeriod: Int,
-        endPeriod: Int
+        endPeriod: Int,
+        week: Int = 0
     ): NetResult<Result> {
         if (day !in 1..7 || startPeriod < 1 || endPeriod < startPeriod) {
             return NetResult.Rejected(-1, "星期或节次填得不对，结束节次不能小于开始节次。")
@@ -44,30 +45,80 @@ class FreeRoomApi(private val session: SessionStore.Session) {
         if (semester.xnm.isBlank() || semester.xqm.isBlank()) {
             return NetResult.Rejected(-1, "还没有当前学年学期，先在课表页同步一次再查全校空教室。")
         }
+        val indexUrl = ZfHttp.businessUrl(
+            session.baseUrl, session.route,
+            "/jwglxt/cdjy/cdjy_cxKxcdlbIndex.html?gnmkdm=N2155"
+        )
+        // 从查询页的校区下拉里取 xqh_id；取不到就带空值请求一次，由教务决定是否接受“全部校区”。
+        val campusPage = http.get(indexUrl)
+        if (campusPage is NetResult.NeedLogin) return campusPage
+        val ids = if (campusPage is NetResult.Ok) parseCampusIds(campusPage.data) else emptyList()
+        val targets = ids.ifEmpty { listOf("") }
+        val rooms = ArrayList<Room>()
+        var total = 0
+        var capped = false
+        var firstError: NetResult<Result>? = null
+        for (id in targets) {
+            when (val r = queryCampus(semester, day, startPeriod, endPeriod, week, id, indexUrl)) {
+                is NetResult.Ok -> {
+                    rooms.addAll(r.data.rooms)
+                    total += r.data.total
+                    capped = capped || r.data.pageCapped
+                }
+                is NetResult.NeedLogin -> return r
+                is NetResult.Rejected -> if (firstError == null) firstError = r
+                is NetResult.Failed -> if (firstError == null) firstError = r
+                else -> Unit
+            }
+        }
+        if (rooms.isEmpty() && firstError != null) return firstError
+        val merged = rooms.distinctBy { it.campus + "|" + it.name }
+        return NetResult.ok(Result(merged, maxOf(total, merged.size), capped || total > merged.size))
+    }
+
+    private fun queryCampus(
+        semester: Semester,
+        day: Int,
+        startPeriod: Int,
+        endPeriod: Int,
+        week: Int,
+        campusId: String,
+        indexUrl: String
+    ): NetResult<Result> {
         val url = ZfHttp.businessUrl(
             session.baseUrl, session.route,
             "/jwglxt/cdjy/cdjy_cxKxcdlb.html?doType=query&gnmkdm=N2155"
         )
+        // 参数按强智网页版空闲教室查询表单补全；缺 fwzt/xqh_id/jyfs/zcd 等会让后端直接回 HTML。
         val form = linkedMapOf(
+            "fwzt" to "cx",
+            "xqh_id" to campusId,
             "xnm" to semester.xnm,
             "xqm" to semester.xqm,
-            "xqh_id" to "",
+            "cdlb_id" to "",
+            "cdejlb_id" to "",
+            "qszws" to "",
+            "jszws" to "",
+            "cdmc" to "",
+            "lh" to "",
+            "qssd" to "",
+            "jssd" to "",
+            "qssj" to "",
+            "jssj" to "",
+            "jyfs" to "0",
+            "cdjylx" to "",
+            "zcd" to if (week > 0) week.toString() else "",
             "xqj" to day.toString(),
             "jcd" to periodCode(startPeriod, endPeriod),
-            "cdmc" to "",
+            "_search" to "false",
+            "nd" to System.currentTimeMillis().toString(),
             "queryModel.showCount" to PAGE_SIZE.toString(),
             "queryModel.currentPage" to "1",
-            "queryModel.sortName" to "",
-            "queryModel.sortOrder" to "asc"
+            "queryModel.sortName" to "cdbh",
+            "queryModel.sortOrder" to "asc",
+            "time" to "1"
         )
-        return when (val r = http.postForm(
-            url = url,
-            form = form,
-            referer = ZfHttp.businessUrl(
-                session.baseUrl, session.route,
-                "/jwglxt/cdjy/cdjy_cxKxcdlbIndex.html?gnmkdm=N2155"
-            )
-        )) {
+        return when (val r = http.postForm(url = url, form = form, referer = indexUrl)) {
             is NetResult.Ok -> parse(r.data)
             is NetResult.NeedLogin -> r
             is NetResult.Rejected -> r
@@ -81,6 +132,28 @@ class FreeRoomApi(private val session: SessionStore.Session) {
         /** 强智的节次参数：两位一节，`1-2` 节写成 `0102`。 */
         fun periodCode(start: Int, end: Int): String =
             "%02d%02d".format(start, end)
+
+        /** 从空闲教室查询页的 `xqh_id` 下拉里取校区 id；取不到回空，不猜。 */
+        fun parseCampusIds(html: String): List<String> {
+            if (html.isBlank()) return emptyList()
+            val block = Regex(
+                "<select[^>]*xqh_id[^>]*>(.*?)</select>",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            ).find(html)?.groupValues?.get(1) ?: return emptyList()
+            val out = LinkedHashSet<String>()
+            val re = Regex(
+                "<option[^>]*value\\s*=\\s*[\"']([^\"']*)[\"'][^>]*>(.*?)</option>",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            )
+            for (m in re.findAll(block)) {
+                val id = m.groupValues[1].trim()
+                val label = m.groupValues[2].replace(Regex("<[^>]+>"), "").trim()
+                if (id.isBlank()) continue
+                if (label.contains("全部") || label.contains("请选择")) continue
+                out.add(id)
+            }
+            return out.toList()
+        }
 
         /** 解析教务回包；**回网页、非 JSON 都是失败**，不许当成「今天没有空教室」。 */
         fun parse(body: String): NetResult<Result> {

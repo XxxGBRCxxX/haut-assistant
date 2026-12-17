@@ -143,11 +143,31 @@ object ExpressCore {
     }
 
     /**
+     * 快递 100 对部分查询会回一套模板轨迹（文三路营业点 / 小周 / 000-0000-0001，且标成已签收），
+     * 这不是真实物流。遇到单号对不上、占位电话、模板文案，或标已签收却没有任何签收/代收/取件节点时，
+     * 一律当作占位数据丢弃，宁可说没查到。
+     */
+    fun looksLikePlaceholder(body: String, number: String): Boolean {
+        val text = unescape(body)
+        val nu = stringValue(body, "nu")?.trim()
+        if (!nu.isNullOrBlank() && normalize(nu) != normalize(number)) return true
+        if (Regex("0{3,}-0{3,}-0{4}").containsMatchIn(text)) return true
+        if (Regex("测试数据|示例数据|演示数据|虚构数据|模拟数据|占位数据").containsMatchIn(text)) return true
+        val state = intValue(body, "state")
+        if (state == 3) {
+            val signed = Regex("签收|已签|代收|取件|取件码|已取|妥投|驿站|快递柜|丰巢").containsMatchIn(text)
+            if (!signed) return true
+        }
+        return false
+    }
+
+    /**
      * 解析快递 100 的公开回包。
      * 成功条件是 status=200 且 data 非空 —— 空 data 就算 status=200 也按「查不到」处理。
      */
     fun parse(body: String, number: String, requestedCom: String): ExpressShipment? {
         if (body.isBlank()) return null
+        if (looksLikePlaceholder(body, number)) return null
         val status = intValue(body, "status") ?: return null
         if (status != 200) return null
         val dataStart = body.indexOf("\"data\"")

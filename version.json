@@ -1,17 +1,19 @@
 {
-  "name": "Alpha 9.78.38",
-  "version": "9.78.38",
-  "label": "Alpha 9.78.38",
-  "build": "601",
+  "name": "Beta 9.78.41",
+  "version": "9.78.41",
+  "label": "Beta 9.78.41",
+  "build": "604",
   "dist": {
-    "file": "dist/haut-assistant-9.78.38.apk",
-    "bytes": 29224007
+    "file": "dist/haut-assistant-beta-9.78.41.apk",
+    "bytes": 29273611
   },
-  "versionName": "Alpha 9.78.38",
-  "versionCode": 601,
+  "versionName": "9.78.41-Beta",
+  "versionCode": 604,
   "notes": [
-    "课表与今日课程支持星标",
-    "今日课程冲突双色提示并显示教室",
-    "个人主页新增昼夜与跟随系统切换按钮"
+    "完美校园支持手机号与密码登录",
+    "水电缴费改为 App 内官方 H5，支持自定义金额并跳微信或支付宝",
+    "快递查询新增顺丰、京东、菜鸟与 EMS 官方网页登录",
+    "更多页新增中国大学 MOOC 与校园生活服务入口",
+    "Beta 版移除自动校园跑、学习通签到与抢课，Alpha 版仅本地保留"
   ]
 }

@@ -55,6 +55,33 @@ class ExpressCoreTest {
         assertTrue(ExpressCore.failureMessage("""{"status":"400"}""").contains("没查到"))
     }
 
+    @Test fun rejectsTemplatePlaceholders() {
+        val fake = """
+            {"message":"ok","nu":"3709490014055115","ischeck":"1","com":"yuantong","status":"200","state":"3",
+             "data":[
+               {"ftime":"2026-12-17 02:36:13","context":"快件已由【文三路营业点】揽收，揽收员：小周 000-0000-0001"},
+               {"ftime":"2026-12-17 05:36:13","context":"快件离开【文三路营业点】，正发往中转场"}
+             ]}
+        """.trimIndent()
+        assertTrue(ExpressCore.looksLikePlaceholder(fake, "3709490014055115"))
+        assertNull(ExpressCore.parse(fake, "3709490014055115", "yuantong"))
+    }
+
+    @Test fun rejectsMismatchedNumberAndUnsignedSignedState() {
+        val wrong = """
+            {"status":"200","nu":"773123456789012","com":"yuantong","state":"0",
+             "data":[{"ftime":"2026-12-11 09:00:00","context":"快件运输中"}]}
+        """.trimIndent()
+        assertTrue(ExpressCore.looksLikePlaceholder(wrong, "773123456789013"))
+        assertNull(ExpressCore.parse(wrong, "773123456789013", "yuantong"))
+
+        val odd = """
+            {"status":"200","nu":"773123456789012","com":"yuantong","state":"3",
+             "data":[{"ftime":"2026-12-11 09:00:00","context":"快件已到驿站"}]}
+        """.trimIndent()
+        assertNotNull(ExpressCore.parse(odd, "773123456789012", "yuantong"))
+    }
+
     @Test fun historyRoundTripAndDedup() {
         val list = listOf(
             ExpressHistory("SF123", "shunfeng", "顺丰速运", 1000L, "派件中", "sig"),

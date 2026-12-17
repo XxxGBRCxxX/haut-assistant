@@ -103,10 +103,10 @@ import com.haut.assistant.campus.StudyLinks
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.haut.assistant.BuildConfig
 import com.haut.assistant.ui.theme.GdContentMaxWidth
 import com.haut.assistant.ui.theme.GdRadius
 import com.haut.assistant.ui.theme.GdSpace
-import com.haut.assistant.BuildConfig
 import com.haut.assistant.MainActivity
 import com.haut.assistant.data.db.GrabTaskEntity
 import com.haut.assistant.data.prefs.Prefs
@@ -205,14 +205,14 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.Whatshot, "今日热门", "免登录看热门圈子与动态，只读") { nav.push(Route.HuyouHot) },
             Entry(Icons.Filled.Favorite, "刷浏览", "贴链接、设目标，匿名上报；不登录也不装狐友") { nav.push(Route.Huyou) }
         ),
-        "学习通" to listOf(
+        "学习通" to listOfNotNull(
             Entry(Icons.Filled.School, "打开学习通 App", "直接跳到学习通；没装就打开官方网页") { openAppOrWeb(ctx, "com.chaoxing.mobile", "https://i.chaoxing.com") },
-            Entry(Icons.Filled.School, "签到", "填活动 id 与经纬度直接签") { nav.push(Route.Xxt) },
+            alphaOnly(Entry(Icons.Filled.School, "签到", "填活动 id 与经纬度直接签") { nav.push(Route.Xxt) }),
             Entry(Icons.Filled.Assignment, "待办与成绩", "作业 / 考试 / 成绩，只读") { nav.push(Route.XxtWork) },
             Entry(Icons.Filled.MenuBook, "我的课程", "课程列表 + 官方章节页，只读") { nav.push(Route.XxtCourses) }
         ),
-        "闪动校园" to listOf(
-            Entry(Icons.Filled.BarChart, "自动校园跑", "生成轨迹、自检、直接提交") { nav.push(Route.Runs) },
+        "闪动校园" to listOfNotNull(
+            alphaOnly(Entry(Icons.Filled.BarChart, "自动校园跑", "生成轨迹、自检、直接提交") { nav.push(Route.Runs) }),
             Entry(Icons.Filled.Leaderboard, "跑步数据", "排行榜与我的记录（只读）") { nav.push(Route.RunData) }
         ),
         "完美校园" to listOf(
@@ -226,6 +226,17 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         "在线学习" to listOf(
             Entry(Icons.Filled.MenuBook, "打开 iTEST 网页", "直接跳到 iTEST 官方网页，登录后可查考试") { openAppOrWeb(ctx, "cn.unipus.itest", "https://itestcloud.unipus.cn") },
             Entry(Icons.Filled.School, "iTEST 学习", "原生登录，只读考试待办与练习概览") { nav.push(Route.Itest) }
+        ),
+        "中国大学 MOOC" to listOf(
+            Entry(Icons.Filled.MenuBook, "课程搜索", "输入关键词，在官方页面查课程") { nav.push(Route.Mooc) },
+            Entry(Icons.Filled.School, "打开 MOOC 官网", "中国大学 MOOC（icourse163）官方首页") { OfficialWebActivity.open(ctx, "中国大学 MOOC", "https://www.icourse163.org/") }
+        ),
+        "生活服务" to listOf(
+            Entry(Icons.Filled.LocalLaundryService, "趣智校园", "校园热水 / 饮水；优先打开已安装客户端") { openAppOrWeb(ctx, "com.klcxkj.zqxy", "https://sj.qq.com/appdetail/1106256103") },
+            Entry(Icons.Filled.LocalLaundryService, "社慧通", "校园洗浴、饮水、吹风、洗衣") { openAppOrWeb(ctx, "com.shehuitong.life", "https://88wise.com/") },
+            Entry(Icons.Filled.LocalLaundryService, "海乐生活", "海乐自助洗衣官方客户端 / 官网") { openAppOrWeb(ctx, "com.yunshang.haile_life", "https://www.hailelife.com/") },
+            Entry(Icons.Filled.LocalLaundryService, "大白 U 帮", "校园洗浴、洗衣、直饮水官网（包名未核实，不猜）") { OfficialWebActivity.open(ctx, "大白 U 帮", "https://www.dabaiu.com/") },
+            Entry(Icons.Filled.Search, "云想生活（查官方入口）", "包名与官网尚未核实，用网页搜索官方入口") { OfficialWebActivity.open(ctx, "云想生活 · 官方入口检索", "https://www.baidu.com/s?wd=" + java.net.URLEncoder.encode("云想生活 官网 校园", "UTF-8")) }
         ),
         "胖乖生活" to listOf(
             Entry(Icons.Filled.LocalLaundryService, "洗衣热水", "登录后查设备状态、看空闲") { nav.push(Route.Pangguai) }
@@ -252,7 +263,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         "图书馆" to listOf(
             Entry(Icons.Filled.LocalLibrary, "图书馆", "书目检索、座位预约、研讨间、我的借阅") { nav.push(Route.Lib) }
         ),
-        "学生事务" to listOf(
+        "学生事务" to listOfNotNull(
             Entry(Icons.Filled.School, "教务", "成绩、信息、页面与校历都从这儿进") { nav.push(Route.Jw) },
             Entry(Icons.Filled.School, "学信网学籍学历", "官方网页查学籍、学历与在线验证报告") { nav.push(Route.Chsi) },
             Entry(Icons.Filled.Description, "教务系统功能", "教务固定页面与教务首页菜单合并，原生查询") { nav.push(Route.JwSystem) },
@@ -262,7 +273,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.EventAvailable, "查空教室", "按教务全校课表查这个时段哪些教室空着") { nav.push(Route.FreeRoom) },
             Entry(Icons.Filled.EventNote, "校历", "学校那本日历上的事") { nav.push(Route.Calendar) },
             Entry(Icons.Filled.BarChart, "学习统计", "每天上了多久课、绩点怎么走") { nav.push(Route.Stats) },
-            Entry(Icons.Filled.Search, "抢课", "选课季狂点那几天用") { nav.push(Route.Grab) },
+            alphaOnly(Entry(Icons.Filled.Search, "抢课", "选课季狂点那几天用") { nav.push(Route.Grab) }),
             Entry(Icons.Filled.Warning, "违纪查询", "有没有记录、处理到哪一步") {
                 nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.DISCIPLINE.key))
             },
@@ -584,6 +595,8 @@ private fun featureCategoryOf(group: String): String = when (group) {
 }
 
 /** 一个功能入口（图标、标题、两行以内的小字，点了去哪儿）。 */
+private fun alphaOnly(entry: Entry): Entry? = if (BuildConfig.BETA_BUILD) null else entry
+
 private data class Entry(
     val icon: ImageVector,
     val title: String,

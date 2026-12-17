@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.BuildConfig
 import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -121,7 +122,7 @@ fun PlatformStatusScreen(vm: RootViewModel) {
                 ) { vm.nav.switchTab(Route.Runs) }
             )
 
-            for (r in rows) {
+            for (r in rows.filter { !BuildConfig.BETA_BUILD || (it.title != "学习通" && it.title != "校园跑") }) {
                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                     Column(Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

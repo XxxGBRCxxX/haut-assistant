@@ -569,9 +569,13 @@ class XxtApi {
         return if (p.usable) p else null
     }
 
-    /** 一门课的作业列表（按状态分好组交给界面）。 */
-    fun workTasks(courseId: String, classId: String): NetResult<List<XxtWorkText.Task>> {
-        val p = courseParams(courseId, classId)
+    /** 一门课的作业列表（按状态分好组交给界面）。可传入复用的课程主页参数，少打一次课程主页。 */
+    fun workTasks(
+        courseId: String,
+        classId: String,
+        params: XxtWorkText.CourseParams? = null
+    ): NetResult<List<XxtWorkText.Task>> {
+        val p = params ?: courseParams(courseId, classId)
             ?: return NetResult.Failed("这门课的课程主页没打开（可能没权限或会话过期）")
         val url = XxtWorkText.workListUrl(p)
         if (url.isBlank()) return NetResult.Failed("这门课没给 workEnc，作业列表打不开")
@@ -581,14 +585,64 @@ class XxtApi {
     }
 
     /** 一门课的考试列表。 */
-    fun examTasks(courseId: String, classId: String): NetResult<List<XxtWorkText.Task>> {
-        val p = courseParams(courseId, classId)
+    fun examTasks(
+        courseId: String,
+        classId: String,
+        params: XxtWorkText.CourseParams? = null
+    ): NetResult<List<XxtWorkText.Task>> {
+        val p = params ?: courseParams(courseId, classId)
             ?: return NetResult.Failed("这门课的课程主页没打开（可能没权限或会话过期）")
         val url = XxtWorkText.examListUrl(p)
         if (url.isBlank()) return NetResult.Failed("这门课没给 examEnc，考试列表打不开")
         val (html, why) = getHtml(url)
         if (html == null) return NetResult.Failed("考试列表没拉到：" + why)
         return NetResult.ok(XxtWorkText.parseList(html))
+    }
+
+    /**
+     * 扫描一门课的章节任务点（只读 GET，不提交、不改状态）。
+     *
+     * 流程沿用学习通网页端：课程主页/章节页抠 `chapterId`，再逐章节请求
+     * `knowledge/cards` 的 JSON。章节多时逐章串行，失败的章节如实计数；
+     * 最多扫 40 章，避免一门课打上百个请求。
+     */
+    fun taskPoints(
+        courseId: String,
+        classId: String,
+        params: XxtWorkText.CourseParams? = null
+    ): NetResult<XxtWorkText.PointScan> {
+        val p = params ?: courseParams(courseId, classId)
+            ?: return NetResult.Failed("这门课的课程主页没打开（可能没权限或会话过期）")
+        val cpi = p.cpi.ifBlank { "0" }
+        val homeUrl = "https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=" + courseId +
+            "&clazzid=" + classId + "&vc=1&ismooc2=1"
+        val (home, homeWhy) = getHtml(homeUrl)
+        if (home == null) return NetResult.Failed("章节页没拉到：" + homeWhy)
+        var ids = XxtWorkText.parseChapterIds(home)
+        if (ids.isEmpty()) {
+            val chapterUrl = "https://mooc1.chaoxing.com/mycourse/studentcourse?courseid=" + courseId +
+                "&clazzid=" + classId + "&vc=1&cpi=" + cpi
+            val (chapterHtml, _) = getHtml(chapterUrl)
+            if (chapterHtml != null) ids = XxtWorkText.parseChapterIds(chapterHtml)
+        }
+        ids = ids.take(40)
+        if (ids.isEmpty()) {
+            return NetResult.ok(XxtWorkText.PointScan(failedChapters = 1))
+        }
+        val points = ArrayList<XxtWorkText.Point>()
+        var failed = 0
+        for ((index, kid) in ids.withIndex()) {
+            val url = "https://mooc1.chaoxing.com/mooc-ans/knowledge/cards?clazzid=" + classId +
+                "&courseid=" + courseId + "&knowledgeid=" + kid + "&num=0&ut=s&cpi=" + cpi
+            val (body, why) = getHtml(url)
+            if (body == null) {
+                failed++
+                android.util.Log.d(TAG, "任务点章节 " + kid + " 没拉到：" + why)
+                continue
+            }
+            points.addAll(XxtWorkText.parsePointCards(body, "第 " + (index + 1) + " 章"))
+        }
+        return NetResult.ok(XxtWorkText.PointScan(points = points, chapters = ids.size, failedChapters = failed))
     }
 
     /** 一门课的综合成绩（只抠一个数；抠不到回空串）。 */

@@ -1,5 +1,8 @@
 package com.haut.assistant.xxt
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /**
  * **学习通的作业 / 考试 / 成绩解析**（2026-11-30，规则取自 `LIXIYAN01/chaoxing-api`）。
  *
@@ -135,6 +138,119 @@ object XxtWorkText {
         if (tasks.isEmpty()) return "这门课没有作业/考试列表"
         val todo = tasks.count { it.todo }
         return "共 " + tasks.size + " 项" + if (todo > 0) "，其中 " + todo + " 项还没交" else "，都交了"
+    }
+
+    // ────────────────────────── 任务点扫描 ──────────────────────────
+
+    /** 一个课程任务点（视频、文档、测验等）。[passed] 为 null 表示回包没给可识别的完成状态。 */
+    data class Point(
+        val chapter: String,
+        val name: String,
+        val kind: String,
+        val passed: Boolean?
+    )
+
+    /** 一门课的任务点扫描结果；扫描失败的章节单独计数，不冒充已经查完。 */
+    data class PointScan(
+        val points: List<Point> = emptyList(),
+        val chapters: Int = 0,
+        val failedChapters: Int = 0
+    )
+
+    /** 从课程主页或章节页里抠出章节 id。 */
+    fun parseChapterIds(html: String): List<String> {
+        if (html.isBlank()) return emptyList()
+        val out = LinkedHashSet<String>()
+        val patterns = listOf(
+            Regex("chapterId=(\\d{3,})", RegexOption.IGNORE_CASE),
+            Regex("knowledgeid=(\\d{3,})", RegexOption.IGNORE_CASE),
+            Regex("knowledgeId=(\\d{3,})")
+        )
+        for (re in patterns) {
+            for (m in re.findAll(html)) out.add(m.groupValues[1])
+        }
+        return out.toList()
+    }
+
+    /**
+     * 解析章节任务点 JSON。学习通可能把附件放在 `attachments`、`cards[].attachments`
+     * 或更深一层，所以递归找；只收带 `attachments` 的对象，认不出字段就留空。
+     */
+    fun parsePointCards(json: String, chapter: String): List<Point> {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<Point>()
+
+        fun boolOf(o: JSONObject, vararg keys: String): Boolean? {
+            for (k in keys) {
+                if (!o.has(k) || o.isNull(k)) continue
+                val v = o.opt(k)
+                val b = when (v) {
+                    is Boolean -> v
+                    is Number -> v.toInt() != 0
+                    is String -> when (v.trim().lowercase()) {
+                        "true", "1", "yes", "已完成", "已通过" -> true
+                        "false", "0", "no", "未完成", "未通过" -> false
+                        else -> null
+                    }
+                    else -> null
+                }
+                if (b != null) return b
+            }
+            return null
+        }
+
+        fun kindOf(o: JSONObject): String {
+            val raw = o.optString("typeName").ifBlank {
+                o.optString("fileType").ifBlank { o.optString("type") }
+            }
+            return when (raw.trim()) {
+                "4", "video" -> "视频"
+                "3", "document" -> "文档"
+                "5" -> "文档"
+                "6", "read" -> "阅读"
+                "2", "quiz" -> "测验"
+                "1", "work" -> "作业"
+                "" -> "任务点"
+                else -> raw.trim()
+            }
+        }
+
+        fun addPoint(o: JSONObject, chap: String) {
+            val name = listOf("name", "title", "jobName", "attribute")
+                .map { o.optString(it).trim() }
+                .firstOrNull { it.isNotBlank() } ?: return
+            out.add(
+                Point(
+                    chapter = chap,
+                    name = unescape(name),
+                    kind = kindOf(o),
+                    passed = boolOf(o, "isPassed", "passed", "isPass", "finished", "isFinish", "finish", "status")
+                )
+            )
+        }
+
+        fun walk(v: Any?, chap: String) {
+            when (v) {
+                is JSONObject -> {
+                    val cardName = v.optString("name").trim().takeIf { it.isNotBlank() && v.has("attachments") }
+                    val here = cardName ?: chap
+                    val arr = v.optJSONArray("attachments")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { addPoint(it, here) }
+                    }
+                    val keys = v.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val child = v.opt(k)
+                        if (child is JSONObject || child is JSONArray) walk(child, here)
+                    }
+                }
+                is JSONArray -> for (i in 0 until v.length()) walk(v.opt(i), chap)
+            }
+        }
+
+        walk(root, chapter)
+        return out.distinctBy { it.chapter + "|" + it.name + "|" + it.kind + "|" + it.passed }
     }
 
     // ────────────────────────── 成绩 ──────────────────────────

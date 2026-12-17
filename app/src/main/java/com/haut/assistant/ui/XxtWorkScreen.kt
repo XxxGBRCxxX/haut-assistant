@@ -51,19 +51,39 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private data class CourseRow(
+    val name: String,
+    val works: Int,
+    val doneWorks: Int,
+    val exams: Int,
+    val doneExams: Int,
+    val points: Int,
+    val passedPoints: Int,
+    val knownPoints: Int,
+    val chapters: Int,
+    val failedChapters: Int,
+    val opened: Boolean
+)
+
+private data class WorkLoad(
+    val total: Int,
+    val works: List<Triple<String, String, XxtWorkText.Task>>,
+    val exams: List<Triple<String, String, XxtWorkText.Task>>,
+    val points: List<Triple<String, String, XxtWorkText.Point>>,
+    val rows: List<CourseRow>,
+    val opened: Int,
+    val notice: NetResult<List<XxtNoticeList.Notice>>
+)
+
 /**
- * **学习通：作业 / 考试 / 成绩（只读）**（2026-11-30，解析规则取自 `LIXIYAN01/chaoxing-api`）。
+ * **学习通：课程 / 作业 / 考试 / 任务点（只读）**。
  *
- * ## 一次跑完整条链
- * 对每门课：课程主页（抠 `courseid/clazzid/cpi/workEnc/examEnc`）→ 作业列表 → 考试列表。
- * 综合成绩另走 `stat2-ans`（要 `cpi`，所以也先读课程主页）。
- *
- * ## 为什么默认只跑前几门
- * 每门课要打 2~3 个请求，一次全跑十几门既慢又容易被风控。默认跑前 6 门，
- * 结果里写明「只查了 6 门 / 共 N 门」，不假装查全了。
+ * 先扫描课程列表，再逐门课取课程主页参数，依次查作业、考试与章节任务点；
+ * 不再调用综合成绩页，也不推算分数。
  *
  * ## 只读
- * 这一页**只做 GET**：不交作业、不考试、不改状态。作业详情点开是浏览器里的原页面。
+ * 这一页只做 GET：不交作业、不考试、不提交任务点、不改状态。
+ * 任务点扫描失败的章节会在课程行里明确标注，不把它当成已完成。
  */
 @Composable
 fun XxtWorkScreen(vm: RootViewModel) {
@@ -74,7 +94,8 @@ fun XxtWorkScreen(vm: RootViewModel) {
     var note by remember { mutableStateOf("") }
     var works by remember { mutableStateOf<List<Triple<String, String, XxtWorkText.Task>>>(emptyList()) }
     var exams by remember { mutableStateOf<List<Triple<String, String, XxtWorkText.Task>>>(emptyList()) }
-    var scores by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var points by remember { mutableStateOf<List<Triple<String, String, XxtWorkText.Point>>>(emptyList()) }
+    var rows by remember { mutableStateOf<List<CourseRow>>(emptyList()) }
     var tab by remember { mutableStateOf(0) }
     var checkedCourses by remember { mutableStateOf(0) }
     var totalCourses by remember { mutableStateOf(0) }
@@ -92,51 +113,77 @@ fun XxtWorkScreen(vm: RootViewModel) {
             return
         }
         busy = true
-        note = "正在逐门课取作业与考试…"
+        note = "正在先扫描课程，再逐门课检查作业、考试与任务点…"
         scope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
                     val api = XxtApi().also { it.restore(saved.header) }
-                    val courses = (api.courses() as? NetResult.Ok)?.data ?: emptyList()
+                    val courses = when (val cr = api.courses()) {
+                        is NetResult.Ok -> cr.data
+                        is NetResult.Failed -> error(cr.message)
+                        is NetResult.Rejected -> error(cr.message)
+                        else -> error("学习通会话需要重新登录一次")
+                    }
                     val w = ArrayList<Triple<String, String, XxtWorkText.Task>>()
                     val e = ArrayList<Triple<String, String, XxtWorkText.Task>>()
-                    val sc = ArrayList<Pair<String, String>>()
-                    var ok = 0
-                    // 每门课 2~3 个请求；最多查前 16 门，页面上会写明实际查了几门。
-                    for (c in courses.take(16)) {
-                        val wr = api.workTasks(c.courseId, c.classId)
-                        if (wr is NetResult.Ok) {
-                            ok++
-                            for (t in wr.data) w.add(Triple(c.name, c.courseId, t))
-                        }
-                        val er = api.examTasks(c.courseId, c.classId)
-                        if (er is NetResult.Ok) {
-                            for (t in er.data) e.add(Triple(c.name, c.courseId, t))
-                        }
-                        val sr = api.overallScore(c.courseId, c.classId)
-                        if (sr is NetResult.Ok && sr.data.isNotBlank()) sc.add(c.name to sr.data)
+                    val pts = ArrayList<Triple<String, String, XxtWorkText.Point>>()
+                    val rs = ArrayList<CourseRow>()
+                    var opened = 0
+                    // 先扫描课程，再逐门课扫描；每门课只取一次课程主页参数后复用到作业、考试和任务点。
+                    for (c in courses) {
+                        val p = api.courseParams(c.courseId, c.classId)
+                        val ws = if (p != null) {
+                            opened++
+                            (api.workTasks(c.courseId, c.classId, p) as? NetResult.Ok)?.data.orEmpty()
+                        } else emptyList()
+                        val es = if (p != null) {
+                            (api.examTasks(c.courseId, c.classId, p) as? NetResult.Ok)?.data.orEmpty()
+                        } else emptyList()
+                        val scan = if (p != null) {
+                            (api.taskPoints(c.courseId, c.classId, p) as? NetResult.Ok)?.data
+                        } else null
+                        val cps = scan?.points.orEmpty()
+                        for (t in ws) w.add(Triple(c.name, c.courseId, t))
+                        for (t in es) e.add(Triple(c.name, c.courseId, t))
+                        for (pt in cps) pts.add(Triple(c.name, c.courseId, pt))
+                        rs.add(
+                            CourseRow(
+                                name = c.name,
+                                works = ws.size,
+                                doneWorks = ws.count { it.status == "已完成" },
+                                exams = es.size,
+                                doneExams = es.count { it.status == "已完成" },
+                                points = cps.size,
+                                passedPoints = cps.count { it.passed == true },
+                                knownPoints = cps.count { it.passed != null },
+                                chapters = scan?.chapters ?: 0,
+                                failedChapters = scan?.failedChapters ?: 0,
+                                opened = p != null
+                            )
+                        )
                     }
                     val nres = XxtNoticeApi.fetch(saved.header)
-                    Triple(courses.size, Triple(w, e, sc), ok to nres)
+                    WorkLoad(courses.size, w, e, pts, rs, opened, nres)
                 }
             }
             val r = outcome.getOrNull()
             if (r == null) {
-                note = "取的时候出了意外：" + (outcome.exceptionOrNull()?.message ?: "未知原因")
+                note = "扫描中断：" + (outcome.exceptionOrNull()?.message ?: "未知原因")
             } else {
-                totalCourses = r.first
-                works = r.second.first
-                exams = r.second.second
-                scores = r.second.third
-                when (val nr = r.third.second) {
+                totalCourses = r.total
+                works = r.works
+                exams = r.exams
+                points = r.points
+                rows = r.rows
+                when (val nr = r.notice) {
                     is NetResult.Ok -> { notices = nr.data; noticeWhy = "" }
                     is NetResult.Failed -> { notices = emptyList(); noticeWhy = nr.message }
                     is NetResult.Rejected -> { notices = emptyList(); noticeWhy = nr.message }
                     else -> { notices = emptyList(); noticeWhy = "学习通会话需要重新登录一次" }
                 }
-                checkedCourses = minOf(16, r.first)
-                note = "查到 " + r.first + " 门课里的 " + checkedCourses + " 门" +
-                    if (r.third.first == 0) "（作业列表一门都没打开 —— 多半是 workEnc 没抠到或会话过期）" else ""
+                checkedCourses = r.opened
+                note = "课程 " + r.total + " 门，成功打开课程主页 " + r.opened + " 门" +
+                    if (r.opened == 0 && r.total > 0) "（多半是会话过期或页面改版）" else ""
             }
             busy = false
         }
@@ -145,7 +192,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
     // 首屏自动查一次（2026-12-14 用户要求：进页面就有，不用先点一下）
     LaunchedEffect(Unit) { runCatching { load() } }
 
-    GdBackPage(nav = vm.nav, title = "学习通成绩与待办") { padding ->
+    GdBackPage(nav = vm.nav, title = "学习通课程与待办") { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
@@ -168,15 +215,54 @@ fun XxtWorkScreen(vm: RootViewModel) {
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                for ((i, label) in listOf("作业 " + works.size, "考试 " + exams.size, "成绩 " + scores.size).withIndex()) {
+                for ((i, label) in listOf(
+                    "课程 " + rows.size,
+                    "作业 " + works.size,
+                    "考试 " + exams.size,
+                    "任务点 " + points.size
+                ).withIndex()) {
                     FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(label) })
                 }
             }
 
             Spacer(Modifier.height(10.dp))
             when (tab) {
-                0 -> TaskListBlock(works, "作业", "这门课没有作业")
-                1 -> Column {
+                0 -> if (rows.isEmpty()) {
+                    Text(
+                        "还没有课程数据。点「刷新全部」重新扫描；会话过期时会在这里说明原因。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    for (c in rows) {
+                        Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text(c.name.ifBlank { "未命名课程" }, style = MaterialTheme.typography.titleSmall)
+                                Spacer(Modifier.height(4.dp))
+                                if (!c.opened) {
+                                    Text("课程主页没打开：可能没有权限、会话过期或页面改版。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error)
+                                } else {
+                                    Text("作业 " + c.doneWorks + "/" + c.works + " 已完成 · 考试 " +
+                                        c.doneExams + "/" + c.exams + " 已完成",
+                                        style = MaterialTheme.typography.bodySmall)
+                                    val pointLine = when {
+                                        c.chapters == 0 -> "任务点：课程里没找到章节 id"
+                                        c.points == 0 && c.failedChapters == 0 -> "任务点：已扫描 " + c.chapters + " 章，回包里没有任务点"
+                                        else -> "任务点：已过 " + c.passedPoints + "/" + c.points + "（状态可识别 " +
+                                            c.knownPoints + " 项，扫描 " + c.chapters + " 章" +
+                                            (if (c.failedChapters > 0) "，失败 " + c.failedChapters + " 章" else "") + "）"
+                                    }
+                                    Text(pointLine, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+                1 -> TaskListBlock(works, "作业", "这门课没有作业")
+                2 -> Column {
                     TaskListBlock(exams, "考试", "这门课没有考试")
                     val examNotices = notices.filter { it.kind == "考试" }
                     if (examNotices.isNotEmpty()) {
@@ -208,34 +294,41 @@ fun XxtWorkScreen(vm: RootViewModel) {
                     }
                 }
                 else -> {
-                    GdSection("按课程看成绩")
-                    val courseNames = (scores.map { it.first } + works.map { it.first } + exams.map { it.first }).distinct()
-                    if (courseNames.isEmpty()) {
+                    GdSection("按课程看任务点")
+                    if (points.isEmpty()) {
                         Text(
-                            "没有取到任何课程数据。常见原因是会话过期，或课程主页没给 cpi / workEnc / examEnc。",
+                            "还没有任务点数据。任务点需要按课程逐章查询；如果所有课程都为空，多半是课程页没有给出章节 id 或会话过期。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        for (course in courseNames) {
-                            val total = scores.firstOrNull { it.first == course }?.second?.takeIf { it.isNotBlank() }
-                            val ws = works.filter { it.first == course }.map { it.third }
-                            val es = exams.filter { it.first == course }.map { it.third }
+                        for ((course, list) in points.groupBy { it.first }) {
+                            val cps = list.map { it.third }
+                            Spacer(Modifier.height(6.dp))
                             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                 Column(Modifier.padding(14.dp)) {
                                     Text(course, style = MaterialTheme.typography.titleSmall)
                                     Spacer(Modifier.height(4.dp))
-                                    Text("综合成绩：" + (total ?: "学习通统计页没有给出"), style = MaterialTheme.typography.bodyMedium, color = if (total != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("作业：" + XxtWorkText.summary(ws), style = MaterialTheme.typography.bodySmall)
-                                    Text("考试：" + XxtWorkText.summary(es), style = MaterialTheme.typography.bodySmall)
-                                    val doneW = ws.count { it.status == "已完成" }
-                                    val doneE = es.count { it.status == "已完成" }
-                                    Text("已完成：作业 $doneW 项，考试 $doneE 项；待批阅：作业 ${ws.count { it.status == "待批阅" }} 项，考试 ${es.count { it.status == "待批阅" }} 项",
-                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("已过 " + cps.count { it.passed == true } + "/" + cps.size +
+                                        " · 状态可识别 " + cps.count { it.passed != null } + " 项",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    for (pt in cps) {
+                                        val mark = when (pt.passed) {
+                                            true -> "已通过"
+                                            false -> "未通过"
+                                            null -> "状态未知"
+                                        }
+                                        Text("· " + pt.chapter + "｜" + pt.kind + "｜" + pt.name + "（" + mark + "）",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.padding(start = 4.dp, top = 3.dp))
+                                    }
                                 }
                             }
                         }
-                        Text("作业与考试的单项得分未在列表接口中给出，这里只展示状态与综合成绩，不推算分数。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("任务点只做读取扫描，不会提交或修改学习进度；状态未识别的条目照实标注，不推算为已完成。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -373,7 +466,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
             Spacer(Modifier.height(10.dp))
             Text(
                 "作业与考试列表按学习通给的顺序列出，状态原样照抄（未交 / 未完成 / 待批阅 / 已完成）。" +
-                    "这一页只读：不交作业、不改任何状态。" +
+                    "任务点按课程逐章只读扫描，不提交、不修改学习进度；状态未识别会照实标注。" +
                     "作业详情页里没有截止时间字段（实测），所以提醒只说「有几项没交」，不编还剩几天。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

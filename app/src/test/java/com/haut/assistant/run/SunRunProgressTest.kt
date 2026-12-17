@@ -14,12 +14,33 @@ class SunRunProgressTest {
         .put("sunRunRecordStatus", status)
         .put("validDistance", dist)
 
-    @Test fun targetIsFixedSixtyPerTermEvenIfSchoolRuleSaysOtherwise() {
+    @Test fun targetComesFromSchoolRuleWithSixtyFallback() {
         val rule = JSONObject().put("totalTimes", 45).put("weekMinTimes", 3)
         val p = SunRunProgress.parse(rule, JSONArray())
-        assertEquals(60, p.target)
-        assertEquals("每学期 60 次", p.targetText)
+        assertEquals(45, p.target)
+        assertEquals("每学期 45 次", p.targetText)
         assertEquals(0, p.done)
+        assertEquals(60, SunRunProgress.parse(JSONObject(), JSONArray()).target)
+    }
+
+    @Test fun readsNestedRuleAndServerSummaryDone() {
+        val root = JSONObject()
+            .put("schoolDemandRule", JSONObject()
+                .put("totalTimes", 60)
+                .put("weekMinTimes", 0)
+                .put("weekMaxTimes", 7))
+            .put("studentDoneRuleInfo", JSONObject().put("doneTargetTimes", 14))
+        val p = SunRunProgress.parse(root, JSONArray())
+        assertEquals(60, p.target)
+        assertEquals(14, p.done)
+        assertEquals(23, p.percent)
+        assertEquals(7, p.weekMax)
+    }
+
+    @Test fun fallsBackToRecordsWhenSummaryMissing() {
+        val root = JSONObject().put("schoolDemandRule", JSONObject().put("totalTimes", 60))
+        val records = JSONArray().put(rec(1, "2005", "a")).put(rec(1, "0", "b"))
+        assertEquals(1, SunRunProgress.parse(root, records).done)
     }
 
     @Test fun countsOnlyValidRuns() {

@@ -13,9 +13,27 @@ android {
         applicationId "com.haut.assistant"
         minSdk 26
         targetSdk 34
-        versionCode 601
-        versionName "Alpha 9.78.38"
+        versionCode 604
+        versionName "9.78.41"
         vectorDrawables { useSupportLibrary true }
+    }
+
+    // Alpha 留在本地，保留全部实验功能；Beta 推到 GitHub，去掉自动刷跑、学习通签到、抢课。
+    flavorDimensions += "edition"
+    productFlavors {
+        alpha {
+            dimension "edition"
+            versionNameSuffix "-Alpha"
+            buildConfigField "boolean", "BETA_BUILD", "false"
+            resValue "string", "flavor_label", "HAUT Alpha"
+        }
+        beta {
+            dimension "edition"
+            applicationIdSuffix ".beta"
+            versionNameSuffix "-Beta"
+            buildConfigField "boolean", "BETA_BUILD", "true"
+            resValue "string", "flavor_label", "HAUT Beta"
+        }
     }
 
     buildTypes {

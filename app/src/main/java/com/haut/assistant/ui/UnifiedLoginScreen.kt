@@ -132,6 +132,8 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
     var aiPwd by remember { mutableStateOf(saved("ai")) }
     // ITEST 账号是手机号。
     var itestPwd by remember { mutableStateOf(byPhone("itest")) }
+    // 完美校园单独一份密码，账号固定用手机号。
+    var wanxiaoPwd by remember { mutableStateOf(byPhone("wanxiao")) }
     var pgCode by remember { mutableStateOf("") }
     var remember by remember { mutableStateOf(true) }
     val itestApi = remember(ctx) { ItestApi(ctx) }
@@ -229,6 +231,13 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = wanxiaoPwd, onValueChange = { wanxiaoPwd = it },
+                label = { Text("完美校园密码（账号用上面的手机号，单独密码框）") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
             Spacer(Modifier.height(10.dp))
             LoginDots(
                 listOf(
@@ -238,7 +247,8 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                     LoginDot("图书馆", if (libSession) DotState.ON else DotState.OFF),
                     LoginDot("智慧空间", if (wsSession) DotState.ON else DotState.OFF),
                     LoginDot("工大 AI", if (Prefs.aiWebToken(ctx).isNotBlank()) DotState.ON else DotState.OFF),
-                    LoginDot("ITEST", if (itestSession) DotState.ON else DotState.OFF)
+                    LoginDot("ITEST", if (itestSession) DotState.ON else DotState.OFF),
+                    LoginDot("完美校园", if (Prefs.wanxiaoToken(ctx).isNotBlank()) DotState.ON else DotState.OFF)
                 )
             )
             Spacer(Modifier.height(4.dp))
@@ -312,6 +322,7 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                         if (ph.isNotBlank()) {
                                             Prefs.setLoginPhone(ctx, ph)
                                             if (itestPwd.isNotBlank()) SecureStore.putPassword(ctx, ph + ".itest", itestPwd)
+                                            if (wanxiaoPwd.isNotBlank()) SecureStore.putPassword(ctx, ph + ".wanxiao", wanxiaoPwd)
                                         }
                                         if (xxtPwd.isNotBlank()) Prefs.setLoginXxtPassword(ctx, xxtPwd)
                                         if (sdPwd.isNotBlank()) Prefs.setLoginSdPassword(ctx, sdPwd)
@@ -453,6 +464,25 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                 }
                             }
 
+                            // ⑧ 完美校园（手机号 + 独立密码；不拿教务密码顶替）
+                            if (ph.isBlank() || wanxiaoPwd.isBlank()) {
+                                say("完美校园：没填手机号或密码，跳过。")
+                            } else {
+                                say("完美校园：正在登录（会挤掉官方 App 的会话）…")
+                                val r = withContext(Dispatchers.IO) {
+                                    runCatching { com.haut.assistant.utilities.WanxiaoLogin.login(ph, wanxiaoPwd) }
+                                        .getOrElse { NetResult.Failed(it.message ?: "出错") }
+                                }
+                                if (r is NetResult.Ok) {
+                                    Prefs.setWanxiaoToken(ctx, r.data)
+                                    Prefs.setWanxiaoPhone(ctx, ph)
+                                    Prefs.setWanxiaoSid(ctx, ph)
+                                    say("完美校园：✅ 登录成功（可在宿舍水电页点「App 内缴费」）")
+                                } else {
+                                    say("完美校园：❌ 没成功 —— " + whyOf(r))
+                                }
+                            }
+
                             // ⑨ 工大 AI：单独用自己那份密码登（不再借用教务的票）
                             if (aiPwd.isBlank()) {
                                 say("工大 AI：没填密码，跳过。")
@@ -496,6 +526,7 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                     else -> "⚠️ 这次没问到 —— " + whyOf(itestNow)
                                 }
                             )
+                            say("完美校园：" + (if (Prefs.wanxiaoToken(ctx).isNotBlank()) "✅ 有令牌" else "❌ 没有令牌"))
                             val aiWeb = Prefs.aiWebToken(ctx)
                             val aiConsole = Prefs.aiConsoleToken(ctx)
                             val code = withContext(Dispatchers.IO) { com.haut.assistant.ai.AiChat.ping(aiWeb, aiConsole) }
@@ -537,7 +568,7 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
 
             Spacer(Modifier.height(12.dp))
             Text(
-                "工大 AI 用自己的密码单独登录；其他平台页面只读取这一页留下的会话与结果。iTEST 只做只读考试提醒。",
+                "工大 AI 与完美校园各自用自己的密码登录；其他平台页面只读取这一页留下的会话与结果。iTEST 只做只读考试提醒。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -35,6 +35,12 @@ object ExpressApi {
         return try {
             http.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
+                if (ExpressCore.looksLikePlaceholder(body, number)) {
+                    return NetResult.Rejected(
+                        422,
+                        "快递平台返回的是占位演示轨迹（不是真实物流），已丢弃。请用快递公司官方渠道核对单号。"
+                    ) to body
+                }
                 val parsed = ExpressCore.parse(body, number, com)
                 val problem = ExpressProtocol.failure(resp.code, body, parsed != null)
                 if (parsed != null) {
@@ -62,6 +68,7 @@ object ExpressApi {
             val r = queryOne(number, c.code).first
             if (r is NetResult.Ok) return r
             if (r is NetResult.Failed) return r
+            if (r is NetResult.Rejected && r.code == 422) return r
             last = r
         }
         return when (val l = last) {

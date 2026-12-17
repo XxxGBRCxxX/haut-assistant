@@ -174,6 +174,9 @@ sealed interface Route {
     /** 统一登录（2026-12-01）：一张表单登多个平台。 */
     data object UnifiedLogin : Route
 
+    /** 中国大学 MOOC 关键词搜索入口（结果页走官方页面）。 */
+    data object Mooc : Route
+
     /**
      * 全部文件访问权限（2026-11-30）：系统设置引导 + 相册权限。
      *
