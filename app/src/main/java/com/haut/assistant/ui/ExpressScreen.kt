@@ -1,7 +1,12 @@
 package com.haut.assistant.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +57,7 @@ import com.haut.assistant.express.ExpressStore
 import com.haut.assistant.express.PickupCode
 import com.haut.assistant.express.PickupCore
 import com.haut.assistant.express.PickupStore
+import com.haut.assistant.express.SmsScanner
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdSection
@@ -88,6 +94,28 @@ fun ExpressScreen(vm: RootViewModel) {
     var pickupNote by remember { mutableStateOf("") }
     var pickupProblem by remember { mutableStateOf("") }
     var bigPickup by remember { mutableStateOf<PickupCode?>(null) }
+    var smsMsg by remember { mutableStateOf("") }
+    var scanningSms by remember { mutableStateOf(false) }
+
+    fun scanSms() {
+        if (scanningSms) return
+        scanningSms = true
+        smsMsg = ""
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { SmsScanner.scan(ctx) }
+            pickups = PickupStore.load(ctx)
+            history = ExpressStore.load(ctx)
+            smsMsg = if (r.error.isNotBlank()) r.error
+            else "扫了 ${r.scanned} 条短信，识别到 ${r.matched} 条取件码 / 快递 / 外卖信息。"
+            scanningSms = false
+        }
+    }
+
+    val smsAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val ok = grants[Manifest.permission.READ_SMS] == true ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+        if (ok) scanSms() else smsMsg = "没给读取短信权限，无法扫描已有短信；新短信仍会在收到时自动识别。"
+    }
 
     fun run(raw: String) {
         if (busy) return
@@ -202,6 +230,28 @@ fun ExpressScreen(vm: RootViewModel) {
                 }
 
                 shipment?.let { s -> ExpressResult(s) }
+
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("从短信识别", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "自动读取短信里的取件码、出库码、快递单号与外卖配送状态，只存本机。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(onClick = {
+                            val ok = ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) ==
+                                PackageManager.PERMISSION_GRANTED
+                            if (ok) scanSms() else smsAsk.launch(
+                                arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
+                            )
+                        }, enabled = !scanningSms) { Text(if (scanningSms) "正在扫描…" else "扫描短信") }
+                        if (smsMsg.isNotBlank()) {
+                            Text(smsMsg, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(

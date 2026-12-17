@@ -34,6 +34,9 @@
     -->
     <!-- 读短信不要求设备带电话功能（平板/ChromeOS 也能装，只是这类设备收不到短信） -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- 2026-12-17：本地识别取件码/出库码、快递单号与外卖配送短信；原文不上传 -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -162,6 +165,16 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 </activity>
+
+        <!-- 系统短信广播：只有系统能以 BROADCAST_SMS 权限投递；收到后在本地解析 -->
+        <receiver
+            android:name=".express.SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
 
         <!-- 调试用队列注入（只对 debug 包生效；release 里接收器直接返回） -->
         <receiver
@@ -459,6 +472,17 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+    <!-- Xposed 模块元数据：LSPosed 靠这两条 meta-data 识别模块 -->
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="工大助手 Xposed 模块（验证 Hook 用）" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="82" />
 
     </application>
 

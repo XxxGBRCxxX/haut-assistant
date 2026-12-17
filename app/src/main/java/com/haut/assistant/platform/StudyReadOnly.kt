@@ -25,7 +25,7 @@ data class StudyCard(
 
 object StudyReadOnly {
 
-    fun load(ctx: Context): List<StudyCard> = listOf(xxt(ctx), shandong(ctx), unipus(ctx), itest())
+    fun load(ctx: Context): List<StudyCard> = listOf(xxt(ctx), shandong(ctx), unipus(ctx), itest(ctx))
 
     private fun xxt(ctx: Context): StudyCard {
         val acc = XxtAccountStore.list(ctx).firstOrNull { XxtAccountStore.session(ctx, it.uname) != null }
@@ -95,10 +95,15 @@ object StudyReadOnly {
         }
     }
 
-    private fun itest(): StudyCard = StudyCard(
-        "iTEST",
-        "暂未接入",
-        listOf("iTEST 没有公开的免登录只读协议，这里不放猜测数据；可在「校内网页」打开官网。"),
-        false
-    )
+    private fun itest(ctx: Context): StudyCard {
+        val api = ItestApi(ctx)
+        if (!api.hasSession()) {
+            return StudyCard("iTEST", "还没登录", listOf("在「iTEST 学习」里登录后，这里显示考试与训练待办。"), false, true)
+        }
+        return when (val r = api.summary()) {
+            is NetResult.Ok -> StudyCard("iTEST", r.data.headline(), r.data.lines(), true)
+            else -> StudyCard("iTEST", if (r is NetResult.NeedLogin) "登录已失效" else "这次没拉到",
+                listOf(r.message("iTEST 汇总没拉到")), false, r is NetResult.NeedLogin)
+        }
+    }
 }

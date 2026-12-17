@@ -698,6 +698,8 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.VenueBook -> VenueBookScreen(vm)
         Route.Huyou -> HuyouScreen(vm)
         Route.Express -> ExpressScreen(vm)
+        Route.Takeout -> TakeoutScreen(vm)
+        Route.Itest -> ItestScreen(vm)
         Route.SearchAgg -> SearchAggScreen(vm)
         Route.Tiku -> TikuScreen(vm)
         is Route.WebEmbed -> {

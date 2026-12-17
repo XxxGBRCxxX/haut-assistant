@@ -31,6 +31,7 @@ object MessageFeed {
         PANG("胖乖设备", "pang"),
         DOWNLOAD("下载器", "download"),
         EXPRESS("快递物流", "express"),
+        TAKEOUT("外卖", "takeout"),
         SYSTEM("系统", "system");
 
         companion object {
@@ -128,7 +129,8 @@ object MessageFeed {
         Kind.UTILITY -> "电费还够用。低于阈值时这里会提醒。"
         Kind.PANG -> "还没有设备消息。盯着的设备空出来后这里会提醒。"
         Kind.DOWNLOAD -> "还没有下载消息。下载完成或被中断时会记一条。"
-        Kind.EXPRESS -> "还没有快递消息。查过的快递有轨迹变化时会记在这里。"
+        Kind.EXPRESS -> "还没有快递消息。查过的快递有轨迹变化或收到取件码短信时会记在这里。"
+        Kind.TAKEOUT -> "还没有外卖消息。收到美团、饿了么、京东外卖的配送短信时会记在这里。"
         Kind.SYSTEM -> "没有系统消息。"
     }
 

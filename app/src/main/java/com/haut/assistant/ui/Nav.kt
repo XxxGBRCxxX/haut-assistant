@@ -349,6 +349,12 @@ sealed interface Route {
     /** 快递查询（2026-12-17 重做：免 key 单号查询 + 官方手机号入口 + 消息中心）。 */
     data object Express : Route
 
+    /** 外卖跟进（2026-12-17）：美团 / 饿了么 / 京东外卖的短信状态与本机记录。 */
+    data object Takeout : Route
+
+    /** iTEST 只读仪表盘：原生登录、考试待办汇总，不代做、不提交。 */
+    data object Itest : Route
+
     data object Huyou : Route
 
     /**

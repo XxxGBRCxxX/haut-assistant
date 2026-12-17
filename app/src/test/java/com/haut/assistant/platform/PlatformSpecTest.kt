@@ -193,8 +193,8 @@ class PlatformSpecTest {
         if (!doc.isFile) return
         val text = doc.readText()
         assertTrue("脱敏规则不见了", text.contains("脱敏"))
-        assertFalse("不许把手机号写进协议文档", text.contains("15039885824"))
-        assertFalse("不许把密码写进协议文档", text.contains("114514"))
+        assertFalse("不许把完整手机号写进协议文档", Regex("(?<!\\d)1[3-9]\\d{9}(?!\\d)").containsMatchIn(text))
+        assertFalse("不许把明文口令写进协议文档", Regex("密码\\s*[:：]\\s*[A-Za-z0-9]{6,}").containsMatchIn(text))
     }
 
     @Test

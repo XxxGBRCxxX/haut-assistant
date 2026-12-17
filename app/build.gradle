@@ -13,8 +13,8 @@ android {
         applicationId "com.haut.assistant"
         minSdk 26
         targetSdk 34
-        versionCode 588
-        versionName "Alpha 9.78.25"
+        versionCode 589
+        versionName "Alpha 9.78.26"
         vectorDrawables { useSupportLibrary true }
     }
 
@@ -106,6 +106,9 @@ dependencies {
     // 没有用 Glance —— 之前挂着的 androidx.glance:* 两行一行代码都没用上，
     // 白进 APK，已随本批删掉（关于页那句「Glance 小组件」也一起改成了实话）。
     implementation 'androidx.core:core-remoteviews:1.0.0'
+
+    // ---- Xposed API（仅编译期，LSPosed 运行时提供）----
+    compileOnly 'de.robv.android.xposed:api:82'
 
     // ---- 测试 ----
     testImplementation 'junit:junit:4.13.2'

@@ -13,6 +13,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Favorite
@@ -212,7 +214,11 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.Home, "宿舍水电", "余额与每天用了多少度") { nav.push(Route.Utilities) }
         ),
         "快递物流" to listOf(
-            Entry(Icons.Filled.Home, "快递查询", "免 key 单号查轨迹；手机号走官方验证；有变化进消息中心") { nav.push(Route.Express) }
+            Entry(Icons.Filled.Home, "快递查询", "免 key 单号查轨迹；短信识别取件码 / 出库码，一键大图") { nav.push(Route.Express) },
+            Entry(Icons.Filled.Fastfood, "外卖跟进", "美团 / 饿了么 / 京东外卖：短信识别预计时间、取餐地点与骑手") { nav.push(Route.Takeout) }
+        ),
+        "在线学习" to listOf(
+            Entry(Icons.Filled.School, "iTEST 学习", "原生登录，只读考试待办与练习概览") { nav.push(Route.Itest) }
         ),
         "胖乖生活" to listOf(
             Entry(Icons.Filled.LocalLaundryService, "洗衣热水", "登录后查设备状态、看空闲") { nav.push(Route.Pangguai) }
@@ -313,8 +319,9 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             when (which) {
                 MORE_TAB_ACCOUNT -> MoreAccountPane(vm, onBack = onBack) { confirmLogout = true }
                 else -> MorePane(onBack = onBack) {
-                    // 搜索（2026-11-30）：三十来个去处，滑起来费劲，加一行过滤
+                    // 搜索与分类（2026-12-17）：分类只认这里写死的映射，不额外建数据库。
                     var q by rememberSaveable { mutableStateOf("") }
+                    var cat by rememberSaveable { mutableStateOf("全部") }
                     OutlinedTextField(
                         value = q,
                         onValueChange = { q = it },
@@ -324,9 +331,34 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(6.dp))
-                    val shown = if (q.isBlank()) featureGroups else featureGroups
-                        .map { (g, list) -> g to list.filter { it.title.contains(q, true) || it.subtitle.contains(q, true) } }
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        for (c in FEATURE_CATEGORIES) {
+                            androidx.compose.material3.FilterChip(
+                                selected = cat == c,
+                                onClick = { cat = c },
+                                label = { Text(c) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    val shown = featureGroups
+                        .filter { cat == "全部" || featureCategoryOf(it.first) == cat }
+                        .map { (g, list) ->
+                            g to if (q.isBlank()) list else list.filter {
+                                it.title.contains(q, true) || it.subtitle.contains(q, true) ||
+                                    g.contains(q, true)
+                            }
+                        }
                         .filter { it.second.isNotEmpty() }
+                    if (shown.isEmpty()) {
+                        GdSection("没有匹配的功能")
+                        Text("换个关键词，或点「全部」看看所有分类。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     GroupList(shown, vm)
                     MoreFooter()
                 }
@@ -525,6 +557,18 @@ private fun MoreFooter() {
  * 现在就在本页上面那一格（见 `AccountsPane`），再这么说就是**指错路**。
  */
 private const val MORE_SETTINGS_POINTER = "权限、偏好设置与主题都在设置页里。"
+
+/** 功能页的分类标签（2026-12-17）；组名到分类的映射只此一份，避免两处口径不同。 */
+private val FEATURE_CATEGORIES = listOf("全部", "学习", "教务", "生活", "校园", "工具", "AI")
+
+private fun featureCategoryOf(group: String): String = when (group) {
+    "学习通", "在线学习", "学习资源", "第二课堂" -> "学习"
+    "教务系统", "场地与预约" -> "教务"
+    "快递物流", "完美校园", "胖乖生活", "狐友" -> "生活"
+    "图书馆", "学生事务", "校园资讯 · 机器人" -> "校园"
+    "工大 AI" -> "AI"
+    else -> "工具"
+}
 
 /** 一个功能入口（图标、标题、两行以内的小字，点了去哪儿）。 */
 private data class Entry(
