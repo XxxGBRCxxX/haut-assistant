@@ -6,10 +6,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,17 +19,36 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,17 +58,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.haut.assistant.express.ExpressCore
 import com.haut.assistant.express.ExpressGateway
 import com.haut.assistant.express.ExpressHistory
@@ -60,8 +83,10 @@ import com.haut.assistant.express.PickupStore
 import com.haut.assistant.express.SmsScanner
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.ui.common.GdBackPage
+import com.haut.assistant.ui.common.GdInfoCard
 import com.haut.assistant.ui.common.GdSection
 import com.haut.assistant.ui.common.PageScrollHost
+import com.haut.assistant.ui.theme.GdLook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,7 +98,10 @@ import java.util.Locale
  * 快递查询（免 key 单号查询 + 官方手机号入口）与取件 / 出库码。
  *
  * 查询结果同时写入本地历史和消息中心；轨迹签名变了才发系统通知。
- * 取件 / 出库码只存在本机，可一键打开全屏大字，方便驿站或柜机扫描。
+ * 取件 / 出库码只存在本机，点卡片一键打开全屏大字，方便驿站或柜机扫描。
+ *
+ * 界面口径（Alpha 9.78.28）：统一用 GdLook / GdInfoCard，查询、短信扫描、
+ * 取件码与最近查过四块各自成卡；不启用任何「猜单号」的假接口。
  */
 @Composable
 fun ExpressScreen(vm: RootViewModel) {
@@ -166,167 +194,63 @@ fun ExpressScreen(vm: RootViewModel) {
         PageScrollHost("快递查询") {
             Column(
                 modifier = Modifier
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(padding)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("查快递", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "填单号免 key 直接查；填 11 位手机号会跳到官方页做短信验证。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedTextField(
-                            value = input,
-                            onValueChange = { input = it.take(40) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text("快递单号 / 手机号") }
-                        )
-                        Text("快递公司", style = MaterialTheme.typography.labelMedium)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            FilterChip(
-                                selected = company == "auto",
-                                onClick = { company = "auto" },
-                                label = { Text("自动识别") }
-                            )
-                            ExpressCore.COMPANIES.take(8).forEach { c ->
-                                FilterChip(
-                                    selected = company == c.code,
-                                    onClick = { company = c.code },
-                                    label = { Text(c.name) }
-                                )
-                            }
-                        }
-                        Button(
-                            onClick = { run(input) },
-                            enabled = !busy,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (busy) "正在查…" else "查询轨迹")
-                        }
-                    }
-                }
+                ExpressQueryCard(
+                    input = input,
+                    onInput = { input = it.take(40) },
+                    company = company,
+                    onCompany = { company = it },
+                    busy = busy,
+                    onRun = { run(input) }
+                )
 
                 if (problem.isNotBlank()) {
-                    GdSection("没查到")
-                    Text(problem, style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { run(input) }, enabled = !busy) { Text("再试一次") }
-                        if (phoneHint) {
-                            OutlinedButton(onClick = {
-                                runCatching {
-                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ExpressGateway.PHONE_OFFICIAL)))
-                                }
-                            }) { Text("打开官方查件") }
+                    ExpressProblemCard(
+                        problem = problem,
+                        phoneHint = phoneHint,
+                        busy = busy,
+                        onRetry = { run(input) },
+                        onOfficial = {
+                            runCatching {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ExpressGateway.PHONE_OFFICIAL)))
+                            }
                         }
-                    }
+                    )
                 }
 
                 shipment?.let { s -> ExpressResult(s) }
 
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("从短信识别", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "自动读取短信里的取件码、出库码、快递单号与外卖配送状态，只存本机。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedButton(onClick = {
-                            val ok = ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) ==
-                                PackageManager.PERMISSION_GRANTED
-                            if (ok) scanSms() else smsAsk.launch(
-                                arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
-                            )
-                        }, enabled = !scanningSms) { Text(if (scanningSms) "正在扫描…" else "扫描短信") }
-                        if (smsMsg.isNotBlank()) {
-                            Text(smsMsg, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "取件 / 出库码",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = {
+                GdSection("取件 / 出库码", divider = shipment == null && problem.isBlank())
+                ExpressPickupHeader(
+                    count = pickups.size,
+                    expanded = showAddPickup,
+                    onToggle = {
                         showAddPickup = !showAddPickup
                         pickupProblem = ""
-                    }) { Text(if (showAddPickup) "收起" else "添加") }
-                }
-                Text(
-                    "各驿站、快递柜和快递公司的码都能记；只存本机，点卡片一键打开全屏大字。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
                 if (showAddPickup) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("驿站 / 快递公司", style = MaterialTheme.typography.labelMedium)
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                PickupCore.PROVIDERS.forEach { name ->
-                                    FilterChip(
-                                        selected = pickupProvider == name,
-                                        onClick = { pickupProvider = name },
-                                        label = { Text(name) }
-                                    )
-                                }
-                            }
-                            OutlinedTextField(
-                                value = pickupProvider,
-                                onValueChange = { pickupProvider = it.take(PickupCore.PLACE_MAX) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("也可以直接填，例如 5 号楼菜鸟驿站") }
-                            )
-                            OutlinedTextField(
-                                value = pickupCode,
-                                onValueChange = { pickupCode = it.take(PickupCore.CODE_MAX) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("取件码 / 出库码，例如 3-2-1004") }
-                            )
-                            OutlinedTextField(
-                                value = pickupPlace,
-                                onValueChange = { pickupPlace = it.take(PickupCore.PLACE_MAX) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("位置（选填）") }
-                            )
-                            OutlinedTextField(
-                                value = pickupNote,
-                                onValueChange = { pickupNote = it.take(80) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("备注（选填，例如 大件 / 生鲜）") }
-                            )
-                            if (pickupProblem.isNotBlank()) {
-                                Text(pickupProblem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { showAddPickup = false }, modifier = Modifier.weight(1f)) { Text("取消") }
-                                Button(onClick = { savePickup() }, modifier = Modifier.weight(1f)) { Text("保存") }
-                            }
-                        }
-                    }
+                    ExpressPickupForm(
+                        provider = pickupProvider,
+                        onProvider = { pickupProvider = it.take(PickupCore.PLACE_MAX) },
+                        code = pickupCode,
+                        onCode = { pickupCode = it.take(PickupCore.CODE_MAX) },
+                        place = pickupPlace,
+                        onPlace = { pickupPlace = it.take(PickupCore.PLACE_MAX) },
+                        note = pickupNote,
+                        onNote = { pickupNote = it.take(80) },
+                        problem = pickupProblem,
+                        onCancel = { showAddPickup = false },
+                        onSave = { savePickup() }
+                    )
                 }
                 if (pickups.isEmpty()) {
-                    Text("还没有取件码。点上面的「添加」记一个，到驿站直接点开大字。",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ExpressEmptyPickup(showAddPickup)
                 } else {
                     pickups.forEach { p ->
                         PickupCard(
@@ -337,10 +261,23 @@ fun ExpressScreen(vm: RootViewModel) {
                     }
                 }
 
+                SmsScanCard(
+                    scanning = scanningSms,
+                    message = smsMsg,
+                    onScan = {
+                        val ok = ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) ==
+                            PackageManager.PERMISSION_GRANTED
+                        if (ok) scanSms() else smsAsk.launch(
+                            arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
+                        )
+                    }
+                )
+
                 if (history.isNotEmpty()) {
                     GdSection("最近查过")
                     history.forEach { h ->
-                        HistoryRow(h,
+                        HistoryRow(
+                            h = h,
                             onOpen = {
                                 input = h.number
                                 company = h.com
@@ -361,34 +298,388 @@ fun ExpressScreen(vm: RootViewModel) {
 }
 
 @Composable
-private fun PickupCard(p: PickupCode, onOpen: () -> Unit, onDelete: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+private fun ExpressIconTile(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary) {
+    Surface(
+        shape = CircleShape,
+        color = tint.copy(alpha = 0.12f),
+        modifier = Modifier.size(42.dp)
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(p.provider, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = onOpen) { Text("大图") }
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
+        }
+    }
+}
+
+@Composable
+private fun ExpressQueryCard(
+    input: String,
+    onInput: (String) -> Unit,
+    company: String,
+    onCompany: (String) -> Unit,
+    busy: Boolean,
+    onRun: () -> Unit
+) {
+    GdInfoCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExpressIconTile(Icons.Filled.LocalShipping)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("查快递", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "单号免 key 直查；11 位手机号跳官方页验证。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = input,
+            onValueChange = onInput,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(GdLook.RadiusSmall),
+            label = { Text("快递单号 / 手机号") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (input.isNotEmpty() && !busy) {
+                    TextButton(onClick = { onInput("") }) { Text("清空") }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { if (!busy) onRun() })
+        )
+        Spacer(Modifier.height(10.dp))
+        Text("快递公司", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ExpressCompanyChip("自动识别", company == "auto") { onCompany("auto") }
+            ExpressCore.COMPANIES.take(8).forEach { c ->
+                ExpressCompanyChip(c.name, company == c.code) { onCompany(c.code) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = onRun,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(GdLook.RadiusSection)
+        ) {
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("正在查…")
+            } else {
+                Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("查询轨迹")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpressCompanyChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, maxLines = 1) }
+    )
+}
+
+@Composable
+private fun ExpressProblemCard(
+    problem: String,
+    phoneHint: Boolean,
+    busy: Boolean,
+    onRetry: () -> Unit,
+    onOfficial: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(GdLook.RadiusCard),
+        color = MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.25f))
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    Icons.Filled.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(top = 1.dp).size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "没查到",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Text(
+                        problem,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onRetry, enabled = !busy) { Text("再试一次") }
+                if (phoneHint) {
+                    Button(
+                        onClick = onOfficial,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        )
+                    ) { Text("打开官方查件") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpressPickupHeader(count: Int, expanded: Boolean, onToggle: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (count > 0) "$count 个取件码" else "取件码收纳",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "只存本机，点卡片一键打开全屏大字。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        FilledTonalButton(onClick = onToggle) {
+            if (expanded) Text("收起") else {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("添加")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpressPickupForm(
+    provider: String,
+    onProvider: (String) -> Unit,
+    code: String,
+    onCode: (String) -> Unit,
+    place: String,
+    onPlace: (String) -> Unit,
+    note: String,
+    onNote: (String) -> Unit,
+    problem: String,
+    onCancel: () -> Unit,
+    onSave: () -> Unit
+) {
+    GdInfoCard {
+        Text(
+            "驿站 / 快递公司",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            PickupCore.PROVIDERS.forEach { name ->
+                ExpressCompanyChip(name, provider == name) { onProvider(name) }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        OutlinedTextField(
+            value = provider,
+            onValueChange = onProvider,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(GdLook.RadiusSmall),
+            label = { Text("也可以直接填，例如 5 号楼菜鸟驿站") }
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = code,
+            onValueChange = onCode,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(GdLook.RadiusSmall),
+            label = { Text("取件码 / 出库码，例如 3-2-1004") }
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = place,
+            onValueChange = onPlace,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(GdLook.RadiusSmall),
+            label = { Text("位置（选填）") }
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = note,
+            onValueChange = onNote,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(GdLook.RadiusSmall),
+            label = { Text("备注（选填，例如 大件 / 生鲜）") }
+        )
+        if (problem.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                problem,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("取消") }
+            Button(onClick = onSave, modifier = Modifier.weight(1f)) { Text("保存") }
+        }
+    }
+}
+
+@Composable
+private fun ExpressEmptyPickup(formOpen: Boolean) {
+    GdInfoCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExpressIconTile(Icons.Filled.Inventory2, MaterialTheme.colorScheme.secondary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("还没有取件码", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (formOpen) "填好上面的驿站与取件码，保存后会出现在这里。"
+                    else "点「添加」手动记一个，或扫描短信自动识别。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmsScanCard(scanning: Boolean, message: String, onScan: () -> Unit) {
+    GdInfoCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExpressIconTile(Icons.Filled.Sms, MaterialTheme.colorScheme.tertiary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("从短信识别", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "取件码、出库码、快递单号与外卖状态只在本机读取。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = onScan,
+            enabled = !scanning,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(GdLook.RadiusSection)
+        ) {
+            if (scanning) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("正在扫描…")
+            } else {
+                Icon(Icons.Filled.Sms, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("扫描短信")
+            }
+        }
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun PickupCard(p: PickupCode, onOpen: () -> Unit, onDelete: () -> Unit) {
+    GdInfoCard(onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExpressIconTile(Icons.Filled.QrCode2)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    p.provider,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    timeText(p.at),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(GdLook.RadiusSection),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(
+                    "大图",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Surface(
+            shape = RoundedCornerShape(GdLook.RadiusSection),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text(
                 p.code,
-                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.headlineSmall,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-            if (p.location.isNotBlank()) {
-                Text(p.location, style = MaterialTheme.typography.bodyMedium)
-            }
-            if (p.note.isNotBlank()) {
-                Text(p.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(timeText(p.at), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                TextButton(onClick = onDelete) { Text("删除") }
-            }
+        }
+        if (p.location.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(p.location, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (p.note.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                p.note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onDelete) { Text("删除") }
         }
     }
 }
@@ -413,30 +704,48 @@ private fun PickupBigDialog(p: PickupCode, onDismiss: () -> Unit) {
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                Text(p.provider, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(28.dp))
-                Text(
-                    p.code,
-                    fontSize = size,
-                    lineHeight = (size.value * 1.15f).sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center,
-                    maxLines = if (oneLine) 1 else 3
-                )
-                Spacer(Modifier.height(28.dp))
-                if (p.location.isNotBlank()) {
-                    Text(p.location, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (p.note.isNotBlank()) {
-                    Text(p.note, style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                }
-                Spacer(Modifier.height(36.dp))
-                Text("轻触任意位置关闭", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Surface(
+                        shape = RoundedCornerShape(GdLook.RadiusSection),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            p.provider,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Spacer(Modifier.height(28.dp))
+                    Text(
+                        p.code,
+                        fontSize = size,
+                        lineHeight = (size.value * 1.15f).sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        maxLines = if (oneLine) 1 else 3
+                    )
+                    Spacer(Modifier.height(28.dp))
+                    if (p.location.isNotBlank()) {
+                        Text(p.location, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (p.note.isNotBlank()) {
+                        Text(
+                            p.note,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    Spacer(Modifier.height(36.dp))
+                    Text(
+                        "轻触任意位置关闭",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -445,54 +754,116 @@ private fun PickupBigDialog(p: PickupCode, onDismiss: () -> Unit) {
 
 @Composable
 private fun ExpressResult(s: ExpressShipment) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(s.comName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text(s.stateText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    GdSection("查询结果")
+    GdInfoCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExpressIconTile(Icons.Filled.LocalShipping)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(s.comName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    s.number,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Text(s.number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            s.latest?.let {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(
+                    s.stateText,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        s.latest?.let {
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "最新进展",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(it.detail, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            if (it.time.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
-                Text("最新进展", style = MaterialTheme.typography.labelMedium)
-                Text(it.detail, style = MaterialTheme.typography.bodyMedium)
-                if (it.time.isNotBlank()) {
-                    Text(it.time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text(
+                    it.time,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
-    GdSection("全部轨迹")
-    s.traces.forEachIndexed { i, t ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            Text("●", color = if (i == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                style = MaterialTheme.typography.bodySmall)
-            Column(Modifier.padding(start = 8.dp)) {
-                Text(t.detail, style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (i == 0) FontWeight.Medium else FontWeight.Normal)
-                if (t.time.isNotBlank()) {
-                    Text(t.time, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (s.traces.isNotEmpty()) {
+        GdSection("全部轨迹")
+        GdInfoCard {
+            s.traces.forEachIndexed { i, t ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
+                    Box(
+                        modifier = Modifier.padding(top = 6.dp).size(8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (i == 0) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.size(8.dp)
+                        ) {}
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            t.detail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (i == 0) FontWeight.Medium else FontWeight.Normal
+                        )
+                        if (t.time.isNotBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                t.time,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                if (i < s.traces.size - 1) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 }
             }
         }
-        if (i < s.traces.size - 1) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
     }
 }
 
 @Composable
 private fun HistoryRow(h: ExpressHistory, onOpen: () -> Unit, onDelete: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("${h.comName} ${h.number}", style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${h.state} · ${timeText(h.at)}", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+    GdInfoCard(onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExpressIconTile(Icons.Filled.History, MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${h.comName} ${h.number}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "${h.state} · ${timeText(h.at)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextButton(onClick = onDelete) { Text("删除") }
         }
-        TextButton(onClick = onDelete) { Text("删除") }
     }
 }
 

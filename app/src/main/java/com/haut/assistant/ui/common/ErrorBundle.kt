@@ -114,7 +114,7 @@ object ErrorBundle {
             .format(java.util.Date()))
         appendLine("App 版本：" + runCatching {
             val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-            pi.versionName + " (" + pi.longVersionCode + ")"
+            pi.versionName + " (" + androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pi) + ")"
         }.getOrDefault("未知"))
         appendLine("设备：" + Build.MANUFACTURER + " " + Build.MODEL)
         appendLine("系统：Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")

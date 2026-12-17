@@ -50,6 +50,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- 相机实时扫码：老师大屏上的二维码不用拍照，预览里解到就停。 -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 麦克风（2026-12-01 修「AI 语音无法识别麦克风」）：清单里**从来没声明过**，
          所以运行时申请会被系统直接拒掉 —— 通话页看起来就是"点了没反应"。 -->

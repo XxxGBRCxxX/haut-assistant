@@ -1843,6 +1843,11 @@ fun AiChatScreen(vm: RootViewModel) {
             }
             // 相册删除：不在这里删，交给系统确认框
             if (res.pendingDelete.isNotEmpty()) {
+                if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
+                    messages.add(AiBubble("AI", "这个 Android 版本没有系统批量删除确认框，请到相册里手动删除。"))
+                    setBusyFor(myConv, false)
+                    return
+                }
                 val sender = runCatching {
                     android.provider.MediaStore.createDeleteRequest(ctx.contentResolver, res.pendingDelete)
                 }.getOrNull()

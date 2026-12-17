@@ -691,7 +691,7 @@ object ExtraTools2 {
             append("版本：").append(
                 runCatching {
                     val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-                    (pi.versionName ?: "?") + " (" + pi.longVersionCode + ")"
+                    (pi.versionName ?: "?") + " (" + androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pi) + ")"
                 }.getOrDefault("?")
             ).append("\n")
             append("设备：").append(android.os.Build.MANUFACTURER).append(" ").append(android.os.Build.MODEL)

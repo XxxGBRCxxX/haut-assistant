@@ -64,6 +64,7 @@ object PublicLog {
     }
 
     /** 走 MediaStore 落到 `Download/haut_assistant/`；成功返回「下载/haut_assistant/xxx」。 */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun saveToDownloads(ctx: Context, fileName: String, text: String): String? {
         val rel = Environment.DIRECTORY_DOWNLOADS + "/" + DIR_NAME + "/"
         val values = ContentValues().apply {
