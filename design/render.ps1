@@ -3,7 +3,7 @@
   render.ps1 -- 用本机已经装好的东西，把 design 目录下的 3 个 SVG 导成 PNG。
 
   用法：
-    powershell -ExecutionPolicy Bypass -File "./haut-assistant\design\render.ps1"
+    powershell -ExecutionPolicy Bypass -File "D:\DeepSeek Works\haut-assistant\design\render.ps1"
 
   渲染器探测顺序（谁在就用谁，后面的不试）：
     1. C:\Program Files\Google\Chrome\Application\chrome.exe          headless 截图

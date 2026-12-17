@@ -80,4 +80,25 @@ object SdSlider {
         val pc = decode(pieceBase64) ?: return null
         return match(bg, pc)
     }
+
+    /** 与「自动校园跑」页同一套模板匹配，返回缺口中心横坐标（不是拼图左边缘）。 */
+    fun solveCenterX(bgIn: Bitmap, pieceIn: Bitmap): Double? {
+        val bw = bgIn.width
+        val bh = bgIn.height
+        val pw = pieceIn.width
+        val ph = pieceIn.height
+        if (bw < 20 || bh < 20 || pw < 8 || ph < 8) return null
+        val bg = IntArray(bw * bh)
+        val pc = IntArray(pw * ph)
+        bgIn.getPixels(bg, 0, bw, 0, 0, bw, bh)
+        pieceIn.getPixels(pc, 0, pw, 0, 0, pw, ph)
+        val r = SlideMatch.find(bg, bw, bh, pc, pw, ph) ?: return null
+        return r[0].toDouble() + r[2] / 2.0
+    }
+
+    fun solveCenterX(bgBase64: String, pieceBase64: String): Double? {
+        val bg = decode(bgBase64) ?: return null
+        val pc = decode(pieceBase64) ?: return null
+        return solveCenterX(bg, pc)
+    }
 }

@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -112,6 +113,7 @@ class MainActivity : ComponentActivity() {
         fontScaleState = Prefs.fontScale(this)
         amoledBlack = Prefs.amoledBlack(this)
         pendingRoute = intent?.getStringExtra(OpenRoute.EXTRA)
+            ?: intent?.data?.takeIf { it.scheme == "haut" }?.host
         pendingAsk = intent?.getStringExtra(OpenRoute.EXTRA_ASK)
         // 调试：base64 的 Markdown/HTML/LaTeX 样例，塞进对话直接看渲染
         pendingTestMd = intent?.getStringExtra(OpenRoute.EXTRA_TEST_MD)?.let { raw ->
@@ -182,7 +184,7 @@ class MainActivity : ComponentActivity() {
                         // 同时给了 Web 票就不必再换票（换票那一步在手机上有时会卡住）
                         if (pendingWeb == null) {
                             if (vm.nav.current != com.haut.assistant.ui.Route.AiChat) {
-                                vm.nav.push(com.haut.assistant.ui.Route.AiChat)
+                                vm.nav.switchTab(com.haut.assistant.ui.Route.AiChat)
                             }
                             vm.pendingConsoleToken = t
                         }
@@ -191,7 +193,7 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.runtime.LaunchedEffect(pendingWeb) {
                         val w = pendingWeb ?: return@LaunchedEffect
                         if (vm.nav.current != com.haut.assistant.ui.Route.AiChat) {
-                            vm.nav.push(com.haut.assistant.ui.Route.AiChat)
+                            vm.nav.switchTab(com.haut.assistant.ui.Route.AiChat)
                         }
                         vm.pendingWebToken = w
                         pendingWeb = null
@@ -199,7 +201,7 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.runtime.LaunchedEffect(pendingConv) {
                         val id = pendingConv ?: return@LaunchedEffect
                         if (vm.nav.current != com.haut.assistant.ui.Route.AiChat) {
-                            vm.nav.push(com.haut.assistant.ui.Route.AiChat)
+                            vm.nav.switchTab(com.haut.assistant.ui.Route.AiChat)
                         }
                         vm.pendingConv = id
                         pendingConv = null
@@ -209,7 +211,7 @@ class MainActivity : ComponentActivity() {
                         // 已经在 AI 页就别再 push：再压一层会新建一个 AiChatScreen 实例，
                         // 把刚登录完准备发问的那个实例连同它的消息一起丢掉。
                         if (vm.nav.current != com.haut.assistant.ui.Route.AiChat) {
-                            vm.nav.push(com.haut.assistant.ui.Route.AiChat)
+                            vm.nav.switchTab(com.haut.assistant.ui.Route.AiChat)
                         }
                         vm.enqueueAsk(q)
                         pendingAsk = null
@@ -217,15 +219,37 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.runtime.LaunchedEffect(pendingTestMd) {
                         val t = pendingTestMd ?: return@LaunchedEffect
                         if (vm.nav.current != com.haut.assistant.ui.Route.AiChat) {
-                            vm.nav.push(com.haut.assistant.ui.Route.AiChat)
+                            vm.nav.switchTab(com.haut.assistant.ui.Route.AiChat)
                         }
                         vm.pendingTestMd = t
                         vm.pendingTestTrace = pendingTestTrace
                         pendingTestTrace = null
                         pendingTestMd = null
                     }
+                    val splash = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        kotlinx.coroutines.delay(650)
+                        splash.value = false
+                    }
                     Box(Modifier.fillMaxSize()) {
                         Shell(vm, onThemeChanged = { reloadTheme() })
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = splash.value,
+                            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+                            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(380))
+                        ) {
+                            Box(
+                                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = "HAUT",
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -242,6 +266,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         val key = intent.getStringExtra(OpenRoute.EXTRA)
+            ?: intent.data?.takeIf { it.scheme == "haut" }?.host
         if (key != null) pendingRoute = key
         val ask = intent.getStringExtra(OpenRoute.EXTRA_ASK)
         if (ask != null) pendingAsk = ask

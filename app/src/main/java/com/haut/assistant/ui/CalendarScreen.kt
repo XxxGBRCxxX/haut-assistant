@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.haut.assistant.core.time.TimeEngine
+import com.haut.assistant.core.time.TermTimeline
+import androidx.compose.material3.LinearProgressIndicator
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.net.SessionStore
@@ -328,6 +331,27 @@ fun CalendarScreen(vm: RootViewModel) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                        val termStart = remember(accountId) { Prefs.firstMonday(ctx).ifBlank { Prefs.semester(ctx, accountId).startDate } }
+                        val termEnd = remember(accountId) { Prefs.termEndOf(ctx, accountId) }
+                        val progress = remember(termStart, termEnd) { TermTimeline.progress(termStart, termEnd, LocalDate.now()) }
+                        if (progress != null) {
+                            Spacer(Modifier.height(12.dp))
+                            GdSection("学期时间轴")
+                            GdInfoCard {
+                                Text(progress.barText, style = MaterialTheme.typography.titleSmall)
+                                Spacer(Modifier.height(8.dp))
+                                LinearProgressIndicator(
+                                    progress = { progress.percent / 100f },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    termStart + " → " + termEnd + " · " + progress.line,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         if (error.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))

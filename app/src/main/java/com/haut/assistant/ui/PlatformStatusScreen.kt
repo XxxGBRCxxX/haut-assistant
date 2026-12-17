@@ -97,7 +97,7 @@ fun PlatformStatusScreen(vm: RootViewModel) {
                     Prefs.aiWebToken(ctx).isNotBlank(),
                     "remember.ai",
                     if (Prefs.aiWebToken(ctx).isNotBlank()) "已拿到 Web 票" else "还没有票"
-                ) { vm.nav.push(Route.AiChat) },
+                ) { vm.nav.switchTab(Route.AiChat) },
                 Row(
                     "图书馆", "书目系统 / 智慧空间",
                     if (vm.lib.hasWebVpnTicket()) "有票据" else "没有票据",

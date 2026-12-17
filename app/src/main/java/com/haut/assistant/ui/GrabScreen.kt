@@ -1,4 +1,5 @@
 package com.haut.assistant.ui
+import com.haut.assistant.ui.common.FirstRunNotice
 
 import com.haut.assistant.platform.FailureAction
 import com.haut.assistant.ui.common.GdSwitch
@@ -107,6 +108,7 @@ private const val ATTEMPTS_MAX = 1000
  */
 @Composable
 fun GrabScreen(vm: RootViewModel) {
+    FirstRunNotice("course_grab")
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val accountId = vm.ui.accountId

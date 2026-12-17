@@ -346,7 +346,7 @@ fun AiBallOverlay(vm: RootViewModel) {
         title = ""
         steps = emptyList()
         typing = false
-        vm.nav.push(com.haut.assistant.ui.Route.AiChat)
+        vm.nav.switchTab(com.haut.assistant.ui.Route.AiChat)
         return true
     }
 
@@ -534,7 +534,7 @@ fun AiBallOverlay(vm: RootViewModel) {
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.clickable {
-                                vm.nav.push(com.haut.assistant.ui.Route.AiChat)
+                                vm.nav.switchTab(com.haut.assistant.ui.Route.AiChat)
                             }
                         )
                     }

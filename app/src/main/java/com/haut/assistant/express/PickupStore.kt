@@ -14,7 +14,7 @@ object PickupStore {
         .replace("%0D", "\r").replace("%0A", "\n").replace("%09", "\t").replace("%25", "%")
 
     fun encode(list: List<PickupCode>): String = list.joinToString("\n") { p ->
-        listOf(p.id.toString(), p.provider, p.code, p.location, p.note, p.at.toString())
+        listOf(p.id.toString(), p.provider, p.code, p.location, p.note, p.at.toString(), p.pickedAt.toString())
             .joinToString("\t") { esc(it) }
     }
 
@@ -22,7 +22,7 @@ object PickupStore {
         if (text.isBlank()) return emptyList()
         return text.lineSequence().mapNotNull { line ->
             val f = line.split('\t')
-            if (f.size != 6) return@mapNotNull null
+            if (f.size != 6 && f.size != 7) return@mapNotNull null
             val id = f[0].toLongOrNull() ?: return@mapNotNull null
             val at = f[5].toLongOrNull() ?: return@mapNotNull null
             val code = unesc(f[2])
@@ -33,7 +33,8 @@ object PickupStore {
                 code = PickupCore.normalizeCode(code),
                 location = unesc(f[3]).take(PickupCore.PLACE_MAX),
                 note = unesc(f[4]).take(80),
-                at = at
+                at = at,
+                pickedAt = f.getOrNull(6)?.toLongOrNull() ?: 0L
             )
         }.take(PickupCore.MAX).toList()
     }
@@ -53,6 +54,13 @@ object PickupStore {
 
     fun remove(ctx: Context, id: Long): List<PickupCode> {
         val next = PickupCore.remove(load(ctx), id)
+        save(ctx, next)
+        return next
+    }
+
+    /** 标记已取走并回写；返回最新列表。 */
+    fun markPicked(ctx: Context, id: Long, now: Long = System.currentTimeMillis()): List<PickupCode> {
+        val next = PickupCore.pick(load(ctx), id, now)
         save(ctx, next)
         return next
     }

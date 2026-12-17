@@ -8,10 +8,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.core.content.ContextCompat
 import com.haut.assistant.MainActivity
 import com.haut.assistant.Notifications
 import com.haut.assistant.R
+import com.haut.assistant.express.PickupCode
+import com.haut.assistant.express.PickupCore
+import com.haut.assistant.express.PickupStore
+import com.haut.assistant.lib.QrImage
 import java.io.File
 
 /**
@@ -31,6 +36,8 @@ object MessageStore {
     private const val KEY_QUIET = "msg_rule_quiet"
     private const val KEY_QUIET_START = "msg_rule_quiet_start"
     private const val KEY_QUIET_END = "msg_rule_quiet_end"
+    private const val KEY_WORDS = "msg_rule_words"
+    private const val KEY_MUTE_LOW = "msg_rule_mute_low"
 
     /** 铃铛上的未读数（Compose 观察到它变化就重绘）。 */
     val unreadState = androidx.compose.runtime.mutableStateOf(0)
@@ -124,7 +131,9 @@ object MessageStore {
         return MessageRules.Config(
             quietEnabled = p.getBoolean(KEY_QUIET, true),
             quietStart = p.getInt(KEY_QUIET_START, 23 * 60),
-            quietEnd = p.getInt(KEY_QUIET_END, 7 * 60)
+            quietEnd = p.getInt(KEY_QUIET_END, 7 * 60),
+            extraWords = MessageRules.splitWords(p.getString(KEY_WORDS, "").orEmpty()),
+            muteLow = p.getBoolean(KEY_MUTE_LOW, false)
         )
     }
 
@@ -133,6 +142,8 @@ object MessageStore {
             .putBoolean(KEY_QUIET, cfg.quietEnabled)
             .putInt(KEY_QUIET_START, cfg.quietStart)
             .putInt(KEY_QUIET_END, cfg.quietEnd)
+            .putString(KEY_WORDS, cfg.extraWords.joinToString("、"))
+            .putBoolean(KEY_MUTE_LOW, cfg.muteLow)
             .apply()
     }
 
@@ -140,6 +151,18 @@ object MessageStore {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
+    }
+
+
+    /** 只给取件码类通知挑一个待取件；没有就返回 null。 */
+    private fun pickupOf(ctx: Context, item: MessageFeed.Item): PickupCode? {
+        if (item.kind != MessageFeed.Kind.EXPRESS) return null
+        val all = PickupStore.load(ctx)
+        if (all.isEmpty()) return null
+        val text = item.title + " " + item.body
+        if (!text.contains("取件码") && !text.contains("出库码")) return null
+        return all.firstOrNull { !it.picked && text.contains(it.code) }
+            ?: PickupCore.firstOpen(all)
     }
 
     private fun push(ctx: Context, item: MessageFeed.Item) {
@@ -158,14 +181,34 @@ object MessageStore {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val n = NotificationCompat.Builder(ctx, Notifications.CHANNEL_MSG)
+        val notifyId = (item.id % 100000).toInt() + 1000
+        val b = NotificationCompat.Builder(ctx, Notifications.CHANNEL_MSG)
             .setSmallIcon(R.drawable.ic_notify_h)
             .setContentTitle(item.kind.label + " · " + item.headline)
             .setContentText(MessageFeed.pushLine(item))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(MessageFeed.pushLine(item)))
             .setAutoCancel(true)
             .setContentIntent(open)
-            .build()
-        runCatching { nm.notify((item.id % 100000).toInt() + 1000, n) }
+        val pick = pickupOf(ctx, item)
+        if (pick == null) {
+            b.setStyle(NotificationCompat.BigTextStyle().bigText(MessageFeed.pushLine(item)))
+        } else {
+            val text = MessageFeed.pushLine(item) + "\n取件码：" + pick.code
+            b.setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            b.setContentText("取件码 " + pick.code)
+            val pic = runCatching { QrImage.bitmap(pick.code, 640) }.getOrNull()
+            if (pic != null) b.setLargeIcon(pic).setStyle(NotificationCompat.BigPictureStyle().bigPicture(pic).setBigContentTitle("取件码 " + pick.code).setSummaryText(text))
+            val copy = Intent(ctx, PickupNotifyAction::class.java).setAction(PickupNotifyAction.ACTION_COPY)
+                .putExtra(PickupNotifyAction.EXTRA_CODE, pick.code)
+            val done = Intent(ctx, PickupNotifyAction::class.java).setAction(PickupNotifyAction.ACTION_PICK)
+                .putExtra(PickupNotifyAction.EXTRA_ID, pick.id)
+                .putExtra(PickupNotifyAction.EXTRA_NOTIFY_ID, notifyId)
+            val pf = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val copyPi = PendingIntent.getBroadcast(ctx, item.id.toInt() * 4 + 1, copy, pf)
+            val donePi = PendingIntent.getBroadcast(ctx, item.id.toInt() * 4 + 2, done, pf)
+            b.addAction(R.drawable.ic_notify_h, "复制取件码", copyPi)
+                .addAction(R.drawable.ic_notify_h, "已取走", donePi)
+        }
+        val n = b.build()
+        runCatching { nm.notify(notifyId, n) }
     }
 }

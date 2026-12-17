@@ -102,8 +102,8 @@ fun XxtWorkScreen(vm: RootViewModel) {
                     val e = ArrayList<Triple<String, String, XxtWorkText.Task>>()
                     val sc = ArrayList<Pair<String, String>>()
                     var ok = 0
-                    // 每门课 2~3 个请求：默认最多 6 门，够看到「这周要交什么」
-                    for (c in courses.take(6)) {
+                    // 每门课 2~3 个请求；最多查前 16 门，页面上会写明实际查了几门。
+                    for (c in courses.take(16)) {
                         val wr = api.workTasks(c.courseId, c.classId)
                         if (wr is NetResult.Ok) {
                             ok++
@@ -134,7 +134,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
                     is NetResult.Rejected -> { notices = emptyList(); noticeWhy = nr.message }
                     else -> { notices = emptyList(); noticeWhy = "学习通会话需要重新登录一次" }
                 }
-                checkedCourses = minOf(6, r.first)
+                checkedCourses = minOf(16, r.first)
                 note = "查到 " + r.first + " 门课里的 " + checkedCourses + " 门" +
                     if (r.third.first == 0) "（作业列表一门都没打开 —— 多半是 workEnc 没抠到或会话过期）" else ""
             }
@@ -145,7 +145,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
     // 首屏自动查一次（2026-12-14 用户要求：进页面就有，不用先点一下）
     LaunchedEffect(Unit) { runCatching { load() } }
 
-    GdBackPage(nav = vm.nav, title = "学习通待办") { padding ->
+    GdBackPage(nav = vm.nav, title = "学习通成绩与待办") { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
@@ -153,7 +153,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = { load() }, enabled = !busy) {
-                    Text(if (busy) "正在取…" else "取一次")
+                    Text(if (busy) "正在取…" else "刷新全部")
                 }
                 if (busy) CircularProgressIndicator(Modifier.height(18.dp), strokeWidth = 2.dp)
             }
@@ -208,26 +208,34 @@ fun XxtWorkScreen(vm: RootViewModel) {
                     }
                 }
                 else -> {
-                    GdSection("综合成绩（学习通统计页抠的）")
-                    if (scores.isEmpty()) {
+                    GdSection("按课程看成绩")
+                    val courseNames = (scores.map { it.first } + works.map { it.first } + exams.map { it.first }).distinct()
+                    if (courseNames.isEmpty()) {
                         Text(
-                            "没有取到成绩。原因只有两种，都不是「你没有成绩」：" +
-                                "① 课程主页没给 cpi/enc（实测会这样，重登一次再试）；" +
-                                "② 这门课的成绩没在统计页开放。",
+                            "没有取到任何课程数据。常见原因是会话过期，或课程主页没给 cpi / workEnc / examEnc。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        for ((course, score) in scores) {
-                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(course, modifier = Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodyMedium)
-                                    Text(score, style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.primary)
+                        for (course in courseNames) {
+                            val total = scores.firstOrNull { it.first == course }?.second?.takeIf { it.isNotBlank() }
+                            val ws = works.filter { it.first == course }.map { it.third }
+                            val es = exams.filter { it.first == course }.map { it.third }
+                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Column(Modifier.padding(14.dp)) {
+                                    Text(course, style = MaterialTheme.typography.titleSmall)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("综合成绩：" + (total ?: "学习通统计页没有给出"), style = MaterialTheme.typography.bodyMedium, color = if (total != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("作业：" + XxtWorkText.summary(ws), style = MaterialTheme.typography.bodySmall)
+                                    Text("考试：" + XxtWorkText.summary(es), style = MaterialTheme.typography.bodySmall)
+                                    val doneW = ws.count { it.status == "已完成" }
+                                    val doneE = es.count { it.status == "已完成" }
+                                    Text("已完成：作业 $doneW 项，考试 $doneE 项；待批阅：作业 ${ws.count { it.status == "待批阅" }} 项，考试 ${es.count { it.status == "待批阅" }} 项",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
+                        Text("作业与考试的单项得分未在列表接口中给出，这里只展示状态与综合成绩，不推算分数。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

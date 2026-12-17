@@ -215,7 +215,7 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
         FloatNavPref.ready = true
     }
     val floatNav = FloatNavPref.on
-    val floatNavHere = floatNav && current in TAB_ROUTES && current != Route.AiChat
+    val floatNavHere = floatNav && current in TAB_ROUTES
     // 悬浮导航开启时，一级页用全屏：系统导航栏隐去，内容铺到屏幕底部，胶囊浮在页面上方。
     // 离开一级页 / 关掉悬浮导航时恢复系统栏，二级页和键盘照常。
     (ctx as? androidx.activity.ComponentActivity)?.let { act ->
@@ -586,8 +586,7 @@ internal fun mainBarVisible(current: Route): Boolean {
     if (current !in TAB_ROUTES) return false
     // 2026-12-03 用户要求：**进入工大 AI 就收起底部栏**，把整屏留给对话与输入框，
     // 左上角留一颗「返回上一级（标签页）」—— 退回去的判据在 Nav.lastTab。
-    if (current == Route.AiChat) return false
-    // 2026-12-01 用户要求：**子分页挪到顶部之后，这些页要恢复底部主栏**。
+        // 2026-12-01 用户要求：**子分页挪到顶部之后，这些页要恢复底部主栏**。
     // 以前的理由（"要露出子栏，两套栏叠一起占地方"）已经不成立 —— 子栏现在在标题栏下面。
     // 图 4 里「更多」页底部空了，就是这个判断把主栏藏了。
     return true
@@ -683,6 +682,8 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.Dashboard -> DashboardScreen(vm)
         Route.CampusNet -> CampusNetScreen(vm)
         Route.DdlCenter -> DdlCenterScreen(vm)
+        Route.ExamCenter -> ExamCenterScreen(vm)
+        Route.Share -> ShareScreen(vm)
         Route.Fitness -> FitnessCenterScreen(vm)
         Route.Today -> TodayScreen(vm)
         Route.XxtWork -> XxtWorkScreen(vm)
@@ -705,6 +706,8 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.VenueBook -> VenueBookScreen(vm)
         Route.Huyou -> HuyouScreen(vm)
         Route.HuyouHot -> HuyouHotScreen(vm)
+        Route.Chsi -> ChsiScreen(vm)
+        Route.PickupIdentity -> PickupIdentityScreen(vm)
         Route.Express -> ExpressScreen(vm)
         Route.Takeout -> TakeoutScreen(vm)
         Route.Itest -> ItestScreen(vm)

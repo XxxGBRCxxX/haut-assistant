@@ -41,7 +41,7 @@ object LibDueCheck {
     fun checkOnce(ctx: Context, notify: Boolean = true): Boolean {
         val loans = LibDue.decode(Prefs.libLoans(ctx))
         if (loans.isEmpty()) return false
-        val due = LibDue.dueSoon(loans)
+        val due = LibDue.dueSoon(loans, days = Prefs.libRemindDays(ctx))
         if (due.isEmpty()) return false
         if (!notify) return false
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
@@ -51,7 +51,7 @@ object LibDueCheck {
 
         Notifications.ensureChannels(ctx)
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
-        val body = LibDue.reminderText(loans)
+        val body = LibDue.reminderText(loans, days = Prefs.libRemindDays(ctx))
         val open = PendingIntent.getActivity(
             ctx, NOTIFY_ID, Intent(ctx, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

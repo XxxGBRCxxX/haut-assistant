@@ -1,4 +1,5 @@
 package com.haut.assistant.ui.lib
+import com.haut.assistant.ui.common.FirstRunNotice
 
 import android.content.Context
 import androidx.compose.foundation.background
@@ -100,6 +101,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun LibBookPane(vm: RootViewModel) {
+    FirstRunNotice("seat_grab")
     Column(Modifier.fillMaxSize()) {
         if (!vm.lib.wslib.isLoggedIn()) {
             Text(

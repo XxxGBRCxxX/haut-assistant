@@ -16,12 +16,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.lib.LibDue
@@ -41,6 +45,18 @@ fun LibDueScreen(vm: RootViewModel) {
     var title by remember { mutableStateOf("") }
     var due by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var remindDays by remember { mutableStateOf(1) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                loans = LibDue.decode(Prefs.libLoans(ctx))
+                remindDays = Prefs.libRemindDays(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     fun save(next: List<LibDue.Loan>) {
         loans = next
@@ -53,7 +69,13 @@ fun LibDueScreen(vm: RootViewModel) {
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(8.dp))
-            val warn = LibDue.reminderText(loans)
+            Text("到期前 $remindDays 天在消息中心提醒；可在这里改提醒提前量，不用回设置页。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Button(onClick = { if (remindDays > 1) { remindDays -= 1; Prefs.setLibRemindDays(ctx, remindDays) } }) { Text("−") }
+                Text(" 提前 $remindDays 天 ", modifier = Modifier.padding(horizontal = 8.dp))
+                Button(onClick = { if (remindDays < 7) { remindDays += 1; Prefs.setLibRemindDays(ctx, remindDays) } }) { Text("+") }
+            }
+            val warn = LibDue.reminderText(loans, days = remindDays)
             if (warn.isNotBlank()) {
                 Text(warn, style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error)

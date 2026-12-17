@@ -171,6 +171,9 @@ fun StatsScreen(vm: RootViewModel) {
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            GdSection("数据中心", divider = false)
+            TrendSection(accountId)
+            Spacer(Modifier.height(18.dp))
             GdSection("这学期", divider = false)
             TodayPhaseCard(vm, loadedCourses)
             Spacer(Modifier.height(12.dp))

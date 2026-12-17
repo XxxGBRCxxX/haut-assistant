@@ -61,8 +61,8 @@ object LibDue {
     }
 
     /** 该提醒的那几本：到期前 [REMIND_DAYS] 天内（含已过期）。 */
-    fun dueSoon(loans: List<Loan>, today: LocalDate = LocalDate.now()): List<Loan> =
-        loans.filter { l -> (l.daysLeft(today) ?: return@filter false) <= REMIND_DAYS }
+    fun dueSoon(loans: List<Loan>, today: LocalDate = LocalDate.now(), days: Int = REMIND_DAYS): List<Loan> =
+        loans.filter { l -> (l.daysLeft(today) ?: return@filter false) <= days }
             .sortedBy { it.daysLeft(today) ?: 0 }
 
     /** 存偏好：一行一本 `书名\u0001到期日`。 */
@@ -87,8 +87,8 @@ object LibDue {
         if (loans.any { it.title == loan.title && it.due == loan.due }) loans else loans + loan
 
     /** 一句总结：`2 本要还：高等数学（明天到期）、大学英语（已过期 1 天）`。 */
-    fun reminderText(loans: List<Loan>, today: LocalDate = LocalDate.now()): String {
-        val due = dueSoon(loans, today)
+    fun reminderText(loans: List<Loan>, today: LocalDate = LocalDate.now(), days: Int = REMIND_DAYS): String {
+        val due = dueSoon(loans, today, days)
         if (due.isEmpty()) return ""
         return "有 " + due.size + " 本书要还：" + due.joinToString("、") { l ->
             l.title + "（" + (l.daysLeft(today)?.let { d ->

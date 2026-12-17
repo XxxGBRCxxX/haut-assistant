@@ -83,9 +83,9 @@ H 由两个竖条与一个横条拼成（呼应「工」字），弧线呼应校
 
 ```powershell
 # 1. 几何与源文件（唯一真相源，改尺寸只改这一个文件）
-python "./haut-assistant\design\launcher\gen\make_sources.py"
+python "D:\DeepSeek Works\haut-assistant\design\launcher\gen\make_sources.py"
 # 2. 栅格化 + favicon + 预览图 + 逐张核对
-powershell -ExecutionPolicy Bypass -File "./haut-assistant\design\launcher\gen\render.ps1"
+powershell -ExecutionPolicy Bypass -File "D:\DeepSeek Works\haut-assistant\design\launcher\gen\render.ps1"
 ```
 
 - `make_sources.py` 里所有尺寸都写在一处（`H_LEFT` / `H_RIGHT` / `H_BAR` / 星心与半径 / 弧线端点 / `SAFE_CIRCLE_RATIO` / `BOLD_FILL`），

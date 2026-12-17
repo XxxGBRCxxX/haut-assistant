@@ -280,7 +280,7 @@ Android 渲染 monochrome 层时**只看 alpha 通道**、忽略颜色，所以�
 ## 七、怎么跑导出
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "./haut-assistant\design\render.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "D:\DeepSeek Works\haut-assistant\design\render.ps1"
 ```
 
 脚本会：

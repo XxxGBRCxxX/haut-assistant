@@ -41,6 +41,7 @@ import com.haut.assistant.timetable.FreeRoomApi
 import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdSection
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
@@ -96,13 +97,18 @@ fun FreeRoomScreen(vm: RootViewModel) {
         loading = true
         error = null
         scope.launch {
-            val session = SessionGate.open(ctx, accountId, forceLogin)
+            val session = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                SessionGate.open(ctx, accountId, forceLogin)
+            }
             if (session == null) {
                 loading = false
                 error = "没拿到教务会话：先到「我的 → 教务账号」确认已登录。"
                 return@launch
             }
-            when (val r = FreeRoomApi(session).query(semester, day, start, end)) {
+            val r = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                FreeRoomApi(session).query(semester, day, start, end)
+            }
+            when (r) {
                 is NetResult.Ok -> {
                     loading = false
                     result = r.data

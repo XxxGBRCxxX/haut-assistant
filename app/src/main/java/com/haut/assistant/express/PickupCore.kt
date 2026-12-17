@@ -11,8 +11,12 @@ data class PickupCode(
     val code: String,
     val location: String,
     val note: String,
-    val at: Long
-)
+    val at: Long,
+    /** 已取走的时间；0 表示还没取。只由用户点「已取走」或通知动作写入，不按时间猜。 */
+    val pickedAt: Long = 0L
+) {
+    val picked: Boolean get() = pickedAt > 0L
+}
 
 object PickupCore {
     const val MAX = 40
@@ -62,5 +66,24 @@ object PickupCore {
 
     fun remove(list: List<PickupCode>, id: Long): List<PickupCode> = list.filterNot { it.id == id }
 
-    fun firstOpen(list: List<PickupCode>): PickupCode? = list.firstOrNull()
+    fun firstOpen(list: List<PickupCode>): PickupCode? = list.firstOrNull { !it.picked }
+
+    /** 按驿站 / 柜机分组（同一驿站名 + 同一位置放一起），未取的驿站排前面，组内新的在前。 */
+    data class Station(val provider: String, val location: String, val items: List<PickupCode>) {
+        val label: String get() = if (location.isBlank()) provider else provider + " · " + location
+        val waiting: Int get() = items.count { !it.picked }
+    }
+
+    fun stations(list: List<PickupCode>): List<Station> = list
+        .groupBy { it.provider to it.location }
+        .map { (k, v) -> Station(k.first, k.second, v.sortedByDescending { it.at }) }
+        .sortedWith(compareByDescending<Station> { it.waiting > 0 }.thenByDescending { it.items.maxOfOrNull { p -> p.at } ?: 0L })
+
+    /** 标记已取走；同一件重复标记保留第一次的时间。 */
+    fun pick(list: List<PickupCode>, id: Long, now: Long): List<PickupCode> = list.map {
+        if (it.id == id && !it.picked) it.copy(pickedAt = now) else it
+    }
+
+    /** 点「取件码通知」里的已取走时可用的简短标记：只认未取那件。 */
+    fun unlock(list: List<PickupCode>, pickId: Long): List<PickupCode> = list.filterNot { it.id == pickId }
 }

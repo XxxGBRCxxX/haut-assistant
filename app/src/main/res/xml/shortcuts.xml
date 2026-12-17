@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="today"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_today"
+        android:shortcutLongLabel="@string/shortcut_today_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="haut://today"
+            android:targetClass="com.haut.assistant.MainActivity"
+            android:targetPackage="com.haut.assistant" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="freeroom"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_freeroom"
+        android:shortcutLongLabel="@string/shortcut_freeroom_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="haut://freeroom"
+            android:targetClass="com.haut.assistant.MainActivity"
+            android:targetPackage="com.haut.assistant" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="pickup"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_pickup"
+        android:shortcutLongLabel="@string/shortcut_pickup_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="haut://pickup"
+            android:targetClass="com.haut.assistant.MainActivity"
+            android:targetPackage="com.haut.assistant" />
+    </shortcut>
+</shortcuts>

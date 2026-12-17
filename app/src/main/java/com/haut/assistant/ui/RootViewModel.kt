@@ -44,6 +44,8 @@ import java.time.ZoneId
  * 真过期了会由第一次业务请求的 `NeedLogin` 把人引到登录页（[onNeedLogin]）。
  */
 class RootViewModel(app: Application) : AndroidViewModel(app) {
+    /** 水电页快捷入口；集中在这里，避免更多页同一路由被重复登记。 */
+    fun openUtilities() { nav.push(Route.Utilities) }
 
     // 存的是 Application 上下文（AndroidViewModel 本来就是这么用的），不是 Activity
     @SuppressLint("StaticFieldLeak")
@@ -825,9 +827,13 @@ class RootViewModel(app: Application) : AndroidViewModel(app) {
             com.haut.assistant.OpenRoute.RUNDATA -> nav.push(Route.RunData)
             com.haut.assistant.OpenRoute.PANGGUAI -> nav.push(Route.Pangguai)
             "utilities" -> nav.push(Route.Utilities)
+            "today" -> nav.push(Route.Today)
+            "examcenter" -> nav.push(Route.ExamCenter)
+            "freeroom" -> nav.push(Route.FreeRoom)
+            "pickup" -> nav.push(Route.PickupIdentity)
             com.haut.assistant.OpenRoute.DOWNLOADER -> nav.push(Route.Downloader)
             "xxt" -> nav.switchTab(Route.Xxt)
-            "ai" -> nav.push(Route.AiChat)
+            "ai" -> nav.switchTab(Route.AiChat)
             // 场地预约（2026-12-08）：计划页 / 直接落到官方预约页
             com.haut.assistant.OpenRoute.RESERVE -> nav.push(Route.Reserve)
             com.haut.assistant.OpenRoute.SPORTS -> nav.push(Route.WebEmbed("sports"))

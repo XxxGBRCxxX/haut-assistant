@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.haut.assistant.ui
+import com.haut.assistant.ui.common.FirstRunNotice
 
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -121,6 +122,7 @@ private data class XxtAct(
 
 @Composable
 fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
+    FirstRunNotice("xxt_sign")
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val api = remember { XxtApi() }

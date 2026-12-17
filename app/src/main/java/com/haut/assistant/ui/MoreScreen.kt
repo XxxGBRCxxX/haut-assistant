@@ -68,6 +68,7 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -205,6 +206,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.Favorite, "刷浏览", "贴链接、设目标，匿名上报；不登录也不装狐友") { nav.push(Route.Huyou) }
         ),
         "学习通" to listOf(
+            Entry(Icons.Filled.School, "打开学习通 App", "直接跳到学习通；没装就打开官方网页") { openAppOrWeb(ctx, "com.chaoxing.mobile", "https://i.chaoxing.com") },
             Entry(Icons.Filled.School, "签到", "填活动 id 与经纬度直接签") { nav.push(Route.Xxt) },
             Entry(Icons.Filled.Assignment, "待办与成绩", "作业 / 考试 / 成绩，只读") { nav.push(Route.XxtWork) },
             Entry(Icons.Filled.MenuBook, "我的课程", "课程列表 + 官方章节页，只读") { nav.push(Route.XxtCourses) }
@@ -218,9 +220,11 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         ),
         "快递物流" to listOf(
             Entry(Icons.Filled.Home, "快递查询", "免 key 单号查轨迹；短信识别取件码 / 出库码，一键大图") { nav.push(Route.Express) },
+            Entry(Icons.Filled.Home, "菜鸟身份码 / 取件码", "登录淘宝后只读读取；身份码二维码与驿站取件码") { nav.push(Route.PickupIdentity) },
             Entry(Icons.Filled.Fastfood, "外卖跟进", "美团 / 饿了么 / 京东外卖：短信识别预计时间、取餐地点与骑手") { nav.push(Route.Takeout) }
         ),
         "在线学习" to listOf(
+            Entry(Icons.Filled.MenuBook, "打开 iTEST 网页", "直接跳到 iTEST 官方网页，登录后可查考试") { openAppOrWeb(ctx, "cn.unipus.itest", "https://itestcloud.unipus.cn") },
             Entry(Icons.Filled.School, "iTEST 学习", "原生登录，只读考试待办与练习概览") { nav.push(Route.Itest) }
         ),
         "胖乖生活" to listOf(
@@ -250,6 +254,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         ),
         "学生事务" to listOf(
             Entry(Icons.Filled.School, "教务", "成绩、信息、页面与校历都从这儿进") { nav.push(Route.Jw) },
+            Entry(Icons.Filled.School, "学信网学籍学历", "官方网页查学籍、学历与在线验证报告") { nav.push(Route.Chsi) },
             Entry(Icons.Filled.Description, "教务里的页面", "十六个页面，原文照搬") { nav.push(Route.InfoList) },
             Entry(Icons.Filled.List, "教务菜单", "教务左栏那张菜单") { nav.push(Route.JwMenu) },
             Entry(Icons.Filled.Face, "我的信息", "学籍、班级与照片") { nav.push(Route.ProfileDetail) },
@@ -263,6 +268,9 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.Warning, "违纪查询", "有没有记录、处理到哪一步") {
                 nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.DISCIPLINE.key))
             },
+            Entry(Icons.Filled.EventNote, "请假", "看审批进度；提交在学校系统里完成") {
+                nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.LEAVE.key))
+            }
         ),
         "工大 AI" to listOf(
             Entry(Icons.Filled.Videocam, "视频通话", "对着镜头问，能共享屏幕、也能只说话") { nav.push(Route.Call) },
@@ -270,16 +278,14 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         ),
         "校园资讯 · 机器人" to listOf(
             Entry(Icons.Filled.WbSunny, "河工大新闻（QQBot）", "两个校区天气 + 官网新闻与教务通知，公开来源与 QQBot 一致") { nav.push(Route.NewsWeather) },
-            Entry(Icons.Filled.Call, "常用电话", "紧急与校内部门，点一下进拨号盘") { nav.push(Route.PhoneBook) },
             Entry(Icons.Filled.Place, "校园地图", "学校自己的地图站") { nav.push(Route.CampusMap) },
-            Entry(Icons.Filled.EventNote, "请假", "看审批进度；提交在学校系统里完成") {
-                nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.LEAVE.key))
-            }
         ),
         "日程与规划" to listOf(
             Entry(Icons.Filled.WbSunny, "今天怎么过", "今日课表、临期 DDL 与消息合成一条时间线") { nav.push(Route.Today) },
             Entry(Icons.Filled.Favorite, "体测中心", "看校园跑次数，手动录入体测 7 项得分并计算总分") { nav.push(Route.Fitness) },
             Entry(Icons.Filled.Event, "DDL 中心", "跨平台截止事项、手动 DDL 与学习平台待办（只读）") { nav.push(Route.DdlCenter) },
+            Entry(Icons.Filled.School, "考试中心", "本机考试缓存、倒计时与手动考试提醒") { nav.push(Route.ExamCenter) },
+            Entry(Icons.Filled.Share, "脱敏分享", "把课表、考试与 DDL 整理成文本分享；分享前隐藏账号与手机号") { nav.push(Route.Share) },
         ),
         "跨平台通用" to listOf(
             Entry(Icons.Filled.VpnKey, "统一登录", "一张表登多个平台：教务 / 学习通 / 闪动 / 胖乖") { nav.push(Route.UnifiedLogin) },
@@ -287,7 +293,6 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.Key, "平台凭证", "胖乖 / 闪动 / 完美校园的 token") { nav.push(Route.PlatformCred) },
             Entry(Icons.Filled.Download, "下载器", "多线程分段下载、任务进度与系统下载记录") { nav.push(Route.Downloader) },
             Entry(Icons.Filled.Lock, "全部文件访问", "系统设置引导 + 相册权限") { nav.push(Route.AllFiles) },
-            Entry(Icons.Filled.Dashboard, "仪表盘", "校园网、电费、考试、天气一次查完") { nav.push(Route.Dashboard) },
             Entry(Icons.Filled.Wifi, "校园网一键连接", "用已存账号登录学校深澜门户") { nav.push(Route.CampusNet) },
             Entry(Icons.Filled.Apps, "校内应用", "学校那些系统与网站") { nav.push(Route.SchoolApps) },
             Entry(Icons.Filled.List, "校内网页", "学工 4 页、教务 10 页、超星场地按系统摆开") {
@@ -426,6 +431,15 @@ private const val MORE_TITLE = "校园"
  * 以前这里是底部三格 `NavigationBar`（功能 / 账号 / 设置），还得算计"谁出系统手势条内边距"；
  * 挪到顶部后这两件事都不存在了 —— 底部内边距只由主栏负责。
  */
+private fun openAppOrWeb(ctx: android.content.Context, pkg: String, url: String) {
+    val launch = ctx.packageManager.getLaunchIntentForPackage(pkg)
+    if (launch != null) {
+        ctx.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    } else {
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
 @Composable
 private fun MoreSubBar(selected: Int, onPick: (Int) -> Unit) {
     com.haut.assistant.ui.common.TopTabBar(
@@ -502,7 +516,10 @@ private fun GroupList(groups: List<Pair<String, List<Entry>>>, vm: RootViewModel
         wanxiao = Prefs.wanxiaoSid(ctx),
         pang = pang
     )
-    for ((title, entries) in groups) {
+    QuickDataWidgets(onOpenUtilities = { vm.openUtilities() })
+    val order = listOf("快递物流", "学习通", "在线学习", "闪动校园", "完美校园", "胖乖生活", "学习资源", "第二课堂", "场地与预约", "图书馆", "学生事务", "日程与规划", "校园资讯 · 机器人", "工大 AI", "狐友", "跨平台通用")
+    val ordered = groups.sortedBy { val i = order.indexOf(it.first); if (i < 0) order.size else i }
+    for ((title, entries) in ordered) {
         if (entries.isEmpty()) continue
         val badge = MoreGroupStatus.badge(title, snap)
         Group(

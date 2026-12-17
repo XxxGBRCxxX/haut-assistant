@@ -1,6 +1,9 @@
 package com.haut.assistant.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -27,10 +30,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
@@ -123,6 +130,7 @@ fun ExpressScreen(vm: RootViewModel) {
     var pickupNote by remember { mutableStateOf("") }
     var pickupProblem by remember { mutableStateOf("") }
     var bigPickup by remember { mutableStateOf<PickupCode?>(null) }
+    var showPicked by remember { mutableStateOf(false) }
     var smsMsg by remember { mutableStateOf("") }
     var scanningSms by remember { mutableStateOf(false) }
 
@@ -260,12 +268,50 @@ fun ExpressScreen(vm: RootViewModel) {
                 if (pickups.isEmpty()) {
                     ExpressEmptyPickup(showAddPickup)
                 } else {
-                    pickups.forEach { p ->
-                        PickupCard(
-                            p = p,
-                            onOpen = { bigPickup = p },
-                            onDelete = { pickups = PickupStore.remove(ctx, p.id) }
-                        )
+                    val waiting = pickups.count { !it.picked }
+                    val pickedCount = pickups.size - waiting
+                    Text(
+                        if (waiting == 0) "都取走了，共 $pickedCount 件" else "待取 $waiting 件 · 已取 $pickedCount 件 · 按驿站合并展示",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    PickupCore.stations(pickups).forEach { st ->
+                        val visible = if (showPicked) st.items else st.items.filter { !it.picked }
+                        if (visible.isNotEmpty()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    st.provider,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    if (st.waiting > 0) "${st.waiting} 件待取" else "已取完",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (st.waiting > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (st.location.isNotBlank()) {
+                                Text(
+                                    st.location,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            visible.forEach { p ->
+                                PickupCard(
+                                    p = p,
+                                    onOpen = { bigPickup = p },
+                                    onPick = { pickups = PickupStore.markPicked(ctx, p.id) },
+                                    onDelete = { pickups = PickupStore.remove(ctx, p.id) }
+                                )
+                            }
+                        }
+                    }
+                    if (pickedCount > 0) {
+                        TextButton(onClick = { showPicked = !showPicked }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (showPicked) "收起已取走的 $pickedCount 件" else "查看已取走的 $pickedCount 件")
+                        }
                     }
                 }
 
@@ -302,7 +348,18 @@ fun ExpressScreen(vm: RootViewModel) {
             }
         }
     }
-    bigPickup?.let { p -> PickupBigDialog(p = p, onDismiss = { bigPickup = null }) }
+    bigPickup?.let { p ->
+        val current = pickups.firstOrNull { it.id == p.id } ?: p
+        PickupBigDialog(
+            p = current,
+            onDismiss = { bigPickup = null },
+            onCopied = { msg -> smsMsg = msg },
+            onPicked = {
+                pickups = PickupStore.markPicked(ctx, p.id)
+                bigPickup = null
+            }
+        )
+    }
 }
 
 @Composable
@@ -624,18 +681,17 @@ private fun SmsScanCard(scanning: Boolean, message: String, onScan: () -> Unit) 
 }
 
 @Composable
-private fun PickupCard(p: PickupCode, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun PickupCard(p: PickupCode, onOpen: () -> Unit, onPick: () -> Unit, onDelete: () -> Unit) {
     GdInfoCard(onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ExpressIconTile(Icons.Filled.QrCode2)
+            ExpressIconTile(Icons.Filled.QrCode2, if (p.picked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    p.provider,
+                    if (p.picked) "已取走" else "待取",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = if (p.picked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
                 )
                 Text(
                     timeText(p.at),
@@ -668,17 +724,13 @@ private fun PickupCard(p: PickupCode, onOpen: () -> Unit, onDelete: () -> Unit) 
                 style = MaterialTheme.typography.headlineSmall,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (p.picked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        if (p.location.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(p.location, style = MaterialTheme.typography.bodyMedium)
-        }
         if (p.note.isNotBlank()) {
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 p.note,
                 style = MaterialTheme.typography.bodySmall,
@@ -686,6 +738,9 @@ private fun PickupCard(p: PickupCode, onOpen: () -> Unit, onDelete: () -> Unit) 
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!p.picked) {
+                TextButton(onClick = onPick) { Text("已取走") }
+            }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onDelete) { Text("删除") }
         }
@@ -693,7 +748,18 @@ private fun PickupCard(p: PickupCode, onOpen: () -> Unit, onDelete: () -> Unit) 
 }
 
 @Composable
-private fun PickupBigDialog(p: PickupCode, onDismiss: () -> Unit) {
+private fun PickupBigDialog(
+    p: PickupCode,
+    onDismiss: () -> Unit,
+    onCopied: (String) -> Unit,
+    onPicked: () -> Unit
+) {
+    val ctx = LocalContext.current
+    fun copy(text: String) {
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText("取件码", text))
+        onCopied("已复制取件码")
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -717,7 +783,7 @@ private fun PickupBigDialog(p: PickupCode, onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
-                            p.provider,
+                            if (p.picked) p.provider + " · 已取走" else p.provider,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
@@ -725,17 +791,20 @@ private fun PickupBigDialog(p: PickupCode, onDismiss: () -> Unit) {
                         )
                     }
                     Spacer(Modifier.height(28.dp))
-                    Text(
-                        p.code,
-                        fontSize = size,
-                        lineHeight = (size.value * 1.15f).sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center,
-                        maxLines = if (oneLine) 1 else 3
-                    )
-                    Spacer(Modifier.height(28.dp))
+                    // 长按可选中并复制取件码；点空白处仍可关闭大图
+                    SelectionContainer {
+                        Text(
+                            p.code,
+                            fontSize = size,
+                            lineHeight = (size.value * 1.15f).sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center,
+                            maxLines = if (oneLine) 1 else 3
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
                     if (p.location.isNotBlank()) {
                         Text(p.location, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(8.dp))
@@ -748,9 +817,30 @@ private fun PickupBigDialog(p: PickupCode, onDismiss: () -> Unit) {
                             textAlign = TextAlign.Center
                         )
                     }
-                    Spacer(Modifier.height(36.dp))
+                    Spacer(Modifier.height(28.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = { copy(p.code) },
+                            shape = RoundedCornerShape(GdLook.RadiusSection)
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("复制取件码")
+                        }
+                        if (!p.picked) {
+                            Button(
+                                onClick = onPicked,
+                                shape = RoundedCornerShape(GdLook.RadiusSection)
+                            ) {
+                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("已取走")
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
                     Text(
-                        "轻触任意位置关闭",
+                        "长按取件码可选中复制 · 点空白处关闭",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

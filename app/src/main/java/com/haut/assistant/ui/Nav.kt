@@ -130,6 +130,8 @@ sealed interface Route {
     /** 校园网一键连接（深澜门户真实登录；只在校园网内可达）。 */
     data object Fitness : Route
     data object DdlCenter : Route
+    data object ExamCenter : Route
+    data object Share : Route
     data object Today : Route
 
     data object CampusNet : Route
@@ -350,6 +352,10 @@ sealed interface Route {
 
     /** 外卖跟进（2026-12-17）：美团 / 饿了么 / 京东外卖的短信状态与本机记录。 */
     data object Takeout : Route
+
+    /** 学信网（学籍 / 学历），官方网页内嵌。 */
+    data object Chsi : Route
+    data object PickupIdentity : Route
 
     /** iTEST 只读仪表盘：原生登录、考试待办汇总，不代做、不提交。 */
     data object Itest : Route

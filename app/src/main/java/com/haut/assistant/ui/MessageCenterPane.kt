@@ -27,6 +27,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -237,6 +238,8 @@ fun MessageCenterPane(
             var quiet by remember { mutableStateOf(base.quietEnabled) }
             var start by remember { mutableStateOf(base.quietStart) }
             var end by remember { mutableStateOf(base.quietEnd) }
+            var words by remember { mutableStateOf(base.extraWords.joinToString("、")) }
+            var muteLow by remember { mutableStateOf(base.muteLow) }
             AlertDialog(
                 onDismissRequest = { rulesOpen = false },
                 title = { Text("消息规则") },
@@ -254,11 +257,24 @@ fun MessageCenterPane(
                             TextButton(onClick = { start = 23 * 60; end = 7 * 60 }) { Text("23-07") }
                             TextButton(onClick = { start = 0; end = 6 * 60 }) { Text("00-06") }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = words,
+                            onValueChange = { words = it.take(160) },
+                            label = { Text("额外高优先级关键词") },
+                            placeholder = { Text("例如：图书馆、停电，用顿号隔开") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("低优先级只进收件箱", modifier = Modifier.weight(1f))
+                            Switch(checked = muteLow, onCheckedChange = { muteLow = it })
+                        }
                     }
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        MessageStore.setRules(ctx, MessageRules.Config(quiet, start, end))
+                        MessageStore.setRules(ctx, MessageRules.Config(quiet, start, end, MessageRules.splitWords(words), muteLow))
                         rulesOpen = false
                     }) { Text("保存") }
                 },

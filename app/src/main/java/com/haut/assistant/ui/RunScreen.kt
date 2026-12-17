@@ -1,4 +1,5 @@
 package com.haut.assistant.ui
+import com.haut.assistant.ui.common.FirstRunNotice
 
 import android.annotation.SuppressLint
 import com.haut.assistant.ui.common.GdSwitch
@@ -111,6 +112,7 @@ import androidx.compose.foundation.horizontalScroll
 // 这一页要显示本机 android_id 给用户核对（也是 DeviceId 的输入），见 DeviceId 的说明
 @SuppressLint("HardwareIds")
 fun RunScreen(onBack: () -> Unit) {
+    FirstRunNotice("auto_run")
     val ctx = LocalContext.current
     // SdApi 拿不到 Context：把应用上下文挂给 SdProfile，读伪造身份用
     com.haut.assistant.run.SdProfile.attach(ctx)

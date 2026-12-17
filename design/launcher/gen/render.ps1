@@ -3,7 +3,7 @@
   render.ps1 -- 河工大小助手图标资源包：把 src 下的 SVG 栅格化成全部 PNG。
 
   用法（本机没有 magick / sharp，用的是工程里既有的那条路：headless Chrome/Edge）：
-    pwsh -File "./haut-assistant\design\launcher\gen\render.ps1"
+    pwsh -File "D:\DeepSeek Works\haut-assistant\design\launcher\gen\render.ps1"
 
   渲染器探测顺序（谁在就用谁）：
     1. C:\Program Files\Google\Chrome\Application\chrome.exe          headless 截图
@@ -165,7 +165,7 @@ Render 'logo-mono-white.svg'    (Join-Path $pngDir 'logo-mono-white-512.png')   
 # ---------- 4. 交给 Pillow：favicon.ico + 预览图 + 核对 ----------
 Write-Host ''
 Write-Host '== post.py（favicon.ico / 预览图 / 核对） =='
-$py = '%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
+$py = 'C:\Users\xxxgb\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
 if (-not (Test-Path -LiteralPath $py)) { $py = 'python' }
 & $py (Join-Path $gen 'post.py')
 if ($LASTEXITCODE -ne 0) { $script:failed++ }

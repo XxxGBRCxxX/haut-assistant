@@ -393,6 +393,29 @@ fun ProfileScreen(vm: RootViewModel) {
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
+            val termEnd = remember(accountId) { Prefs.termEndOf(runCtx, accountId) }
+            val termClock = remember(semester.startDate, termEnd) {
+                com.haut.assistant.xueshi.XsTerm.dayClock(semester.startDate, termEnd)
+            }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                if (termClock != null) {
+                    ProgressCard(
+                        title = "学期进度",
+                        progressText = "第 ${termClock.dayIndex} 天 / 共 ${termClock.totalDays} 天",
+                        detail = "已过 ${termClock.percent}%，还剩 ${termClock.remainingDays} 天",
+                        percent = termClock.percent
+                    )
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text("学期进度", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("还不知道哪天开学，去课表页或校历页设置学期起始。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
             Card(modifier = Modifier.fillMaxWidth()) {
                 val rp = runProgress
                 if (rp != null) {

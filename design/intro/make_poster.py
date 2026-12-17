@@ -18,7 +18,7 @@
 重新生成（PowerShell；本机那套带 Pillow 的 Python）：
 
     $py = "$env:USERPROFILE\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe"
-    & $py (Join-Path $PSScriptRoot "make_poster.py")
+    & $py "D:\\DeepSeek Works\\haut-assistant\\design\\intro\\make_poster.py"
 
 不需要任何参数：输出固定写在本脚本旁边，版本号自动从 app/build.gradle 里读。
 字体：微软雅黑（C:\\Windows\\Fonts\\msyh.ttc / msyhbd.ttc），emoji 用 Segoe UI Emoji。

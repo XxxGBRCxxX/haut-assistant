@@ -323,7 +323,7 @@ fun SettingsScreen(
                     GdLinkRow(
                         title = "工大 AI",
                         value = "模式 / 三档权限 / 免授权 / 无障碍自检",
-                        onClick = { vm.nav.push(Route.AiChat) }
+                        onClick = { vm.nav.switchTab(Route.AiChat) }
                     )
                 }
 

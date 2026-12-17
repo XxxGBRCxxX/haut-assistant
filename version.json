@@ -1,10 +1,17 @@
 {
-  "name": "Alpha 9.78.30",
-  "version": "9.78.30",
-  "label": "Alpha 9.78.30",
-  "build": "593",
+  "name": "Alpha 9.78.33",
+  "version": "9.78.33",
+  "label": "Alpha 9.78.33",
+  "build": "596",
   "dist": {
-    "file": "dist/haut-assistant-9.78.30.apk",
-    "bytes": 28988655
-  }
+    "file": "dist/haut-assistant-9.78.33.apk",
+    "bytes": 29191231
+  },
+  "versionName": "Alpha 9.78.33",
+  "versionCode": 596,
+  "notes": [
+    "学习通按课程成绩与待办",
+    "数据中心趋势与学期进度",
+    "首次使用提示与构建修复"
+  ]
 }
