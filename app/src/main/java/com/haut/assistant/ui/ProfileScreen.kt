@@ -79,6 +79,9 @@ import com.haut.assistant.data.model.Semester
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.data.repo.GpaStat
 import com.haut.assistant.net.NetResult
+import com.haut.assistant.notify.MessageFeed
+import com.haut.assistant.notify.MessageStore
+import com.haut.assistant.planner.DdlStore
 import com.haut.assistant.net.ZfHttp
 import com.haut.assistant.net.api.InfoApi
 import com.haut.assistant.net.api.InfoPages
@@ -86,6 +89,7 @@ import com.haut.assistant.lib.LibAutoLogin
 import com.haut.assistant.lib.PlatformLoginText
 import com.haut.assistant.lib.WebVpn
 import com.haut.assistant.ui.common.GdEmpty
+import com.haut.assistant.ui.common.GdInfoCard
 import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.ui.common.GdSection
 import com.haut.assistant.ui.common.gdPressable
@@ -119,6 +123,10 @@ fun ProfileScreen(vm: RootViewModel) {
     // 消息中心（2026-12-14 用户要求：铃铛从 AI 页挪到这一页右上角）
     val msgCtx = LocalContext.current
     var showMsgs by remember { mutableStateOf(false) }
+    var brief by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(accountId) {
+        brief = withContext(Dispatchers.IO) { profileBrief(msgCtx) }
+    }
     val act = msgCtx as? com.haut.assistant.MainActivity
     androidx.compose.runtime.LaunchedEffect(act?.openMessages) {
         if (act?.openMessages == true) {
@@ -285,6 +293,51 @@ fun ProfileScreen(vm: RootViewModel) {
                 onSwitch = { showAccounts = true },
                 onOpen = { nav.push(Route.ProfileDetail) }
             )
+
+            // 统一登录入口（用户 2026-12-17 要求）：个人页只摆信息卡片，不放功能宫格；
+            // 这一张卡把八个平台的登录结果和「统一登录 / 登录状态管理」入口收在同一处。
+            GdInfoCard(onClick = { nav.push(Route.UnifiedLogin) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("统一登录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (probeBusy) "正在询问平台登录状态…" else PlatformLoginText.row(jwcLevel, probeOpac, probeWslib),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(Icons.Filled.ChevronRight, contentDescription = "打开统一登录", tint = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "教务、学习通、闪动、图书馆、智慧空间、ITEST、工大 AI 一次登录；学习通 / ITEST 只读提醒。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (libNote.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(libNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { nav.push(Route.UnifiedLogin) }) { Text("统一登录 / 全平台") }
+                    OutlinedButton(onClick = { nav.push(Route.PlatformStatus) }) { Text("登录状态") }
+                }
+            }
+
+            // 信息速览：只读展示本机已有的消息与 DDL，不放快捷入口。
+            GdInfoCard {
+                Text("信息速览", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(6.dp))
+                val lines = brief
+                if (lines == null) Text("正在读取本机消息与 DDL…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (lines.isEmpty()) Text("本机还没有可展示的信息。快递、外卖、学习通与电费消息到达后会显示在这里。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else lines.forEach { line ->
+                    Text("· $line", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(3.dp))
+                }
+            }
 
             // 「全部功能」那张卡在 2026-12-10 撤掉了：底栏已经有「校园」这一格，
             // 它进的就是同一页（MoreScreen），同一个去处两个入口只会让人犹豫点哪个。
@@ -1163,4 +1216,27 @@ private fun ExamCountdownCard(accountId: Long, onOpen: () -> Unit) {
             }
         }
     }
+}
+
+
+/** 我的页信息速览：只读消息中心与本机 DDL，不发起网络请求。 */
+private fun profileBrief(ctx: Context): List<String> {
+    val out = ArrayList<String>()
+    val msgs = runCatching { MessageStore.list(ctx) }.getOrDefault(emptyList())
+    fun line(kind: MessageFeed.Kind, label: String) {
+        val list = msgs.filter { it.kind == kind }
+        val unread = list.count { !it.read }
+        val latest = list.firstOrNull()
+        if (latest == null) out.add(label + "：暂无记录")
+        else out.add(label + "：" + (if (unread > 0) "未读 $unread 条，" else "") + latest.headline)
+    }
+    line(MessageFeed.Kind.XXT, "学习通通知")
+    line(MessageFeed.Kind.EXPRESS, "最新快递")
+    line(MessageFeed.Kind.TAKEOUT, "最新外卖")
+    line(MessageFeed.Kind.UTILITY, "宿舍电费")
+    val ddls = runCatching { DdlStore.list(ctx) }.getOrDefault(emptyList()).filter { !it.done }
+    val near = ddls.filter { it.dueAt != null }.minByOrNull { it.dueAt ?: Long.MAX_VALUE } ?: ddls.firstOrNull()
+    if (near == null) out.add("DDL：暂无待办")
+    else out.add("最近 DDL：" + near.title + "（" + com.haut.assistant.planner.Deadlines.dueText(near) + "）")
+    return out
 }

@@ -20,7 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haut.assistant.notify.MessageFeed
+import com.haut.assistant.notify.MessageRules
 import com.haut.assistant.notify.MessageStore
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -67,6 +70,7 @@ fun MessageCenterPane(
     // 记住版本号：MessageStore 里新来一条就会 +1，这里据此重读
     val ver by MessageStore.versionState
     var filter by remember { mutableStateOf<MessageFeed.Kind?>(null) }
+    var rulesOpen by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<Long?>(null) }
     val all = remember(ver) { MessageStore.list(ctx) }
     val rows = remember(all, filter) { MessageFeed.filter(all, filter) }
@@ -99,6 +103,7 @@ fun MessageCenterPane(
                     MessageStore.clear(ctx)
                     open = null
                 }) { Text("清空") }
+                TextButton(onClick = { rulesOpen = true }) { Text("规则") }
                 TextButton(onClick = onClose) { Text("关闭") }
             }
 
@@ -226,6 +231,39 @@ fun MessageCenterPane(
                     }
                 }
             }
+        }
+        if (rulesOpen) {
+            val base = remember { MessageStore.rules(ctx) }
+            var quiet by remember { mutableStateOf(base.quietEnabled) }
+            var start by remember { mutableStateOf(base.quietStart) }
+            var end by remember { mutableStateOf(base.quietEnd) }
+            AlertDialog(
+                onDismissRequest = { rulesOpen = false },
+                title = { Text("消息规则") },
+                text = {
+                    Column {
+                        Text("高优先级（取件码/出库码、外卖即将送达、电费欠费）即使在免打扰时段也会提醒；其他消息只写入收件箱，不弹系统通知。")
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("开启免打扰", modifier = Modifier.weight(1f))
+                            Switch(checked = quiet, onCheckedChange = { quiet = it })
+                        }
+                        Text("当前时段：${MessageRules.clock(start)} - ${MessageRules.clock(end)}")
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { start = 22 * 60; end = 7 * 60 }) { Text("22-07") }
+                            TextButton(onClick = { start = 23 * 60; end = 7 * 60 }) { Text("23-07") }
+                            TextButton(onClick = { start = 0; end = 6 * 60 }) { Text("00-06") }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        MessageStore.setRules(ctx, MessageRules.Config(quiet, start, end))
+                        rulesOpen = false
+                    }) { Text("保存") }
+                },
+                dismissButton = { TextButton(onClick = { rulesOpen = false }) { Text("取消") } }
+            )
         }
     }
 }

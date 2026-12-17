@@ -11,8 +11,7 @@ import com.haut.assistant.xxt.XxtAccountStore
 /**
  * 仪表盘上的学习平台只读一屏。
  *
- * 四个平台各自独立：一个没登录不拖累另外三个；拿不到就照实写原因，
- * 没接入的 iTEST 直说「暂未接入」，绝不拿演示数据充数。
+ * 三个平台（学习通 / 闪动校园 / iTEST）各自独立：一个没登录不拖累另外两个，拿不到就照实写原因。
  * 这些方法会发网，调用方放到 IO 线程。
  */
 data class StudyCard(
@@ -25,7 +24,7 @@ data class StudyCard(
 
 object StudyReadOnly {
 
-    fun load(ctx: Context): List<StudyCard> = listOf(xxt(ctx), shandong(ctx), unipus(ctx), itest(ctx))
+    fun load(ctx: Context): List<StudyCard> = listOf(xxt(ctx), shandong(ctx), itest(ctx))
 
     private fun xxt(ctx: Context): StudyCard {
         val acc = XxtAccountStore.list(ctx).firstOrNull { XxtAccountStore.session(ctx, it.uname) != null }
@@ -76,22 +75,6 @@ object StudyReadOnly {
                 true
             )
             else -> StudyCard("闪动校园", "这次没拉到", listOf(r.message("跑步状态没拉到")), false, r is NetResult.NeedLogin)
-        }
-    }
-
-    private fun unipus(ctx: Context): StudyCard {
-        val api = UnipusApi(ctx)
-        val id = api.savedResourceId()
-        if (id.isBlank()) {
-            return StudyCard("U校园", "还没选课程", listOf("先在「U校园课程」里打开一门课，这里才有只读数据。"), false, true)
-        }
-        return when (val r = api.courses(id)) {
-            is NetResult.Ok -> {
-                if (r.data.isEmpty()) StudyCard("U校园", "没有课程", listOf("平台对这门课返回了空列表。"), true)
-                else StudyCard("U校园", "${r.data.size} 门课程",
-                    r.data.take(3).map { it.line } + "只读：平台给什么就显示什么", true)
-            }
-            else -> StudyCard("U校园", "这次没拉到", listOf(r.message("课程列表没拉到")), false, r is NetResult.NeedLogin)
         }
     }
 

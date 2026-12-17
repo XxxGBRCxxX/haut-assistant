@@ -127,6 +127,13 @@ sealed interface Route {
     /** 仪表盘（2026-11-30）：一键查校园网/电费/考试/天气。 */
     data object Dashboard : Route
 
+    /** 校园网一键连接（深澜门户真实登录；只在校园网内可达）。 */
+    data object Fitness : Route
+    data object DdlCenter : Route
+    data object Today : Route
+
+    data object CampusNet : Route
+
     /** 学习通待办（2026-11-30）：作业 / 考试 / 成绩，只读。 */
     data object XxtWork : Route
 
@@ -163,12 +170,6 @@ sealed interface Route {
     /** 校内网页总入口：学工 / 教务 / 超星场地按系统分块。 */
     data object SchoolWeb : Route
 
-    /**
-     * U校园课程列表（2026-12-14）：原生读 `courseList`，一门课一行。
-     *
-     * 入口在「校内网页 → 学习平台」那组的下方。只有列表，不代做、不提交。
-     */
-    data object UnipusCourses : Route
 
     /**
      * 协议与端点（2026-12-14，Alpha 9.78.13）：各平台每条接口的验证状态与依据。
@@ -228,9 +229,7 @@ sealed interface Route {
 
     data object A11yCheck : Route
 
-
     data object Accounts : Route
-
 
     data object Settings : Tab
 
@@ -356,6 +355,9 @@ sealed interface Route {
     data object Itest : Route
 
     data object Huyou : Route
+
+    /** 狐友今日热门：免登录只读热门圈子动态。 */
+    data object HuyouHot : Route
 
     /**
      * 「校内检索」（2026-12-13）：本机索引 + 本机搜索，不再跳浏览器。

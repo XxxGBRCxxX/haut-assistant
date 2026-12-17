@@ -145,6 +145,11 @@ object XgxtWjcf {
             val row = rowOf(o) ?: continue
             rows += row
         }
+        // 学校回的是「有记录」，但每一条的字段都认不出来 —— 不能报成「没有违纪记录」。
+        // 空数组才是真的空：那次学号实测回的就是 []。
+        if (arr.length() > 0 && rows.isEmpty()) {
+            return Result.Failed("学校系统说成功，回了 " + arr.length() + " 条记录，但字段名全认不出来（可能学校改了字段）")
+        }
         if (rows.isEmpty()) return Result.Empty()
         return Result.Ok(rows)
     }

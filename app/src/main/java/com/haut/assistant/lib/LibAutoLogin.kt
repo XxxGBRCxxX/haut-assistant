@@ -77,7 +77,13 @@ object LibAutoLogin {
      * 每成功一个就 `persist` 一次：图书馆的登录态是 token 与 Cookie，落盘之后
      * 冷启动不用再登（`LibClients.persist` 的 KDoc）。
      */
-    suspend fun run(lib: LibClients, accountId: Long, studentNo: String, password: String): Outcome {
+    suspend fun run(
+        lib: LibClients,
+        accountId: Long,
+        studentNo: String,
+        password: String,
+        wslibPassword: String = password
+    ): Outcome {
         val no = studentNo.trim()
         if (no.isBlank() || password.isEmpty()) {
             return Outcome(null, NetResult.Rejected(0, "没有学号或密码，这次没登图书馆那两个平台"))
@@ -89,7 +95,9 @@ object LibAutoLogin {
         }
         if (opac is LibCas.Outcome.Ok) withContext(Dispatchers.IO) { lib.persist(accountId) }
 
-        val wslib = withContext(Dispatchers.IO) { loginWslib(lib, no, password) }
+        // 智慧空间允许使用它自己那一份密码；留空时沿用旧行为，回退到图书馆密码。
+        val wsPass = wslibPassword.ifBlank { password }
+        val wslib = withContext(Dispatchers.IO) { loginWslib(lib, no, wsPass) }
         if (wslib is NetResult.Ok) withContext(Dispatchers.IO) { lib.persist(accountId) }
 
         return Outcome(opac, wslib)

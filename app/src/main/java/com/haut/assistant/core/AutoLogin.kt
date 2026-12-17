@@ -88,6 +88,15 @@ object AutoLogin {
             notes.add("闪动校园：没存手机号或密码，跳过")
         }
 
+        // ②b 图书馆 / 智慧空间：账号仍是教务学号，密码分别存在 .lib / .ws
+        runCatching { loginLibraries(ctx, notes) }.onFailure { notes.add("图书馆/智慧空间：自动登录出错 —— " + it.message) }
+
+        // ②c ITEST：用统一登录里保存的手机号和密码；会话仍在就不重复登录
+        runCatching { loginItest(ctx, notes) }.onFailure { notes.add("ITEST：自动登录出错 —— " + it.message) }
+
+        // ②d 工大 AI：只在本机存过 AI 专用密码时尝试；失败不影响其他平台
+        runCatching { loginAi(ctx, notes) }.onFailure { notes.add("工大 AI：自动登录出错 —— " + it.message) }
+
         // ③ 教务（多账号）：密码在保险柜里才登，没存就跳过
         runCatching { loginJw(ctx, notes) }.onFailure { notes.add("教务：自动登录出错 —— " + it.message) }
 
@@ -106,6 +115,79 @@ object AutoLogin {
         return notes
     }
 
+
+
+    /**
+     * 图书馆（OPAC）与智慧空间共用教务学号，密码在统一登录里分别记在
+     * `<学号>.lib` / `<学号>.ws`。两项都尝试一次，结果按平台分别说清楚。
+     */
+    private fun loginLibraries(ctx: Context, notes: MutableList<String>) {
+        val no = runCatching { Prefs.studentNo(ctx) }.getOrDefault("").trim()
+        if (no.isBlank()) {
+            notes.add("图书馆/智慧空间：还没有学号，跳过")
+            return
+        }
+        val libPwd = runCatching { SecureStore.passwordOf(ctx, no + ".lib") }.getOrDefault("")
+        val wsPwd = runCatching { SecureStore.passwordOf(ctx, no + ".ws") }.getOrDefault("")
+        if (libPwd.isBlank() && wsPwd.isBlank()) {
+            notes.add("图书馆/智慧空间：本机没存密码，跳过")
+            return
+        }
+        val outcome = kotlinx.coroutines.runBlocking {
+            com.haut.assistant.lib.LibAutoLogin.run(
+                com.haut.assistant.lib.LibClients(ctx),
+                0L,
+                no,
+                libPwd.ifBlank { wsPwd },
+                wsPwd.ifBlank { libPwd }
+            )
+        }
+        notes.add("图书馆/智慧空间：" + outcome.line())
+    }
+
+    /** ITEST 只读：已有会话就不重复登，登录只用于刷新考试提醒。 */
+    private fun loginItest(ctx: Context, notes: MutableList<String>) {
+        val ph = runCatching { Prefs.loginPhone(ctx) }.getOrDefault("").trim()
+        if (ph.isBlank()) {
+            notes.add("ITEST：没存手机号，跳过")
+            return
+        }
+        val api = com.haut.assistant.platform.ItestApi(ctx)
+        if (runCatching { api.hasSession() }.getOrDefault(false)) {
+            notes.add("ITEST：会话还在，没重复登")
+            return
+        }
+        val pwd = runCatching { SecureStore.passwordOf(ctx, ph + ".itest") }.getOrDefault("")
+        if (pwd.isBlank()) {
+            notes.add("ITEST：本机没存密码，跳过")
+            return
+        }
+        val call = runCatching { api.login(ph, pwd) }
+        val r = call.getOrNull()
+        when {
+            r is NetResult.Ok -> notes.add("ITEST：登录成功，考试提醒已刷新")
+            r is NetResult.NeedLogin -> notes.add("ITEST：没登上 —— " + r.hint)
+            r != null -> notes.add("ITEST：这次没登上 —— " + r.message("未知原因"))
+            else -> notes.add("ITEST：这次没登上 —— " + (call.exceptionOrNull()?.message ?: "未知原因"))
+        }
+    }
+
+    /** 工大 AI 使用独立密码，不能拿教务密码去试。 */
+    private fun loginAi(ctx: Context, notes: MutableList<String>) {
+        val no = runCatching { Prefs.studentNo(ctx) }.getOrDefault("").trim()
+        if (no.isBlank()) {
+            notes.add("工大 AI：还没有学号，跳过")
+            return
+        }
+        val pwd = runCatching { SecureStore.passwordOf(ctx, no + ".ai") }.getOrDefault("")
+        if (pwd.isBlank()) {
+            notes.add("工大 AI：本机没存专用密码，跳过")
+            return
+        }
+        val r = runCatching { com.haut.assistant.ai.AiLogin.login(no, pwd) }
+        val e = r.exceptionOrNull()
+        notes.add(if (r.isSuccess) "工大 AI：登录成功" else "工大 AI：没登上 —— " + (e?.message ?: "未知原因"))
+    }
 
     /**
      * ③ 教务（多账号）：盘上还有 Cookie 就算「会话还在」；没有才用保险柜里的密码重登。

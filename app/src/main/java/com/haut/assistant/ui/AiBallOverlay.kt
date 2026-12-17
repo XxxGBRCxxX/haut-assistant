@@ -340,7 +340,7 @@ fun AiBallOverlay(vm: RootViewModel) {
         if (Prefs.aiWebToken(ctx).isNotBlank()) return false
         val no = Prefs.studentNo(ctx)
         val hasPwd = no.isNotBlank() &&
-            runCatching { SecureStore.passwordOf(ctx, no).isNotBlank() }.getOrDefault(false)
+            runCatching { SecureStore.passwordOf(ctx, no + ".ai").ifBlank { SecureStore.passwordOf(ctx, no) }.isNotBlank() }.getOrDefault(false)
         if (hasPwd) return false
         bubble = ""
         title = ""
@@ -379,9 +379,9 @@ fun AiBallOverlay(vm: RootViewModel) {
             title = "工大 AI"
             bubble = "正在想…"
             val no = Prefs.studentNo(ctx)
-            val pwd = if (no.isNotBlank()) SecureStore.passwordOf(ctx, no) else ""
+            val pwd = if (no.isNotBlank()) SecureStore.passwordOf(ctx, no + ".ai").ifBlank { SecureStore.passwordOf(ctx, no) } else ""
             if (no.isBlank() || pwd.isBlank()) {
-                bubble = "还没登录：先在「我的 → 登录」登一次教务，悬浮球才能用同一套凭据。"
+                bubble = "还没登录：先在「统一登录」填工大 AI 密码（或老版本保存的教务凭据），悬浮球才能登录。"
                 busy = false
                 return@launch
             }

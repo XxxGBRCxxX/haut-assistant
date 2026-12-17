@@ -108,4 +108,45 @@ class HuyouClient {
         }
         sent.get()
     }
+
+    private fun signedGet(path: String, params: Map<String, String>): String {
+        val p = linkedMapOf(
+            "appid" to HuyouBrush.APPID,
+            "app_key_vs" to HuyouBrush.APP_VERSION,
+            "flyer" to System.currentTimeMillis().toString()
+        )
+        p.putAll(params)
+        p["sig"] = HuyouBrush.sign(p)
+        val q = p.entries.joinToString("&") { "${it.key}=${java.net.URLEncoder.encode(it.value, "UTF-8")}" }
+        val req = Request.Builder().url(HuyouBrush.BASE + path + "?" + q)
+            .header("User-Agent", "Mozilla/5.0")
+            .header("S-VS", HuyouBrush.APP_VERSION)
+            .header("P-APPID", "110510")
+            .get().build()
+        return runCatching {
+            http.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string().orEmpty() else "" }
+        }.getOrDefault("")
+    }
+
+    /** 免登录读取热门圈子（category_type=2 热门聚合）。 */
+    suspend fun hotCircles(): List<HuyouHot.Circle> = withContext(Dispatchers.IO) {
+        HuyouHot.circles(signedGet("/v9/category/circle/list", mapOf("category_type" to "2", "category_id" to "0")))
+    }
+
+    /** 免登录读取某个圈子的热门动态；失败回空表，界面照实说没读到。 */
+    suspend fun hotFeeds(circleId: String, count: Int = 10): List<HuyouHot.Feed> = withContext(Dispatchers.IO) {
+        val params = mapOf(
+            "circle_id" to circleId,
+            "count" to count.coerceIn(1, 20).toString(),
+            "exposed_circle_pos_feed_id" to "",
+            "exposed_hot_feed_ids" to "",
+            "extras" to "1",
+            "list_type" to "2",
+            "score" to "-1.759066143423E12",
+            "stpl" to "1,2,3,4,7,9,11,12",
+            "tpl" to "1,3,24,26,27,29",
+            "withTop" to "1"
+        )
+        HuyouHot.feeds(signedGet("/v8/circle/feed/list", params))
+    }
 }

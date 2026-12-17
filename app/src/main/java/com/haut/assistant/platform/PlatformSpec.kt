@@ -71,45 +71,6 @@ object PlatformSpec {
         return if (parts.isEmpty()) "还没有任何端点的记录" else parts.joinToString("，")
     }
 
-    /** U校园：课程列表那条是唯一「拿得到真数据」的路（其余都靠一份课程 ID）。 */
-    private val unipus = Platform(
-        key = "unipus",
-        name = "U校园（外研社）",
-        host = "ucloud.unipus.cn",
-        conclusion = "课程列表与课程元信息已验通，但都**必须先有一门课的 courseResourceId**；" +
-            "「列出我所有课」的两个接口对学生身份一律拒绝。",
-        endpoints = listOf(
-            Endpoint(
-                "POST", "/api/tla/courseStudy/courseList", Kind.VERIFIED,
-                "带 courseResourceId 回 code=1 与课程数组；空体回 code=500 server error"
-            ),
-            Endpoint(
-                "GET", "/api/cmgt/course/getCourseResourceInfoById/<ID>", Kind.VERIFIED,
-                "只要 ID 就能拿课程元信息（code=1 SUCCESS）"
-            ),
-            Endpoint(
-                "POST", "/api/tla/courseStudy/courseDetail", Kind.PARTIAL,
-                "只带 courseResourceId 回 500；真实页面给的是五件套，齐了没验"
-            ),
-            Endpoint(
-                "POST", "/api/tla/courseStudyStrategy/detail", Kind.PARTIAL,
-                "缺 id 回 code=100「策略ID不能为空」；带 strategyId 没验"
-            ),
-            Endpoint(
-                "GET", "/api/cmgt/course/getMyCourseList", Kind.DENIED,
-                "code=6012 permission denied —— 学生没有这个权限"
-            ),
-            Endpoint(
-                "GET", "/api/cmgt/course/getCourseList", Kind.DENIED,
-                "同上（两个接口同一份拒绝）"
-            ),
-            Endpoint(
-                "GET", "https://sso.unipus.cn/sso/login?service=…", Kind.VERIFIED,
-                "登录后 302，Location 里带 ticket=ST-…"
-            )
-        )
-    )
-
     /** iTEST：SSO 能给票，但旧平台换票接口直接 500 —— 这条路终端走不通。 */
     private val itest = Platform(
         key = "itest",
@@ -174,7 +135,7 @@ object PlatformSpec {
         )
     )
 
-    val ALL: List<Platform> = listOf(unipus, itest, xuetang, chaoxing)
+    val ALL: List<Platform> = listOf(itest, xuetang, chaoxing)
 
     fun of(key: String): Platform? = ALL.firstOrNull { it.key == key }
 

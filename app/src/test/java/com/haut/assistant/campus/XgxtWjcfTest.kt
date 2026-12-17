@@ -84,8 +84,9 @@ class XgxtWjcfTest {
     fun `一条什么字段都没有就整条丢掉`() {
         val body = ok("{\"XM\":\"某同学\",\"XH\":\"2019\"}")
         val r = XgxtWjcf.parse(body)
-        // 只剩认不出的一堆内部字段 ⇒ 等于没有可画的记录
-        assertTrue(r is XgxtWjcf.Result.Empty)
+        // 学校回了 1 条记录但字段全认不出：这是解析失败，绝不能冒充「没有记录」
+        assertTrue(r is XgxtWjcf.Result.Failed)
+        assertTrue(XgxtWjcf.headline(r).contains("字段名全认不出来"))
     }
 
     @Test

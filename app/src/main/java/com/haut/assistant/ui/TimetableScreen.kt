@@ -2,6 +2,7 @@ package com.haut.assistant.ui
 
 import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -650,6 +651,16 @@ fun TimetableScreen(vm: RootViewModel) {
             Modifier
                 .padding(padding)
                 .fillMaxSize()
+                // 流玻璃风格：用主题色的低透明渐变铺底，文字与课块仍落在清晰的不透明层上。
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.02f),
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.07f)
+                        )
+                    )
+                )
         ) {
             WeekToolbar(
                 semester = semester,

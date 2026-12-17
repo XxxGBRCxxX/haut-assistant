@@ -170,7 +170,15 @@ fun VenueBookScreen(vm: RootViewModel) {
                     )
                 }
                 TextButton(onClick = { linkOpen = true }) { Text("粘链接") }
+                TextButton(onClick = {
+                    vm.nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.SPORTS.key))
+                }) { Text("查场地") }
             }
+            Text(
+                "「查场地」打开超星预约页看全部场地与放号时段；回来点「查余量」可一键约这里列出的时段。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -52,6 +52,8 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Grade
@@ -199,6 +201,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
     // 2026-12-10 用户要求：按协议文档分类，别再按 6 个自造的大类摊着。
     val featureGroups = listOf(
         "狐友" to listOf(
+            Entry(Icons.Filled.Whatshot, "今日热门", "免登录看热门圈子与动态，只读") { nav.push(Route.HuyouHot) },
             Entry(Icons.Filled.Favorite, "刷浏览", "贴链接、设目标，匿名上报；不登录也不装狐友") { nav.push(Route.Huyou) }
         ),
         "学习通" to listOf(
@@ -250,11 +253,9 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.Upload, "粘贴导入学时", "贴活动文案，自动分类后入库") { nav.push(Route.XsPaste) }
         ),
         "场地与预约" to listOf(
-            Entry(Icons.Filled.EventAvailable, "抢场地", "乒乓球、羽毛球：看余量、点一下约") { nav.push(Route.VenueBook) },
-            Entry(Icons.Filled.Place, "体育场地预约", "乒乓球 / 羽毛球场，超星那套预约") {
-                nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.SPORTS.key))
-            },
-            Entry(Icons.Filled.DateRange, "场地预约提醒", "放号时刻提醒你，点一下直达预约页") { nav.push(Route.Reserve) }
+            // 用户要求（2026-12-17）：场地预约只保留「抢场地」一个入口。
+            // 超星预约页（查全部场地）与放号提醒已并入这一页，不再各占一行。
+            Entry(Icons.Filled.EventAvailable, "抢场地", "查场地余量、抢乒乓球 / 羽毛球；查全部场地与放号提醒都在里面") { nav.push(Route.VenueBook) }
         ),
         "图书馆" to listOf(
             Entry(Icons.Filled.LocalLibrary, "图书馆", "书目检索、座位预约、研讨间、我的借阅") { nav.push(Route.Lib) }
@@ -276,6 +277,11 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
                 nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.LEAVE.key))
             }
         ),
+        "日程与规划" to listOf(
+            Entry(Icons.Filled.WbSunny, "今天怎么过", "今日课表、临期 DDL 与消息合成一条时间线") { nav.push(Route.Today) },
+            Entry(Icons.Filled.Favorite, "体测中心", "看校园跑次数，手动录入体测 7 项得分并计算总分") { nav.push(Route.Fitness) },
+            Entry(Icons.Filled.Event, "DDL 中心", "跨平台截止事项、手动 DDL 与学习平台待办（只读）") { nav.push(Route.DdlCenter) },
+        ),
         "跨平台通用" to listOf(
             Entry(Icons.Filled.VpnKey, "统一登录", "一张表登多个平台：教务 / 学习通 / 闪动 / 胖乖") { nav.push(Route.UnifiedLogin) },
             Entry(Icons.Filled.Person, "登录状态", "六个平台各自的状态、重登与记住开关") { nav.push(Route.PlatformStatus) },
@@ -284,6 +290,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.List, "下载器", "多线程分段下载任意文件") { nav.push(Route.Downloader) },
             Entry(Icons.Filled.Lock, "全部文件访问", "系统设置引导 + 相册权限") { nav.push(Route.AllFiles) },
             Entry(Icons.Filled.Dashboard, "仪表盘", "校园网、电费、考试、天气一次查完") { nav.push(Route.Dashboard) },
+            Entry(Icons.Filled.Wifi, "校园网一键连接", "用已存账号登录学校深澜门户") { nav.push(Route.CampusNet) },
             Entry(Icons.Filled.Apps, "校内应用", "学校那些系统与网站") { nav.push(Route.SchoolApps) },
             Entry(Icons.Filled.List, "校内网页", "学工 4 页、教务 10 页、超星场地按系统摆开") {
                 nav.push(Route.SchoolWeb)

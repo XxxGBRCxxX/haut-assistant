@@ -166,10 +166,10 @@ fun WeekGrid(
     val density = LocalDensity.current.density
 
     val scheme = MaterialTheme.colorScheme
-    val line = scheme.outlineVariant.copy(alpha = 0.55f)
-    val todayTint = scheme.primary.copy(alpha = 0.07f)
-    val weekTint = scheme.surfaceVariant.copy(alpha = 0.35f)
-    val breakTint = scheme.surfaceVariant.copy(alpha = 0.45f)
+    val line = scheme.outlineVariant.copy(alpha = 0.34f)
+    val todayTint = scheme.primary.copy(alpha = 0.12f)
+    val weekTint = scheme.surface.copy(alpha = 0.46f)
+    val breakTint = scheme.surfaceVariant.copy(alpha = 0.26f)
     // 校历小圆点与列头角标文字同色，两处说的是同一件事
     val dotColor = scheme.tertiary
     // 时段事件（活动）的配色：与课块刻意不同 —— 直角、次级色描边、半透明底

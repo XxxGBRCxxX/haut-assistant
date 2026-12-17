@@ -189,7 +189,7 @@ fun DashboardScreen(vm: RootViewModel) {
 
             GdSection("学习平台 · 只读", divider = false)
             if (studyBusy && study.isEmpty()) {
-                DashboardLoading("正在读学习通、闪动校园、U校园与 iTEST…")
+                DashboardLoading("正在读学习通、闪动校园与 iTEST…")
             }
             if (studyNote.isNotBlank()) {
                 Text(

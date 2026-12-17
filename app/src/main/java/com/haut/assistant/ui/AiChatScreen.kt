@@ -651,7 +651,7 @@ fun AiChatScreen(vm: RootViewModel) {
         // 密码可能在两个地方（2026-12-01 真机 + 模拟器都踩到）：
         // ① 学习通页存的是 SecureStore（按学号）；② 教务登录存的是 CredentialVault（按账号 id）。
         // 以前只读 ①，于是「教务明明登录成功了，AI 却说本机没存密码」—— 读不到不是没存。
-        val pwd = SecureStore.passwordOf(ctx, no).ifBlank {
+        val pwd = SecureStore.passwordOf(ctx, no + ".ai").ifBlank { SecureStore.passwordOf(ctx, no) }.ifBlank {
             val id = runCatching { vm.ui.accountId }.getOrDefault(0L)
             if (id <= 0) "" else runCatching {
                 com.haut.assistant.data.crypto.CredentialVault.load(

@@ -148,15 +148,6 @@ object FailCardLedger {
         )
     )
 
-    /** U校园课程页：自绘 `State.Problem` 卡片（沿用 9.78.15 起已接好的 FailureAction）。 */
-    val UNIPUS_COURSE = FailCard(
-        where = "ui/UnipusCoursesScreen.kt",
-        source = "U校园课程列表（NetResult）",
-        actions = listOf(FailureAction.Action.RETRY, FailureAction.Action.LOGIN, FailureAction.Action.CHECK_SPEC),
-        byFailureAction = true,
-        kind = Kind.PROBLEM
-    )
-
     /** 课程编辑：读不到本机这条课程。 */
     val COURSE_EDIT = FailCard(
         where = "ui/CourseEditScreen.kt",
@@ -194,7 +185,7 @@ object FailCardLedger {
     val ALL: List<FailCard> = listOf(
         XXT_COURSE, JW_MENU, CALENDAR, GRAB, GRADES, INFO_DETAIL,
         SEARCH_AGG, TIKU, LIB, COURSE_EDIT, COURSE_DETAIL, COURSE_TIME,
-        UNIPUS_COURSE, XGXT_NATIVE
+        XGXT_NATIVE
     )
 
     /** 按源码路径查登记项；没登记回 null（界面上就不该有它）。 */

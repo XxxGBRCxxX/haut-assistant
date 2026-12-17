@@ -28,6 +28,9 @@ object MessageStore {
 
     private const val FILE = "messages.tsv"
     private const val KEY_NOTIFY = "msg_notify"
+    private const val KEY_QUIET = "msg_rule_quiet"
+    private const val KEY_QUIET_START = "msg_rule_quiet_start"
+    private const val KEY_QUIET_END = "msg_rule_quiet_end"
 
     /** 铃铛上的未读数（Compose 观察到它变化就重绘）。 */
     val unreadState = androidx.compose.runtime.mutableStateOf(0)
@@ -84,7 +87,7 @@ object MessageStore {
         versionState.value = versionState.value + 1
         // 去重命中时列表里那条其实是被刷新的旧 id，按「标题+目标」找回真正落盘的那条
         val stored = next.firstOrNull { it.title == title && it.target == target } ?: item
-        if (push && notifyOn(ctx)) push(ctx, stored)
+        if (push && notifyOn(ctx) && MessageRules.decide(stored, now, rules(ctx)).push) push(ctx, stored)
         return stored
     }
 
@@ -112,6 +115,24 @@ object MessageStore {
     fun setNotifyOn(ctx: Context, on: Boolean) {
         ctx.getSharedPreferences("gongda_prefs", Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_NOTIFY, on).apply()
+    }
+
+    /** 消息中心规则：免打扰开关与起止时刻（按当天分钟数保存）。 */
+    fun rules(ctx: Context): MessageRules.Config {
+        val p = ctx.getSharedPreferences("gongda_prefs", Context.MODE_PRIVATE)
+        return MessageRules.Config(
+            quietEnabled = p.getBoolean(KEY_QUIET, true),
+            quietStart = p.getInt(KEY_QUIET_START, 23 * 60),
+            quietEnd = p.getInt(KEY_QUIET_END, 7 * 60)
+        )
+    }
+
+    fun setRules(ctx: Context, cfg: MessageRules.Config) {
+        ctx.getSharedPreferences("gongda_prefs", Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_QUIET, cfg.quietEnabled)
+            .putInt(KEY_QUIET_START, cfg.quietStart)
+            .putInt(KEY_QUIET_END, cfg.quietEnd)
+            .apply()
     }
 
     private fun canPost(ctx: Context): Boolean {

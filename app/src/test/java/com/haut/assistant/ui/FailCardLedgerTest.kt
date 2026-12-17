@@ -99,17 +99,6 @@ class FailCardLedgerTest {
     }
 
     @Test
-    fun unipus_problem_card_is_in_the_ledger_as_problem_kind() {
-        val card = FailCardLedger.of("ui/UnipusCoursesScreen.kt")
-        assertTrue("U校园课程页自绘的 Problem 卡片没进账", card != null)
-        assertEquals(FailCardLedger.Kind.PROBLEM, card!!.kind)
-        assertTrue("它的失败动作要由 FailureAction 判", card.byFailureAction)
-        // 卡片本身得真在画 actionLabel（否则「给了动作」只是账上写着）
-        val s = source("ui/UnipusCoursesScreen.kt")
-        assertTrue("卡片没把动作画成按钮", s.contains("FailureAction.label("))
-    }
-
-    @Test
     fun four_screens_switched_to_failure_action_in_9_78_20() {
         // 校历 / 选课 / 成绩 / 教务信息页：失败都是 NetResult，9.78.20 起一律由 FailureAction 判
         listOf(

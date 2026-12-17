@@ -213,18 +213,6 @@ object XgxtPages {
         sendXxtCookie = false
     )
 
-    val UCAMPUS = Page(
-        key = "platform-ucampus",
-        title = "U校园课程",
-        url = "https://uai.unipus.cn/app/cmgt/course-management",
-        note = "U校园课程列表与进度；第一次进来要登一次，账号是手机号，页顶可一键复制。",
-        readOnly = true,
-        needJwCookie = false,
-        inAppHosts = PageHosts.UNIPUS,
-        credKey = "u",
-        sendXxtCookie = false
-    )
-
     val XUETANG = Page(
         key = "platform-xuetang",
         title = "学堂在线课程",
@@ -237,8 +225,8 @@ object XgxtPages {
         sendXxtCookie = false
     )
 
-    /** 学习平台那三页。 */
-    val PLATFORM_LIST: List<Page> = listOf(ITEST, UCAMPUS, XUETANG)
+    /** 学习平台那两页；U校园已按用户要求移除。 */
+    val PLATFORM_LIST: List<Page> = listOf(ITEST, XUETANG)
 
     /** 学工系统那几页（同一套 CAS，同一个 Cookie）。 */
     val XGXT_LIST: List<Page> = listOf(LEAVE, HOLIDAY, DISCIPLINE, HONOR)

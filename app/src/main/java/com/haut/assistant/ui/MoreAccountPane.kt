@@ -81,8 +81,8 @@ fun MoreAccountPane(vm: RootViewModel, onBack: (() -> Unit)? = null, onLogout: (
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             GdSwitchRow(
-                label = "自动登录",
-                description = "启动时如果还记着密码，就直接登一次，不用你点。",
+                label = "自动统一登录",
+                description = "启动时用已存凭据依次登教务、学习通、闪动、图书馆、ITEST 与工大 AI；缺失或失效的会话才补登。",
                 checked = autoRelogin,
                 onCheckedChange = { on -> autoRelogin = on; vm.setAutoRelogin(on) }
             )

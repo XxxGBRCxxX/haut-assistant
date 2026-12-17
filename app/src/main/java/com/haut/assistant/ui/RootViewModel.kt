@@ -418,7 +418,10 @@ class RootViewModel(app: Application) : AndroidViewModel(app) {
                             val libPwdNow = runCatching {
                                 com.haut.assistant.data.prefs.SecureStore.passwordOf(ctx, no + ".lib")
                             }.getOrDefault("").ifBlank { password }
-                            LibAutoLogin.run(lib, accountId, no, libPwdNow)
+                            val wsPwdNow = runCatching {
+                                com.haut.assistant.data.prefs.SecureStore.passwordOf(ctx, no + ".ws")
+                            }.getOrDefault("").ifBlank { libPwdNow }
+                            LibAutoLogin.run(lib, accountId, no, libPwdNow, wsPwdNow)
                         }
                     }
                     onDone(true, "")
@@ -727,7 +730,11 @@ class RootViewModel(app: Application) : AndroidViewModel(app) {
                 onNote("保险柜里没有这个账号的密码，去图书馆那一页手动登一次")
                 return@launch
             }
-            onNote(LibAutoLogin.run(lib, id, no, pwd).line())
+            val wsPwd = withContext(Dispatchers.IO) {
+                runCatching { com.haut.assistant.data.prefs.SecureStore.passwordOf(ctx, no + ".ws") }
+                    .getOrDefault("")
+            }.ifBlank { pwd }
+            onNote(LibAutoLogin.run(lib, id, no, pwd, wsPwd).line())
         }
     }
 

@@ -2,6 +2,7 @@ package com.haut.assistant.platform
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,15 +38,8 @@ class PlatformSpecTest {
     }
 
     @Test
-    fun unipus_facts_are_the_measured_ones() {
-        val u = PlatformSpec.of("unipus")!!
-        assertEquals(3, u.endpoints.count { it.kind == PlatformSpec.Kind.VERIFIED })
-        assertEquals(2, u.endpoints.count { it.kind == PlatformSpec.Kind.DENIED })
-        // 「列出我所有课」的两个接口一律被拒 —— 这条是产品结论的地基，不许悄悄改成 VERIFIED
-        assertTrue(
-            u.endpoints.filter { it.path.contains("getMyCourseList") || it.path.contains("getCourseList") }
-                .all { it.kind == PlatformSpec.Kind.DENIED }
-        )
+    fun unipus_is_removed() {
+        assertNull(PlatformSpec.of("unipus"))
     }
 
     @Test
@@ -195,15 +189,6 @@ class PlatformSpecTest {
         assertTrue("脱敏规则不见了", text.contains("脱敏"))
         assertFalse("不许把完整手机号写进协议文档", Regex("(?<!\\d)1[3-9]\\d{9}(?!\\d)").containsMatchIn(text))
         assertFalse("不许把明文口令写进协议文档", Regex("密码\\s*[:：]\\s*[A-Za-z0-9]{6,}").containsMatchIn(text))
-    }
-
-    @Test
-    fun course_screen_uses_the_failure_actions() {
-        val screen = code(src("ui/UnipusCoursesScreen.kt"))
-        assertTrue("失败卡片没按类别给按钮", screen.contains("FailureAction.label(s.action)"))
-        assertTrue("点了没去处", screen.contains("FailureAction.Action.RETRY -> tick += 1"))
-        assertTrue("协议类失败要能进账本", screen.contains("FailureAction.Action.CHECK_SPEC ->"))
-        assertFalse("失败卡片不许写死「重试」", screen.contains("Text(\"重试\")"))
     }
 
 }
