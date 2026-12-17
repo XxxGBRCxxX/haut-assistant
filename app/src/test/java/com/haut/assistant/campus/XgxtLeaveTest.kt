@@ -137,4 +137,27 @@ class XgxtLeaveTest {
         val r = XgxtLeave.parse(ok("{\"QJLX_DISPLAY\":\"事假\"}", "{\"QJLX_DISPLAY\":\"病假\"}"))
         assertTrue(XgxtLeave.headline(r).contains("2 条"))
     }
+    @Test
+    fun `分页请求按页码生成且总数照学校回包`() {
+        assertEquals("pageSize=10&pageNumber=3&querySetting=[]", XgxtLeave.bodyFor(3))
+        val body = "{\"code\":\"0\",\"datas\":{\"wdqjbg\":{\"totalSize\":23,\"pageNumber\":1,\"pageSize\":10," +
+            "\"rows\":[{\"QJLX_DISPLAY\":\"事假\",\"QJKSRQ\":\"2026-11-13 17:00\"}]}}}"
+        val r = XgxtLeave.parse(body)
+        assertTrue(r is XgxtLeave.Result.Ok)
+        val ok = r as XgxtLeave.Result.Ok
+        assertEquals(23, ok.total)
+        assertEquals(1, ok.rows.size)
+        assertTrue(XgxtLeave.headline(ok).contains("23 条"))
+    }
+
+    @Test
+    fun `审批状态键名拼成 DISPALY 时也认得`() {
+        val body = ok("{\"QJLX_DISPLAY\":\"事假\",\"SHZT_DISPALY\":\"已通过\",\"XJZT_DISPLAY\":\"已销假\"}")
+        val r = XgxtLeave.parse(body)
+        assertTrue(r is XgxtLeave.Result.Ok)
+        val fields = (r as XgxtLeave.Result.Ok).rows[0].fields.toMap()
+        assertEquals("已通过", fields["审批状态"])
+        assertEquals("已销假", fields["销假状态"])
+    }
+
 }

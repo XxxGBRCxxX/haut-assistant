@@ -55,7 +55,8 @@ class WidgetCompatTest {
     private val infos: List<Pair<String, String>> by lazy {
         listOf(
             "gongda_widget_info.xml" to source("src/main/res/xml/gongda_widget_info.xml"),
-            "gongda_widget_now_info.xml" to source("src/main/res/xml/gongda_widget_now_info.xml")
+            "gongda_widget_now_info.xml" to source("src/main/res/xml/gongda_widget_now_info.xml"),
+            "gongda_widget_overview_info.xml" to source("src/main/res/xml/gongda_widget_overview_info.xml")
         )
     }
 
@@ -70,7 +71,7 @@ class WidgetCompatTest {
     @Test
     fun `两个小组件都在清单里显式声明 exported 与换包广播`() {
         val receivers = widgetReceivers()
-        assertEquals(2, receivers.size)
+        assertEquals(3, receivers.size)
         for (r in receivers) {
             // 少了 exported，小米桌面在枚举可添加的组件时会直接把它过滤掉
             assertTrue(

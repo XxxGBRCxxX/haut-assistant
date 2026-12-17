@@ -78,28 +78,10 @@ sealed interface Route {
     /** 成绩（个人主页快捷入口是 [Grades]，这里是带上学期的详情筛选） */
     data object Grades : Route
 
-    /** 教务信息查询：不带参数先列清单 */
-    data object InfoList : Route
-
     data class InfoDetail(val key: String, val title: String, val path: String) : Route
 
-    /**
-     * 「教务里的页面」：把**该账号在教务首页菜单上真实存在**的入口列出来。
-     *
-     * 与 [InfoList] 的分工：那一页列的是代码里固定的那 16 项，
-     * 这一页列的是教务自己发的菜单（项数与名字随账号、年级、学期变），
-     * 点进去走的还是同一个 [InfoDetail] 详情页 —— 没有第二套详情页。
-     */
-    data object JwMenu : Route
-
-    /**
-     * 「生成图片」：把本机已经有的数据画成 PNG 并分享。
-     *
-     * 与各页右上角那个导出（`DocBuild` + `ExportWriter.writeImage`，黑字等宽长图）**并存**：
-     * 这一页出的是 `ExtraImages` 画的那套带表格底色与柱状图的图，
-     * 所以它必须有独立入口 —— 不然新画的图谁也点不到。
-     */
-    data object ImageExport : Route
+    /** 教务系统功能：固定教务页面与教务首页菜单合并到一页。 */
+    data object JwSystem : Route
 
     data class CourseDetail(val courseId: Long) : Route
 
@@ -119,7 +101,6 @@ sealed interface Route {
     data object GrabRules : Route
 
     /** 选课冲突预演（2026-11-30）：填一节，看会和已选课撞哪几周。 */
-    data object GrabConflict : Route
 
     /** 工大新闻 + 天气（2026-11-30）：公开来源，不需要账号。 */
     data object NewsWeather : Route
@@ -129,9 +110,6 @@ sealed interface Route {
 
     /** 校园网一键连接（深澜门户真实登录；只在校园网内可达）。 */
     data object Fitness : Route
-    data object DdlCenter : Route
-    data object ExamCenter : Route
-    data object Share : Route
     data object Today : Route
 
     data object CampusNet : Route
@@ -418,13 +396,6 @@ un/DeviceId.kt），**不是随机数** ——
     /** 多线程下载器（2026-10-23）：PCL2 CE 那套分段 Range，页面关掉任务就停。 */
     data object Downloader : Route
     data object NetLog : Route
-
-    /**
-     * 第三方平台的登录凭证（胖乖 / 闪动 / 完美校园）。
-     *
-     * 和 [CookiePage] 分工：那一页是教务的 Cookie，这一页是第三方平台的 token。
-     */
-    data object PlatformCred : Route
 
     /// 胖乖生活：洗衣 / 热水 / 吹风机（登录 + 查设备）
     data object Pangguai : Route

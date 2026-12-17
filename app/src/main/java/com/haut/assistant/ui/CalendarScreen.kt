@@ -226,16 +226,25 @@ fun CalendarScreen(vm: RootViewModel) {
                 val term = CalendarText.termRange(html)
                 val monday = term?.let { TimeEngine.mondayOf(it.start).ifBlank { it.start } } ?: ""
                 val stored = Prefs.firstMonday(ctx)
+                if (term != null) {
+                    // 校历原文的起止日单独存：学期进度条必须按教务写的开学日起算，
+                    // 不能被课表周次换算后的周一（或手填值）提前/推后。
+                    val oldStart = Prefs.termStartOf(ctx, accountId)
+                    val oldEnd = Prefs.termEndOf(ctx, accountId)
+                    withContext(Dispatchers.IO) {
+                        if (term.start.isNotBlank() && term.start != oldStart) {
+                            Prefs.setTermStart(ctx, accountId, term.start)
+                        }
+                        if (term.end.isNotBlank() && term.end != oldEnd) {
+                            Prefs.setTermEnd(ctx, accountId, term.end)
+                        }
+                    }
+                }
                 if (term != null && monday.isNotBlank() && monday != stored) {
                     // 存的是**学期第一天所在那一周的周一**（不是「学期第一天」本身）：
                     // 周次是按整周算的，教务写的开学日万一不是周一，直接拿它当「第一周周一」
                     // 会让整个学期的周次都偏一位。
                     withContext(Dispatchers.IO) { Prefs.setFirstMonday(ctx, monday) }
-                    // 学期最后一天也存一份：学时统计要用真实区间，而不是按 20 周估
-                    val oldEnd = Prefs.termEndOf(ctx, accountId)
-                    if (term.end.isNotBlank() && term.end != oldEnd) {
-                        withContext(Dispatchers.IO) { Prefs.setTermEnd(ctx, accountId, term.end) }
-                    }
                     termNote = if (stored.isBlank()) {
                         "教务写着：" + term.label + "。已经把它当成本学期第一周周一（" +
                             monday + "），课表页的周次与格子里那排校历角标都按它算。"
@@ -332,7 +341,7 @@ fun CalendarScreen(vm: RootViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        val termStart = remember(accountId) { Prefs.firstMonday(ctx).ifBlank { Prefs.semester(ctx, accountId).startDate } }
+                        val termStart = remember(accountId) { Prefs.termClockStartOf(ctx, accountId) }
                         val termEnd = remember(accountId) { Prefs.termEndOf(ctx, accountId) }
                         val progress = remember(termStart, termEnd) { TermTimeline.progress(termStart, termEnd, LocalDate.now()) }
                         if (progress != null) {

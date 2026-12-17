@@ -640,7 +640,7 @@ private fun NoticeDialog(onDismiss: () -> Unit) {
 @Composable
 private fun ScreenHost(vm: RootViewModel, onThemeChanged: () -> Unit, route: Route, depth: Int) {
     val full = route == Route.Timetable || route == Route.Call ||
-        route == Route.QrScan || route == Route.ImageExport
+        route == Route.QrScan
     androidx.compose.foundation.layout.Box(
         Modifier.fillMaxSize(),
         contentAlignment = androidx.compose.ui.Alignment.TopCenter
@@ -655,7 +655,7 @@ private fun ScreenHost(vm: RootViewModel, onThemeChanged: () -> Unit, route: Rou
 @Composable
 private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route: Route, depth: Int) {
     when (val r = route) {
-        Route.Home -> ProfileScreen(vm)
+        Route.Home -> ProfileScreen(vm, onThemeChanged)
         Route.Timetable -> TimetableScreen(vm)
         Route.Grab -> GrabScreen(vm)
         // 「教务」不再是底部一格（用户 m14306 把这一格换成了图书馆），入口在「更多」页；
@@ -666,9 +666,7 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.More -> MoreScreen(vm, onBack = { vm.nav.switchTab(Route.Home) })
 
         Route.Grades -> GradesScreen(vm)
-        Route.InfoList -> InfoListScreen(vm)
-        Route.JwMenu -> JwMenuScreen(vm)
-        Route.ImageExport -> ImageExportScreen(vm)
+        Route.JwSystem -> JwMenuScreen(vm)
         is Route.InfoDetail -> InfoDetailScreen(vm, r)
         is Route.CourseDetail -> CourseDetailScreen(vm, r)
         is Route.CourseEdit -> CourseEditScreen(vm, r)
@@ -677,13 +675,9 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.Reminders -> RemindersScreen(vm)
         Route.GrabTasks -> GrabTasksScreen(vm)
         Route.GrabRules -> GrabRulesScreen(vm)
-        Route.GrabConflict -> GrabConflictScreen(vm)
         Route.NewsWeather -> NewsWeatherScreen(vm)
         Route.Dashboard -> DashboardScreen(vm)
         Route.CampusNet -> CampusNetScreen(vm)
-        Route.DdlCenter -> DdlCenterScreen(vm)
-        Route.ExamCenter -> ExamCenterScreen(vm)
-        Route.Share -> ShareScreen(vm)
         Route.Fitness -> FitnessCenterScreen(vm)
         Route.Today -> TodayScreen(vm)
         Route.XxtWork -> XxtWorkScreen(vm)
@@ -809,7 +803,6 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
             Route.RunData -> RunDataScreen(onBack = { vm.nav.back() })
             Route.NetLog -> NetLogScreen(onBack = { vm.nav.back() })
         Route.Pangguai -> PangguaiScreen(onBack = { vm.nav.back() })
-        Route.PlatformCred -> PlatformCredScreen(vm)
         Route.Transfer -> TransferScreen(vm)
     }
 }

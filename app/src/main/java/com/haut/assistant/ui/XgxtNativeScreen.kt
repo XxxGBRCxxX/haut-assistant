@@ -415,7 +415,7 @@ private fun LeaveBody(page: XgxtPages.Page, r: XgxtLeave.Result, onRetry: () -> 
         item { PageToolbar(page, onRetry, onOfficial) }
         when (r) {
             is XgxtLeave.Result.Ok -> {
-                item { SourceNote("学校系统接口 · 共 " + r.rows.size + " 条请假记录") }
+                item { SourceNote("学校系统接口 · 共 " + maxOf(r.total, r.rows.size) + " 条请假记录") }
                 items(r.rows.size) { i ->
                     val row = r.rows[i]
                     RecordCard(row.title, row.fields, badgeLabel = "审批状态")

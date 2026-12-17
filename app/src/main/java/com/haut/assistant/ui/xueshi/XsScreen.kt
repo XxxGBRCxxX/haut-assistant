@@ -93,6 +93,7 @@ fun XsScreen(nav: com.haut.assistant.ui.Nav) {
     val semester = remember { Prefs.semester(ctx, accountId) }
     // 教务写着的学期最后一天（校历页拉过一次才有）；没拉过就退回 20 周估算
     val termEnd = remember { Prefs.termEndOf(ctx, accountId) }
+    val termStart = remember { Prefs.termClockStartOf(ctx, accountId) }
 
     fun refresh() {
         book = XsStore.load(ctx, accountId)
@@ -107,7 +108,7 @@ fun XsScreen(nav: com.haut.assistant.ui.Nav) {
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.weight(1f)) {
                 when (tab) {
-                    0 -> XsOverviewPane(book, semester, termEnd)
+                    0 -> XsOverviewPane(book, semester.copy(startDate = termStart), termEnd)
                     1 -> XsEntriesPane(
                         book = book,
                         onDelete = { e ->

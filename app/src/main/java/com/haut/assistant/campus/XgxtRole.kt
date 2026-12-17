@@ -77,6 +77,7 @@ object XgxtRole {
      * 任一步拿不到东西就回 [State.FAILED]；页面是登录页回 [State.NEED_LOGIN]。
      */
     fun ensure(session: XgxtClient.Session, pageUrl: String): State {
+        session.setReferer(pageUrl)
         val html = session.get(pageUrl) ?: return State.FAILED
         if (XgxtWjcf.isLoginPage(html)) return State.NEED_LOGIN
         val app = appOf(html) ?: return State.FAILED

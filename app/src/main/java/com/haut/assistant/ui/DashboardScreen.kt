@@ -410,8 +410,9 @@ fun DashboardScreen(vm: RootViewModel) {
             GdSection("学期与假期")
             GdInfoCard {
                 DashboardCardHeader(Icons.Filled.CalendarMonth, "本学期进度")
+                val termStart = remember(accountId) { Prefs.termClockStartOf(ctx, accountId) }
                 val termEnd = remember(accountId) { Prefs.termEndOf(ctx, accountId) }
-                val clock = XsTerm.dayClock(vm.ui.semester.startDate, termEnd)
+                val clock = XsTerm.dayClock(termStart, termEnd)
                 if (clock == null) {
                     Spacer(Modifier.height(8.dp))
                     DashboardMuted("还不知道这一学期哪天开学，算不出第几天与放假时间。去课表页设一下学期起始。")

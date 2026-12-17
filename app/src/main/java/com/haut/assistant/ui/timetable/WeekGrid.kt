@@ -7,14 +7,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haut.assistant.core.time.TimeEngine
+import com.haut.assistant.data.model.Course
 import com.haut.assistant.data.model.Weekday
 
 /**
@@ -129,6 +136,10 @@ fun WeekGrid(
     todayColumn: Int,
     dark: Boolean,
     onCellClick: (WeekLayout.Cell) -> Unit,
+    /** 已星标的课程 id；课程块右上角画实心星。 */
+    starredIds: Set<Long> = emptySet(),
+    /** 点课程块上的星标；为 null 就不画星（导出图等调用点保持原样）。 */
+    onStarToggle: ((Course) -> Unit)? = null,
     eventMarks: Map<Int, EventLayer.DayMark> = emptyMap(),
     onDayEventClick: ((Int) -> Unit)? = null,
     eventBlocks: List<EventLayer.Block> = emptyList(),
@@ -444,28 +455,44 @@ fun WeekGrid(
                                             .clickable { onCellClick(c) }
                                             .padding(horizontal = 4.dp, vertical = 2.dp)
                                     ) {
-                                        Column {
-                                            Text(
-                                                text = c.course.name,
-                                                color = item.fg,
-                                                fontSize = item.titleSp.sp,
-                                                fontWeight = CourseColors.titleWeight(),
-                                                // 一屏七列时列很窄：最多两行，第三行会被截成半个字
-                                                maxLines = if (item.placed.width < 62f) 2 else 3,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            // 第二行只写「学分 · 学时」，而窄列上（一屏七列）这一行**整个不画**：
-                                            // 51dp 宽装不下，硬画只会得到「2 学分 3…」这种看不出是什么的半行。
-                                            // 学分学时、教室、周次、老师、提醒都在**点开之后**的课程详情页里，
-                                            // 那边有整页宽度。取舍的理由写在 WeekGrid 的 KDoc 上。
-                                            if (item.sub.isNotEmpty()) {
+                                        Box(Modifier.fillMaxSize()) {
+                                            Column(Modifier.fillMaxWidth().padding(end = if (onStarToggle != null) 11.dp else 0.dp)) {
                                                 Text(
-                                                    text = item.sub,
-                                                    color = item.fg.copy(alpha = 0.9f),
-                                                    fontSize = item.subSp.sp,
-                                                    maxLines = 2,
+                                                    text = c.course.name,
+                                                    color = item.fg,
+                                                    fontSize = item.titleSp.sp,
+                                                    fontWeight = CourseColors.titleWeight(),
+                                                    // 一屏七列时列很窄：最多两行，第三行会被截成半个字
+                                                    maxLines = if (item.placed.width < 62f) 2 else 3,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
+                                                // 有教室就优先把教室写在卡片里；窄列上截断也比完全不显示有用。
+                                                if (item.sub.isNotEmpty()) {
+                                                    Text(
+                                                        text = item.sub,
+                                                        color = item.fg.copy(alpha = 0.9f),
+                                                        fontSize = item.subSp.sp,
+                                                        maxLines = if (item.placed.width < 62f) 1 else 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                            if (onStarToggle != null) {
+                                                val starred = c.course.id in starredIds
+                                                Box(
+                                                    Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .size(15.dp)
+                                                        .clickable { onStarToggle(c.course) },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (starred) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                                        contentDescription = if (starred) "取消星标" else "星标这门课",
+                                                        tint = if (starred) Color(0xFFFFD54F) else item.fg.copy(alpha = 0.78f),
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -618,7 +645,15 @@ private fun blocksOf(
         // 降一档至少写全前几个字。
         titleSp = if (share != null) CourseColors.shareSizeSp(titleSp) else titleSp,
         subSp = if (share != null) CourseColors.shareSizeSp(subSp) else subSp,
-        sub = if (compact) "" else CourseBlockText.subtitle(c.course.credit, c.course.sections)
+        sub = run {
+            val room = c.section.room.trim()
+            val credits = CourseBlockText.subtitle(c.course.credit, c.course.sections)
+            when {
+                room.isNotEmpty() && credits.isNotEmpty() -> room + " · " + credits
+                room.isNotEmpty() -> room
+                else -> credits
+            }
+        }
     )
 }
 

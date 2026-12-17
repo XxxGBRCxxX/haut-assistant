@@ -1,17 +1,17 @@
 {
-  "name": "Alpha 9.78.33",
-  "version": "9.78.33",
-  "label": "Alpha 9.78.33",
-  "build": "596",
+  "name": "Alpha 9.78.38",
+  "version": "9.78.38",
+  "label": "Alpha 9.78.38",
+  "build": "601",
   "dist": {
-    "file": "dist/haut-assistant-9.78.33.apk",
-    "bytes": 29191231
+    "file": "dist/haut-assistant-9.78.38.apk",
+    "bytes": 29224007
   },
-  "versionName": "Alpha 9.78.33",
-  "versionCode": 596,
+  "versionName": "Alpha 9.78.38",
+  "versionCode": 601,
   "notes": [
-    "学习通按课程成绩与待办",
-    "数据中心趋势与学期进度",
-    "首次使用提示与构建修复"
+    "课表与今日课程支持星标",
+    "今日课程冲突双色提示并显示教室",
+    "个人主页新增昼夜与跟随系统切换按钮"
   ]
 }

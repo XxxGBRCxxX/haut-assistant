@@ -255,8 +255,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         "学生事务" to listOf(
             Entry(Icons.Filled.School, "教务", "成绩、信息、页面与校历都从这儿进") { nav.push(Route.Jw) },
             Entry(Icons.Filled.School, "学信网学籍学历", "官方网页查学籍、学历与在线验证报告") { nav.push(Route.Chsi) },
-            Entry(Icons.Filled.Description, "教务里的页面", "十六个页面，原文照搬") { nav.push(Route.InfoList) },
-            Entry(Icons.Filled.List, "教务菜单", "教务左栏那张菜单") { nav.push(Route.JwMenu) },
+            Entry(Icons.Filled.Description, "教务系统功能", "教务固定页面与教务首页菜单合并，原生查询") { nav.push(Route.JwSystem) },
             Entry(Icons.Filled.Face, "我的信息", "学籍、班级与照片") { nav.push(Route.ProfileDetail) },
             Entry(Icons.Filled.Grade, "成绩查询", "一学期的分数与绩点") { nav.push(Route.Grades) },
             Entry(Icons.Filled.MenuBook, "全部课程", "这学期选了什么都列出来") { nav.push(Route.AllCourses) },
@@ -264,44 +263,36 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.EventNote, "校历", "学校那本日历上的事") { nav.push(Route.Calendar) },
             Entry(Icons.Filled.BarChart, "学习统计", "每天上了多久课、绩点怎么走") { nav.push(Route.Stats) },
             Entry(Icons.Filled.Search, "抢课", "选课季狂点那几天用") { nav.push(Route.Grab) },
-            Entry(Icons.Filled.Event, "选课冲突预演", "填一节，看会和已选课撞哪几周") { nav.push(Route.GrabConflict) },
             Entry(Icons.Filled.Warning, "违纪查询", "有没有记录、处理到哪一步") {
                 nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.DISCIPLINE.key))
             },
             Entry(Icons.Filled.EventNote, "请假", "看审批进度；提交在学校系统里完成") {
                 nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.LEAVE.key))
-            }
+            },
+            Entry(Icons.Filled.WbSunny, "河工大新闻（QQBot）", "两个校区天气 + 官网新闻与教务通知，公开来源与 QQBot 一致") { nav.push(Route.NewsWeather) },
+            Entry(Icons.Filled.Place, "校园地图", "学校自己的地图站") { nav.push(Route.CampusMap) }
         ),
         "工大 AI" to listOf(
             Entry(Icons.Filled.Videocam, "视频通话", "对着镜头问，能共享屏幕、也能只说话") { nav.push(Route.Call) },
-            Entry(Icons.Filled.AutoAwesome, "回到对话", "与工大 AI 打字聊、看历史会话") { nav.switchTab(Route.AiChat) }
-        ),
-        "校园资讯 · 机器人" to listOf(
-            Entry(Icons.Filled.WbSunny, "河工大新闻（QQBot）", "两个校区天气 + 官网新闻与教务通知，公开来源与 QQBot 一致") { nav.push(Route.NewsWeather) },
-            Entry(Icons.Filled.Place, "校园地图", "学校自己的地图站") { nav.push(Route.CampusMap) },
+            Entry(Icons.Filled.AutoAwesome, "回到对话", "与工大 AI 打字聊、看历史会话") { nav.switchTab(Route.AiChat) },
+            Entry(Icons.Filled.List, "操作审计", "AI 做过的写操作：工具、参数（已打码）、结果") { nav.push(Route.Audit) }
         ),
         "日程与规划" to listOf(
-            Entry(Icons.Filled.WbSunny, "今天怎么过", "今日课表、临期 DDL 与消息合成一条时间线") { nav.push(Route.Today) },
-            Entry(Icons.Filled.Favorite, "体测中心", "看校园跑次数，手动录入体测 7 项得分并计算总分") { nav.push(Route.Fitness) },
-            Entry(Icons.Filled.Event, "DDL 中心", "跨平台截止事项、手动 DDL 与学习平台待办（只读）") { nav.push(Route.DdlCenter) },
-            Entry(Icons.Filled.School, "考试中心", "本机考试缓存、倒计时与手动考试提醒") { nav.push(Route.ExamCenter) },
-            Entry(Icons.Filled.Share, "脱敏分享", "把课表、考试与 DDL 整理成文本分享；分享前隐藏账号与手机号") { nav.push(Route.Share) },
+            Entry(Icons.Filled.WbSunny, "今天怎么过", "今日课表、临期截止与消息合成一条时间线") { nav.push(Route.Today) },
+            Entry(Icons.Filled.Favorite, "体测中心", "看校园跑次数，手动录入体测 7 项得分并计算总分") { nav.push(Route.Fitness) }
         ),
         "跨平台通用" to listOf(
             Entry(Icons.Filled.VpnKey, "统一登录", "一张表登多个平台：教务 / 学习通 / 闪动 / 胖乖") { nav.push(Route.UnifiedLogin) },
             Entry(Icons.Filled.Person, "登录状态", "六个平台各自的状态、重登与记住开关") { nav.push(Route.PlatformStatus) },
-            Entry(Icons.Filled.Key, "平台凭证", "胖乖 / 闪动 / 完美校园的 token") { nav.push(Route.PlatformCred) },
             Entry(Icons.Filled.Download, "下载器", "多线程分段下载、任务进度与系统下载记录") { nav.push(Route.Downloader) },
-            Entry(Icons.Filled.Lock, "全部文件访问", "系统设置引导 + 相册权限") { nav.push(Route.AllFiles) },
             Entry(Icons.Filled.Wifi, "校园网一键连接", "用已存账号登录学校深澜门户") { nav.push(Route.CampusNet) },
             Entry(Icons.Filled.Apps, "校内应用", "学校那些系统与网站") { nav.push(Route.SchoolApps) },
-            Entry(Icons.Filled.List, "校内网页", "学工 4 页、教务 10 页、超星场地按系统摆开") {
-                nav.push(Route.SchoolWeb)
-            },
-            Entry(Icons.Filled.Image, "生成图片", "成绩单、统计、教务页都画成图") { nav.push(Route.ImageExport) },
-            Entry(Icons.Filled.QrCodeScanner, "扫一扫", "相机扫二维码/条码，识别后可复制") { nav.push(Route.QrScan) },
-            Entry(Icons.Filled.Lock, "权限体检", "麦克风/相机/无障碍/悬浮窗…缺哪项、怎么开") { nav.push(Route.PermCheck) },
-            Entry(Icons.Filled.List, "操作审计", "AI 做过的写操作：工具、参数（已打码）、结果") { nav.push(Route.Audit) }
+            Entry(Icons.Filled.List, "校内网页", "学工、教务、场地与学习平台全部走原生页面") { nav.push(Route.SchoolWeb) },
+            Entry(Icons.Filled.QrCodeScanner, "扫一扫", "相机扫二维码/条码，识别后可复制") { nav.push(Route.QrScan) }
+        ),
+        "文件与权限" to listOf(
+            Entry(Icons.Filled.Lock, "全部文件权限", "系统设置引导 + 相册权限") { nav.push(Route.AllFiles) },
+            Entry(Icons.Filled.Lock, "权限体验", "麦克风/相机/无障碍/悬浮窗…缺哪项、怎么开") { nav.push(Route.PermCheck) }
         )
     )
 
@@ -517,7 +508,7 @@ private fun GroupList(groups: List<Pair<String, List<Entry>>>, vm: RootViewModel
         pang = pang
     )
     QuickDataWidgets(onOpenUtilities = { vm.openUtilities() })
-    val order = listOf("快递物流", "学习通", "在线学习", "闪动校园", "完美校园", "胖乖生活", "学习资源", "第二课堂", "场地与预约", "图书馆", "学生事务", "日程与规划", "校园资讯 · 机器人", "工大 AI", "狐友", "跨平台通用")
+    val order = listOf("快递物流", "学习通", "在线学习", "闪动校园", "完美校园", "胖乖生活", "学习资源", "第二课堂", "场地与预约", "图书馆", "学生事务", "日程与规划", "工大 AI", "狐友", "跨平台通用", "文件与权限")
     val ordered = groups.sortedBy { val i = order.indexOf(it.first); if (i < 0) order.size else i }
     for ((title, entries) in ordered) {
         if (entries.isEmpty()) continue
@@ -587,7 +578,7 @@ private fun featureCategoryOf(group: String): String = when (group) {
     "学习通", "在线学习", "学习资源", "第二课堂" -> "学习"
     "场地与预约" -> "教务"
     "快递物流", "完美校园", "胖乖生活", "狐友" -> "生活"
-    "图书馆", "学生事务", "校园资讯 · 机器人" -> "校园"
+    "图书馆", "学生事务" -> "校园"
     "工大 AI" -> "AI"
     else -> "工具"
 }

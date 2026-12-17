@@ -51,8 +51,8 @@ object XgxtWjcf {
     /** 一页最多画这么多条（这个学号一辈子也不会有这么多，兜住脏数据而已）。 */
     const val MAX_ROWS = 20
 
-    /** 一条最多画这么多字段（字段字典有五十多个，全画出来没法看）。 */
-    const val MAX_FIELDS = 8
+    /** 一条最多画这么多字段：只把上面 DISPLAY 认得的字段画出来，不再截掉处分原因/申诉结果。 */
+    const val MAX_FIELDS = 22
 
     /**
      * 显示顺序与中文标签。**只放能读懂的字段**：
@@ -137,7 +137,7 @@ object XgxtWjcf {
             val why = if (desc.isEmpty()) "学校系统回了个失败码（" + code.ifBlank { "没给码" } + "）" else desc
             return Result.Failed(why)
         }
-        val arr = obj.optJSONArray("data")
+        val arr = dataArrayOf(obj.opt("data"))
             ?: return Result.Failed("接口说成功，但回包里没有记录列表（可能学校改了字段名）")
         val rows = ArrayList<Row>(minOf(arr.length(), MAX_ROWS))
         for (i in 0 until minOf(arr.length(), MAX_ROWS)) {
@@ -152,6 +152,23 @@ object XgxtWjcf {
         }
         if (rows.isEmpty()) return Result.Empty()
         return Result.Ok(rows)
+    }
+
+    /**
+     * 学校回包的记录列表：目前实证是数组；也容忍包在 rows/list 里的对象。
+     * 认不出来就回 null，让调用方照实说没有列表，不猜。
+     */
+    private fun dataArrayOf(node: Any?): org.json.JSONArray? {
+        when (node) {
+            is org.json.JSONArray -> return node
+            is JSONObject -> {
+                for (key in listOf("rows", "list", "records", "data")) {
+                    val a = node.optJSONArray(key)
+                    if (a != null) return a
+                }
+            }
+        }
+        return null
     }
 
     /** 正文看起来是统一身份认证那一页。 */
@@ -224,7 +241,18 @@ object XgxtWjcf {
                 return Result.Failed("学工系统没有把当前会话切到违纪页的学生角色（可能学校改了角色切换接口）")
             XgxtRole.State.OK -> Unit
         }
-        val body = session.post(XgxtClient.ORIGIN + PATH, BODY)
+        var body = session.post(XgxtClient.ORIGIN + PATH, BODY)
+        if (body.isNullOrBlank()) {
+            val again = XgxtClient.Session(cookieHeader)
+            when (XgxtRole.ensure(again, PAGE)) {
+                XgxtRole.State.NEED_LOGIN ->
+                    return Result.NeedLogin("统一身份认证的会话过期了：在应用里重新登录一次教务，再回来读违纪记录")
+                XgxtRole.State.FAILED ->
+                    return Result.Failed("学工系统没有把当前会话切到违纪页的学生角色（可能学校改了角色切换接口）")
+                XgxtRole.State.OK -> Unit
+            }
+            body = again.post(XgxtClient.ORIGIN + PATH, BODY)
+        }
         return parse(body)
     }
 }

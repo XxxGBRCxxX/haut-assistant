@@ -72,17 +72,9 @@ fun FitnessCenterScreen(vm: RootViewModel) {
                     is com.haut.assistant.net.NetResult.NeedLogin -> "闪动校园登录已失效，平台次数没查到。"
                     else -> "闪动校园今天的状态这次没拉到：" + r.message("请稍后再试")
                 }
-                val rule = api.sunRunRule()
-                val rec = api.sunRecords(1, 50)
-                if (rule is com.haut.assistant.net.NetResult.Ok && rec is com.haut.assistant.net.NetResult.Ok) {
-                    val body = rule.data.optJSONObject("data") ?: rule.data
-                    val arr = rec.data.optJSONArray("data")
-                        ?: rec.data.optJSONObject("data")?.optJSONArray("list")
-                        ?: rec.data.optJSONArray("list")
-                    p = com.haut.assistant.run.SunRunProgress.parse(body, arr)
-                } else {
-                    e = "平台次数这次没拉到，稍后再试。"
-                }
+                val loaded = com.haut.assistant.run.SunRunLoader.load(api)
+                p = loaded.progress
+                if (loaded.progress == null) e = loaded.note
             }
             listOf(local, plat, p, e)
         }

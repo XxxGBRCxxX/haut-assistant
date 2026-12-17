@@ -199,7 +199,7 @@ fun ImageExportScreen(vm: RootViewModel) {
                     title = "教务菜单图片",
                     subtitle = "把教务给你的那份菜单列成一张图，那一页里点右上角就能出",
                     enabled = busy.isBlank()
-                ) { vm.nav.push(Route.JwMenu) }
+                ) { vm.nav.push(Route.JwSystem) }
 
                 ExportRow(
                     icon = Icons.Filled.Schedule,

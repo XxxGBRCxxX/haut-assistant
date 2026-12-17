@@ -164,4 +164,30 @@ class XgxtWjcfTest {
     fun `标了代码型字段要提醒没对照表`() {
         assertTrue(XgxtWjcf.CODE_NOTE.contains("对照表"))
     }
+    @Test
+    fun `记录字段超过八项时后面的处分原因和申诉结果也画出来`() {
+        val body = ok(
+            "{\"CFLXDM\":\"01\",\"WJLXDM\":\"考试违纪\",\"WJRQ\":\"2026-03-05\",\"CFRQ\":\"2026-03-20\"," +
+                "\"CFWH\":\"校学字 7 号\",\"CFXN\":\"2025-2026\",\"CFXQ\":\"第二学期\",\"WJQKMS\":\"考试夹带资料\"," +
+                "\"CFYJ\":\"纪律处分办法\",\"CFYY\":\"违反考场纪律\",\"CKQ\":\"6\",\"CKJZRQ\":\"2026-09-20\"," +
+                "\"SFJC\":\"否\",\"JCRQ\":\"\",\"JCWH\":\"\",\"JCSHZT\":\"\",\"SFKSQJC\":\"是\"," +
+                "\"CXWH\":\"\",\"CXRQ\":\"\",\"CXYY\":\"\",\"SSRQ\":\"2026-03-25\",\"SSJG\":\"维持原处分\"}"
+        )
+        val r = XgxtWjcf.parse(body)
+        assertTrue(r is XgxtWjcf.Result.Ok)
+        val fields = (r as XgxtWjcf.Result.Ok).rows[0].fields.toMap()
+        assertEquals("违反考场纪律", fields["处分原因"])
+        assertEquals("维持原处分", fields["申诉结果"])
+    }
+
+    @Test
+    fun `data 外面再包一层 rows 对象也能读`() {
+        val body = "{\"returnCode\":\"#E000000000000\",\"description\":\"成功\"," +
+            "\"data\":{\"rows\":[{\"WJLXDM\":\"考试违纪\",\"WJRQ\":\"2026-03-05\"}]}}"
+        val r = XgxtWjcf.parse(body)
+        assertTrue(r is XgxtWjcf.Result.Ok)
+        assertEquals(1, (r as XgxtWjcf.Result.Ok).rows.size)
+        assertEquals("考试违纪", r.rows[0].title)
+    }
+
 }

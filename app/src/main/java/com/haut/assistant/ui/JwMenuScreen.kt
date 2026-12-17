@@ -178,7 +178,7 @@ fun JwMenuScreen(vm: RootViewModel) {
 
     GdBackPage(
         nav = nav,
-        title = "教务里的页面",
+        title = "教务系统功能",
         actions = {
             IconButton(onClick = { tick++ }) {
                 Icon(
@@ -200,7 +200,7 @@ fun JwMenuScreen(vm: RootViewModel) {
             }
         }
     ) { inner ->
-        com.haut.assistant.ui.common.PageScrollHost("教务里的页面") {
+        com.haut.assistant.ui.common.PageScrollHost("教务系统功能") {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -215,6 +215,14 @@ fun JwMenuScreen(vm: RootViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                 )
+                GdSection("固定页面")
+                for (page in InfoPages.ALL) {
+                    MenuItemRow(page.title, "教务固定页面 · 原生查询") {
+                        nav.push(Route.InfoDetail(page.key, page.title, page.path))
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                GdSection("教务首页菜单")
                 // 拉失败的原因由下面那张 GdError 卡片原话照说，这一行只管导出结果，不重复播报失败
                 if (note.isNotBlank() && !failed) {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -229,13 +237,13 @@ fun JwMenuScreen(vm: RootViewModel) {
                 }
 
                 if (accountId == 0L) {
-                    GdSection("教务里的页面")
+                    GdSection("教务首页菜单")
                     EmptyCard(title = "还没有登录", body = JwMenuText.emptyLoginNote())
                 } else if (loading && list == null) {
-                    GdSection("教务里的页面")
+                    GdSection("教务首页菜单")
                     GdLoading(JwMenuText.loadingNote())
                 } else if (failed) {
-                    GdSection("教务里的页面")
+                    GdSection("教务首页菜单")
                     GdError(
                         message = note.ifBlank { JwMenuText.failureNote("") },
                         // 登录没了重试一万次也是同一句话，所以这种情况不给重试（2026-12-14，9.78.17）
@@ -252,11 +260,11 @@ fun JwMenuScreen(vm: RootViewModel) {
                         }
                     )
                 } else if (list == null) {
-                    GdSection("教务里的页面")
+                    GdSection("教务首页菜单")
                     // 「还在等」与「确实没有」是两件事：一个该等、一个该换个账号试
                     EmptyCard(title = "正在等菜单", body = JwMenuText.waitingNote())
                 } else if (list.isEmpty()) {
-                    GdSection("教务里的页面")
+                    GdSection("教务首页菜单")
                     // 页面**已经拉到了**，只是菜单是空的 —— 这一支必须说 emptyMenuNote，
                     // 不许拿 emptyNote（那是「没拿到」）冒充
                     EmptyCard(title = "教务的菜单上一个入口都没有", body = JwMenuText.emptyMenuNote())

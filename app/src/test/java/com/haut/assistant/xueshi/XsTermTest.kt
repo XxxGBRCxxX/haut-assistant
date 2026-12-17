@@ -121,6 +121,18 @@ class XsTermTest {
     }
 
     @Test
+    fun `进度条起点优先用校历原文开学日，再退回第一周周一`() {
+        // 校历写周三时，第一周周一（08-31）比开学日（09-02）早两天
+        assertEquals("2026-09-02", XsTerm.clockStart("2026-09-02", "2026-08-31", "2026-09-07"))
+        assertEquals("2026-08-31", XsTerm.clockStart("", "2026-08-31", "2026-09-07"))
+        assertEquals("2026-09-07", XsTerm.clockStart("", "", "2026-09-07"))
+        assertEquals("", XsTerm.clockStart("", "", ""))
+        // 校历起日就是进度条第 1 天，而不是周一
+        val clock = XsTerm.dayClock("2026-09-02", "2027-01-17", java.time.LocalDate.of(2026, 9, 2))
+        assertEquals(1, clock!!.dayIndex)
+    }
+
+    @Test
     fun `去掉三学时上限之后，10 学时不再被提醒`() {
         assertEquals("", XsRule.warn(10.0, XsCategory.ART))
         assertEquals("", XsRule.warn(12.0, XsCategory.TECH))

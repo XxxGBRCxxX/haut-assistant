@@ -41,8 +41,17 @@ object XgxtLeave {
     /** 界面上显示的那半截路径（去掉前导斜杠，与 [XgxtClient] 的写法一致）。 */
     const val SHOW_PATH = "xsxt/sys/xsqjapp/modules/wdqj/wdqjbg.do"
 
+    /** 一页条数（学校前端原来就取 10 条）。 */
+    const val PAGE_SIZE = 10
+
+    /** 最多翻几页（50 条封顶）。 */
+    const val MAX_PAGES = 5
+
     /** 学校前端发的表单体原文（参数名与取值都照实证回放）。 */
     const val BODY = "pageSize=10&pageNumber=1&querySetting=[]"
+
+    /** 第 [page] 页的表单体（页码从 1 起）。 */
+    fun bodyFor(page: Int): String = "pageSize=" + PAGE_SIZE + "&pageNumber=" + page + "&querySetting=[]"
 
     /** 成功码（**字符串 `"0"`**）。 */
     const val OK_CODE = "0"
@@ -74,8 +83,8 @@ object XgxtLeave {
 
     /** 这一层的结果类型（与 [XgxtWjcf.Result] 同一套语义）。 */
     sealed class Result {
-        /** 读到了 N 条（N ≥ 1）。 */
-        data class Ok(val rows: List<Row>) : Result()
+        /** 读到了 N 条（N ≥ 1）；[total] 是学校说的总条数（可能比本次画出来的多）。 */
+        data class Ok(val rows: List<Row>, val total: Int = rows.size) : Result()
 
         /** 接口成功、但列表是空的。 */
         data class Empty(val note: String = EMPTY_NOTE) : Result()
@@ -114,6 +123,7 @@ object XgxtLeave {
             ?: return Result.Failed("接口说成功，但回包里没有请假记录表（学校可能改了字段名）")
         val arr = table.optJSONArray("rows")
             ?: return Result.Failed("接口说成功，但回包里没有请假记录列表（学校可能改了字段名）")
+        val total = maxOf(table.optInt("totalSize", arr.length()), arr.length())
         val rows = ArrayList<Row>(minOf(arr.length(), MAX_ROWS))
         for (i in 0 until minOf(arr.length(), MAX_ROWS)) {
             val o = arr.optJSONObject(i) ?: continue
@@ -124,7 +134,7 @@ object XgxtLeave {
             return Result.Failed("回包里有记录，但字段名都不认识了（学校可能改了字段名）")
         }
         if (rows.isEmpty()) return Result.Empty()
-        return Result.Ok(rows)
+        return Result.Ok(rows, total)
     }
 
     /**
@@ -137,20 +147,26 @@ object XgxtLeave {
         val fields = ArrayList<Pair<String, String>>(MAX_FIELDS)
         for ((key, label) in DISPLAY) {
             if (fields.size >= MAX_FIELDS) break
-            if (!o.has(key)) continue
-            val v = o.opt(key)
-            val raw = when (v) {
-                is String -> v.trim()
-                is Number, is Boolean -> v.toString()
-                JSONObject.NULL -> ""
-                else -> ""
-            }
+            var raw = textOf(o, key)
+            // 学校回包里审批状态的键名确实拼成了 DISPALY（2026-12-14 真样本），
+            // 新一点的数据又是 DISPLAY；两种都认，缺一个时不至于整行状态丢掉。
+            if (raw.isEmpty() && key == "SHZT_DISPLAY") raw = textOf(o, "SHZT_DISPALY")
             if (raw.isEmpty()) continue
             val text = if (key == "QJTS" && !raw.endsWith("天")) raw + " 天" else raw
             fields += label to text
         }
         if (fields.isEmpty()) return null
         return Row(title = titleOf(fields), fields = fields)
+    }
+
+    private fun textOf(o: JSONObject, key: String): String {
+        if (!o.has(key)) return ""
+        return when (val v = o.opt(key)) {
+            is String -> v.trim()
+            is Number, is Boolean -> v.toString()
+            JSONObject.NULL -> ""
+            else -> ""
+        }
     }
 
     /** 标题：请假类型 → 审批状态 → 第一条的值。 */
@@ -163,7 +179,7 @@ object XgxtLeave {
 
     /** 一句总结。 */
     fun headline(r: Result): String = when (r) {
-        is Result.Ok -> "学校系统里查到 " + r.rows.size + " 条请假记录。"
+        is Result.Ok -> "学校系统里查到 " + maxOf(r.total, r.rows.size) + " 条请假记录。"
         is Result.Empty -> EMPTY_NOTE
         is Result.NeedLogin -> r.why
         is Result.Failed -> r.why
@@ -182,7 +198,7 @@ object XgxtLeave {
         if (cookieHeader.isBlank()) {
             return Result.NeedLogin("本机没有学校的登录凭据：先在应用里登录一次教务，再回来读请假记录")
         }
-        val session = XgxtClient.Session(cookieHeader)
+        var session = XgxtClient.Session(cookieHeader)
         when (XgxtRole.ensure(session, PAGE)) {
             XgxtRole.State.NEED_LOGIN ->
                 return Result.NeedLogin("统一身份认证的会话过期了：在应用里重新登录一次教务，再回来读请假记录")
@@ -190,6 +206,37 @@ object XgxtLeave {
                 return Result.Failed("学工系统没有把当前会话切到请假页的学生角色（可能学校改了角色切换接口）")
             XgxtRole.State.OK -> Unit
         }
-        return parse(session.post(XgxtClient.ORIGIN + PATH, BODY))
+        var raw = session.post(XgxtClient.ORIGIN + PATH, BODY)
+        // 角色切完仍回空包时换一份干净会话再试一次：常见原因是旧 JSESSIONID 被一起发出。
+        if (raw.isNullOrBlank()) {
+            val again = XgxtClient.Session(cookieHeader)
+            when (XgxtRole.ensure(again, PAGE)) {
+                XgxtRole.State.NEED_LOGIN ->
+                    return Result.NeedLogin("统一身份认证的会话过期了：在应用里重新登录一次教务，再回来读请假记录")
+                XgxtRole.State.FAILED ->
+                    return Result.Failed("学工系统没有把当前会话切到请假页的学生角色（可能学校改了角色切换接口）")
+                XgxtRole.State.OK -> Unit
+            }
+            raw = again.post(XgxtClient.ORIGIN + PATH, BODY)
+            session = again
+        }
+        val first = parse(raw)
+        if (first !is Result.Ok) return first
+        val all = first.rows.toMutableList()
+        var total = first.total
+        var page = 2
+        while (all.size < total && page <= MAX_PAGES && all.size < MAX_ROWS) {
+            val next = parse(session.post(XgxtClient.ORIGIN + PATH, bodyFor(page)))
+            if (next !is Result.Ok || next.rows.isEmpty()) break
+            val before = all.size
+            for (row in next.rows) {
+                if (all.size >= MAX_ROWS) break
+                all += row
+            }
+            total = maxOf(total, next.total)
+            if (all.size <= before) break
+            page++
+        }
+        return Result.Ok(all, maxOf(total, all.size))
     }
 }

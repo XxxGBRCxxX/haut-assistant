@@ -1,5 +1,7 @@
 package com.haut.assistant.ui.timetable
 
+import android.app.TimePickerDialog
+import android.content.Context
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,10 +28,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haut.assistant.core.time.WeekParser
 import com.haut.assistant.data.db.ScheduleEntity
+import java.util.Locale
 
 private val DAY_NAMES = listOf("一", "二", "三", "四", "五", "六", "日")
 
@@ -62,7 +67,17 @@ fun ScheduleEditDialog(
     var weeks by remember(initial?.id) { mutableStateOf(initial?.weeks ?: ScheduleLayer.DEFAULT_WEEKS) }
     var place by remember(initial?.id) { mutableStateOf(initial?.place.orEmpty()) }
     var note by remember(initial?.id) { mutableStateOf(initial?.note.orEmpty()) }
+    var useCustomTime by remember(initial?.id) {
+        mutableStateOf(!initial?.startTime.isNullOrBlank() && !initial?.endTime.isNullOrBlank())
+    }
+    var startTime by remember(initial?.id) {
+        mutableStateOf(initial?.startTime?.takeIf { it.isNotBlank() } ?: "08:00")
+    }
+    var endTime by remember(initial?.id) {
+        mutableStateOf(initial?.endTime?.takeIf { it.isNotBlank() } ?: "09:40")
+    }
     var error by remember(initial?.id) { mutableStateOf("") }
+    val ctx = LocalContext.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -116,6 +131,50 @@ fun ScheduleEditDialog(
                         if (p < start) start = p
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("自定义时间", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "打开后按起止时间显示，长度由结束时间决定",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = useCustomTime,
+                        onCheckedChange = { useCustomTime = it; error = "" }
+                    )
+                }
+                if (useCustomTime) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                pickClock(ctx, startTime) { startTime = it; error = "" }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("开始 $startTime") }
+                        OutlinedButton(
+                            onClick = {
+                                pickClock(ctx, endTime) { endTime = it; error = "" }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("结束 $endTime") }
+                    }
+                    val length = ScheduleLayer.durationMinutes(startTime, endTime)
+                    Text(
+                        if (length == null) "结束时间要晚于开始时间" else "时长 $length 分钟",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (length == null) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 OutlinedTextField(
                     value = weeks,
                     onValueChange = { weeks = it; error = "" },
@@ -157,9 +216,11 @@ fun ScheduleEditDialog(
             TextButton(onClick = {
                 val clean = title.trim()
                 val wk = weeks.trim()
+                val timeRange = ScheduleLayer.customTime(startTime, endTime)
                 error = when {
                     clean.isEmpty() -> "先写日程名称"
                     !WeekParser.parse(wk).ok -> "周次写法认不出来，例如 1-16 或 1-8,10-16"
+                    useCustomTime && timeRange == null -> "自定义时间要写成 HH:mm，且结束晚于开始"
                     else -> ""
                 }
                 if (error.isEmpty()) {
@@ -172,7 +233,9 @@ fun ScheduleEditDialog(
                             endPeriod = end,
                             weeks = wk,
                             place = place.trim(),
-                            note = note.trim()
+                            note = note.trim(),
+                            startTime = if (useCustomTime) startTime.trim() else "",
+                            endTime = if (useCustomTime) endTime.trim() else ""
                         )
                     )
                 }
@@ -184,6 +247,14 @@ fun ScheduleEditDialog(
             TextButton(onClick = onDismiss) { Text("取消") }
         }
     )
+}
+
+private fun pickClock(ctx: Context, current: String, onPick: (String) -> Unit) {
+    val h = current.substring(0, 2).toIntOrNull() ?: 8
+    val m = current.substring(3, 5).toIntOrNull() ?: 0
+    TimePickerDialog(ctx, { _, hh, mm ->
+        onPick(String.format(Locale.US, "%02d:%02d", hh, mm))
+    }, h, m, true).show()
 }
 
 @Composable

@@ -29,6 +29,15 @@ object XsTerm {
 
     private val FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
+    /**
+     * 学期进度条的起点：**校历原文开学日**优先；没有校历值时才退回第一周周一。
+     *
+     * 校历起日与第一周周一不是一回事：例如校历写 2026-08-31（周一）两者相同，
+     * 但若校历写周三，周一会提前两天，进度条的「第几天」就会多算两天。
+     */
+    fun clockStart(calendarStart: String, firstMonday: String, semesterStart: String): String =
+        calendarStart.trim().ifBlank { firstMonday.trim() }.ifBlank { semesterStart.trim() }
+
     /** 把 `yyyy-MM-dd`（或带时间的长串）解析成日期；解析不了回 null。 */
     fun dayOf(text: String): LocalDate? {
         val s = text.trim()

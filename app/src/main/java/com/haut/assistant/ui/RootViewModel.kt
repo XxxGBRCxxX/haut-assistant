@@ -581,7 +581,12 @@ class RootViewModel(app: Application) : AndroidViewModel(app) {
         val term = CalendarText.termRange(html) ?: return stored
         val monday = TimeEngine.mondayOf(term.start)
         if (monday.isBlank()) return stored
-        withContext(Dispatchers.IO) { Prefs.setFirstMonday(ctx, monday) }
+        withContext(Dispatchers.IO) {
+            Prefs.setFirstMonday(ctx, monday)
+            // 学期进度条按校历原文开学日起算，不能用换算后的周一顶替。
+            if (term.start.isNotBlank()) Prefs.setTermStart(ctx, session.accountId, term.start)
+            if (term.end.isNotBlank()) Prefs.setTermEnd(ctx, session.accountId, term.end)
+        }
         // 校历那一段 HTML 也是从教务真拉回来的
         touchSync()
         return monday
@@ -828,7 +833,6 @@ class RootViewModel(app: Application) : AndroidViewModel(app) {
             com.haut.assistant.OpenRoute.PANGGUAI -> nav.push(Route.Pangguai)
             "utilities" -> nav.push(Route.Utilities)
             "today" -> nav.push(Route.Today)
-            "examcenter" -> nav.push(Route.ExamCenter)
             "freeroom" -> nav.push(Route.FreeRoom)
             "pickup" -> nav.push(Route.PickupIdentity)
             com.haut.assistant.OpenRoute.DOWNLOADER -> nav.push(Route.Downloader)

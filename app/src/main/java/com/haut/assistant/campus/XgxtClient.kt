@@ -254,6 +254,13 @@ object XgxtClient {
      * 切完就丢，业务接口回 403（2026-12-14 实测）。
      */
     class Session(cookieHeader: String) {
+        /** 当前请求属于哪个页面；学校接口会看 Referer 判断是不是页面自己发的。 */
+        private var referer: String = ORIGIN + "/"
+
+        fun setReferer(url: String) {
+            if (url.isNotBlank()) referer = url
+        }
+
         private val jar = object : CookieJar {
             private val store = LinkedHashMap<String, Cookie>()
             init {
@@ -263,11 +270,23 @@ object XgxtClient {
             }
             override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
                 for (c in cookies) {
+                    // 同名 Cookie 只留最新的一份：WebView 抄来的那条通常是域级旧票，
+                    // 角色切换后服务端新发的 JSESSIONID 路径更具体；两条一起发给对面
+                    // 会让服务器读到旧的那条，表现为业务接口回空包或 403。
+                    val stale = store.entries.filter { it.value.name == c.name && it.value.matches(url) }
+                    for (e in stale) store.remove(e.key)
                     store[c.name + "\u0000" + c.domain + "\u0000" + c.path] = c
                 }
             }
             override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                return store.values.filter { it.matches(url) }
+                val picked = LinkedHashMap<String, Cookie>()
+                for (c in store.values.filter { it.matches(url) }) {
+                    val old = picked[c.name]
+                    val better = old == null || c.path.length > old.path.length ||
+                        (c.path.length == old.path.length && c.hostOnly && !old.hostOnly)
+                    if (better) picked[c.name] = c
+                }
+                return picked.values.toList()
             }
         }
         private val http = OkHttpClient.Builder()
@@ -283,6 +302,8 @@ object XgxtClient {
                 .url(url)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) GongdaAssistant")
                 .header("Accept", "application/json, text/html;q=0.9,*/*;q=0.8")
+                .header("Referer", referer)
+                .header("Origin", ORIGIN)
                 .build()
             return runCatching {
                 http.newCall(req).execute().use { r -> if (!r.isSuccessful) null else r.body?.string() }
@@ -298,6 +319,8 @@ object XgxtClient {
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) GongdaAssistant")
                 .header("Accept", "application/json, text/html;q=0.9,*/*;q=0.8")
                 .header("X-Requested-With", "XMLHttpRequest")
+                .header("Referer", referer)
+                .header("Origin", ORIGIN)
                 .build()
             return runCatching {
                 http.newCall(req).execute().use { r -> if (!r.isSuccessful) null else r.body?.string() }

@@ -95,6 +95,7 @@ fun TimetableScreen(vm: RootViewModel) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val accountId = vm.ui.accountId
+    var starredIds by remember(accountId) { mutableStateOf(Prefs.starredCourseIds(ctx, accountId)) }
     val semester = vm.ui.semester
     val week = vm.ui.week
     val rule = vm.ui.timeRule
@@ -748,6 +749,14 @@ fun TimetableScreen(vm: RootViewModel) {
                 dark = dark,
                 eventMarks = eventMarks,
                 onDayEventClick = { d -> eventDay = d },
+                starredIds = starredIds,
+                onStarToggle = { c ->
+                    if (c.id > 0L) {
+                        val on = c.id !in starredIds
+                        Prefs.setCourseStarred(ctx, accountId, c.id, on)
+                        starredIds = if (on) starredIds + c.id else starredIds - c.id
+                    }
+                },
                 eventBlocks = eventBlocks,
                 scheduleBlocks = scheduleBlocks,
                 onScheduleClick = { b ->

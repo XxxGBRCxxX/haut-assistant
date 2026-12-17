@@ -292,12 +292,13 @@ fun StatsScreen(vm: RootViewModel) {
 private fun TermClockCard(vm: RootViewModel, accountId: Long) {
     val ctx = LocalContext.current
     val semester = vm.ui.semester
+    val termStart = remember(accountId) { Prefs.termClockStartOf(ctx, accountId) }
     val termEnd = remember(accountId) { Prefs.termEndOf(ctx, accountId) }
-    val clock = remember(semester.startDate, termEnd) {
-        com.haut.assistant.xueshi.XsTerm.dayClock(semester.startDate, termEnd)
+    val clock = remember(termStart, termEnd) {
+        com.haut.assistant.xueshi.XsTerm.dayClock(termStart, termEnd)
     }
-    val exact = remember(semester.startDate, termEnd) {
-        com.haut.assistant.xueshi.XsTerm.isExact(semester.startDate, termEnd)
+    val exact = remember(termStart, termEnd) {
+        com.haut.assistant.xueshi.XsTerm.isExact(termStart, termEnd)
     }
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,

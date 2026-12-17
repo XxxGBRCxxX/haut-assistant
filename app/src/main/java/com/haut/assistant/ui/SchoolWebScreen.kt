@@ -67,11 +67,9 @@ fun SchoolWebScreen(vm: RootViewModel) {
         ) {
             item {
                 Text(
-                    "这些页都是学校自己的网站，应用只负责装进来并带上你的登录态；" +
-                        "提交类的动作（请假、申诉、约场地）仍然在学校页面里完成。" +
-                        "学习平台（ITEST）用的是自己的账号，" +
-                        "第一次进页面要自己登一次，密码可以在「统一登录」里存好，" +
-                        "然后在页顶一键复制过去。",
+                    "校内网页已全部改为原生页面：学工、教务、ITEST 与场地预约都走应用内功能页。" +
+                        "只读查询直接展示结果；需要提交或办理的动作（请假、申诉、约场地）仍以学校系统为准。" +
+                        "登录状态与教务账号共用统一登录。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = GdLook.GapS)
@@ -92,7 +90,7 @@ fun SchoolWebScreen(vm: RootViewModel) {
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth()
-                            .clickable { nav.push(Route.WebEmbed(page.key)) }
+                            .clickable { nav.push(routeFor(page)) }
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(GdLook.GapL),
@@ -121,4 +119,19 @@ fun SchoolWebScreen(vm: RootViewModel) {
             }
         }
     }
+}
+
+private fun routeFor(page: XgxtPages.Page): Route = when (page.key) {
+    "jw-info" -> Route.ProfileDetail
+    "jw-choose" -> Route.AllCourses
+    "jw-score" -> Route.Grades
+    "jw-msg", "jw-plan", "jw-warn", "jw-grad", "jw-exam", "jw-rank", "jw-book" ->
+        Route.InfoDetail(
+            key = page.key,
+            title = page.title,
+            path = "/jwglxt/" + page.url.substringAfter("/jwglxt/").substringBefore("#")
+        )
+    "platform-itest" -> Route.Itest
+    "sports" -> Route.VenueBook
+    else -> Route.WebEmbed(page.key)
 }

@@ -68,8 +68,7 @@ fun JwHomeScreen(vm: RootViewModel) {
 
     val rows = listOf(
         JwRow(Icons.Filled.Grade, "成绩查询", "按学期看成绩与绩点，算平均绩点") { nav.push(Route.Grades) },
-        JwRow(Icons.Filled.Description, "教务信息", "预警、旷课、学分、个人信息这些页面") { nav.push(Route.InfoList) },
-        JwRow(Icons.Filled.Menu, "教务里的页面", "教务首页菜单上有什么，这里就列什么") { nav.push(Route.JwMenu) },
+        JwRow(Icons.Filled.Description, "教务系统功能", "固定页面与教务首页菜单合并，原生查询") { nav.push(Route.JwSystem) },
         JwRow(Icons.Filled.List, "全部课程", "这学期选的每一门课（含没排进课表的）") { nav.push(Route.AllCourses) },
         JwRow(Icons.Filled.DateRange, "校历", "教务的校历事件，顺便定本学期第一周的周一") { nav.push(Route.Calendar) }
     )

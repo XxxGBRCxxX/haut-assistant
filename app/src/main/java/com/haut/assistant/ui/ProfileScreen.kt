@@ -5,6 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import com.haut.assistant.ui.common.GdSwitch
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -42,10 +49,14 @@ import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -63,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -96,6 +108,10 @@ import com.haut.assistant.ui.common.gdPressable
 import com.haut.assistant.run.DeviceId
 import com.haut.assistant.run.SdApi
 import com.haut.assistant.run.SunRunProgress
+import com.haut.assistant.run.SunRunLoader
+import com.haut.assistant.xueshi.XsRule
+import com.haut.assistant.xueshi.XsStore
+import com.haut.assistant.xueshi.XsTerm
 import com.haut.assistant.core.time.TimeEngine
 import java.io.File
 import java.util.Locale
@@ -120,13 +136,20 @@ import kotlinx.coroutines.withContext
  *   平均绩点算不出时 `GpaStat.Result.gpa` 就是 null，这时显示「—」而**不是 0**
  */
 @Composable
-fun ProfileScreen(vm: RootViewModel) {
+fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
     val nav = vm.nav
     val accountId = vm.ui.accountId
 
     // 消息中心（2026-12-14 用户要求：铃铛从 AI 页挪到这一页右上角）
     val msgCtx = LocalContext.current
     var showMsgs by remember { mutableStateOf(false) }
+    var themeMode by remember { mutableStateOf(Prefs.themeMode(msgCtx)) }
+    val cycleTheme = {
+        val next = nextThemeMode(themeMode)
+        themeMode = next
+        Prefs.setThemeMode(msgCtx, next)
+        onThemeChanged()
+    }
     var brief by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(accountId) {
         brief = withContext(Dispatchers.IO) { profileBrief(msgCtx) }
@@ -144,7 +167,10 @@ fun ProfileScreen(vm: RootViewModel) {
     GdPage(
         title = "个人主页",
         onBack = null,
-        actions = { com.haut.assistant.ui.common.MsgBell(onOpen = { showMsgs = true }) }
+        actions = {
+            ThemeModeToggle(mode = themeMode, onToggle = { cycleTheme() })
+            com.haut.assistant.ui.common.MsgBell(onOpen = { showMsgs = true })
+        }
     ) { inner ->
             Box(modifier = Modifier.fillMaxSize().padding(inner)) {
                 GdEmpty(
@@ -208,6 +234,19 @@ fun ProfileScreen(vm: RootViewModel) {
     val runCtx = LocalContext.current
     var runProgress by remember(accountId) { mutableStateOf<SunRunProgress?>(null) }
     var runNote by remember(accountId) { mutableStateOf("") }
+    val xsTermStart = remember(accountId) { Prefs.termClockStartOf(runCtx, accountId) }
+    val xsTermEnd = remember(accountId) { Prefs.termEndOf(runCtx, accountId) }
+    var xsHours by remember(accountId, xsTermStart, xsTermEnd) { mutableStateOf<Double?>(null) }
+    var xsTermKnown by remember(accountId, xsTermStart, xsTermEnd) { mutableStateOf(true) }
+    LaunchedEffect(accountId, xsTermStart, xsTermEnd) {
+        val (hours, known) = withContext(Dispatchers.IO) {
+            val known = XsTerm.effectiveRange(xsTermStart, xsTermEnd) != null
+            if (!known) null to false
+            else XsTerm.hoursInTerm(XsStore.load(runCtx, accountId), xsTermStart, xsTermEnd) to true
+        }
+        xsHours = hours
+        xsTermKnown = known
+    }
     LaunchedEffect(accountId) {
         val (p, note) = withContext(Dispatchers.IO) {
             val token = Prefs.shandongToken(runCtx)
@@ -215,15 +254,8 @@ fun ProfileScreen(vm: RootViewModel) {
             if (token.isBlank() || sa.isBlank()) null to "登录闪动校园后显示校园跑进度。"
             else {
                 val api = SdApi(token, sa, DeviceId.current(runCtx))
-                val rule = api.sunRunRule()
-                val rec = api.sunRecords(1, 50)
-                if (rule is NetResult.Ok && rec is NetResult.Ok) {
-                    val body = rule.data.optJSONObject("data") ?: rule.data
-                    val arr = rec.data.optJSONArray("data")
-                        ?: rec.data.optJSONObject("data")?.optJSONArray("list")
-                        ?: rec.data.optJSONArray("list")
-                    SunRunProgress.parse(body, arr) to ""
-                } else null to "校园跑进度这次没拉到，稍后再试。"
+                val loaded = SunRunLoader.load(api)
+                loaded.progress to loaded.note
             }
         }
         runProgress = p
@@ -299,7 +331,10 @@ fun ProfileScreen(vm: RootViewModel) {
     GdPage(
         title = "个人主页",
         onBack = null,
-        actions = { com.haut.assistant.ui.common.MsgBell(onOpen = { showMsgs = true }) }
+        actions = {
+            ThemeModeToggle(mode = themeMode, onToggle = { cycleTheme() })
+            com.haut.assistant.ui.common.MsgBell(onOpen = { showMsgs = true })
+        }
     ) { inner ->
         Column(
             modifier = Modifier
@@ -393,9 +428,8 @@ fun ProfileScreen(vm: RootViewModel) {
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
-            val termEnd = remember(accountId) { Prefs.termEndOf(runCtx, accountId) }
-            val termClock = remember(semester.startDate, termEnd) {
-                com.haut.assistant.xueshi.XsTerm.dayClock(semester.startDate, termEnd)
+            val termClock = remember(xsTermStart, xsTermEnd) {
+                XsTerm.dayClock(xsTermStart, xsTermEnd)
             }
             Card(modifier = Modifier.fillMaxWidth()) {
                 if (termClock != null) {
@@ -433,6 +467,35 @@ fun ProfileScreen(vm: RootViewModel) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Card(modifier = Modifier.fillMaxWidth()) {
+                val hours = xsHours
+                if (!xsTermKnown) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text("第二课堂学时", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(4.dp))
+                        Text("还不知道本学期起止日期，去校历页拉一次校历后显示学时进度。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else if (hours == null) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text("第二课堂学时", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(4.dp))
+                        Text("正在读取学时记录…", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    val target = XsTerm.TERM_HOURS
+                    val left = XsTerm.remaining(hours)
+                    ProgressCard(
+                        title = "第二课堂学时",
+                        progressText = XsRule.hoursText(hours) + " / " + XsRule.hoursText(target) + " 学时",
+                        detail = if (left <= 0.0) "本学期学时要求已达成" else "本学期还差 " + XsRule.hoursText(left) + " 学时",
+                        percent = (XsTerm.progress(hours) * 100f).toInt()
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -1328,4 +1391,43 @@ private fun profileBrief(ctx: Context): List<String> {
     if (near == null) out.add("DDL：暂无待办")
     else out.add("最近 DDL：" + near.title + "（" + com.haut.assistant.planner.Deadlines.dueText(near) + "）")
     return out
+}
+
+/** 右上角一键切换：跟随系统 → 浅色 → 深色 → 跟随系统；旧版「自动」点一下先回到浅色。 */
+internal fun nextThemeMode(mode: String): String = when (mode) {
+    Prefs.THEME_LIGHT -> Prefs.THEME_DARK
+    Prefs.THEME_DARK -> Prefs.THEME_SYSTEM
+    else -> Prefs.THEME_LIGHT
+}
+
+private fun themeModeLabel(mode: String): String = when (mode) {
+    Prefs.THEME_LIGHT -> "浅色"
+    Prefs.THEME_DARK -> "深色"
+    Prefs.THEME_AUTO -> "自动"
+    else -> "跟随系统"
+}
+
+@Composable
+private fun ThemeModeToggle(mode: String, onToggle: () -> Unit) {
+    IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
+        AnimatedContent(
+            targetState = mode,
+            transitionSpec = {
+                (fadeIn(tween(220)) + scaleIn(initialScale = 0.55f, animationSpec = tween(220))) togetherWith
+                    (fadeOut(tween(140)) + scaleOut(targetScale = 0.55f, animationSpec = tween(140)))
+            },
+            label = "themeModeIcon"
+        ) { current ->
+            Icon(
+                imageVector = when (current) {
+                    Prefs.THEME_LIGHT -> Icons.Filled.LightMode
+                    Prefs.THEME_DARK -> Icons.Filled.DarkMode
+                    else -> Icons.Filled.BrightnessAuto
+                },
+                contentDescription = "切换显示模式，当前：" + themeModeLabel(current),
+                tint = Color.White,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+    }
 }
