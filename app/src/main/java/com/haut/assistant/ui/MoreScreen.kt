@@ -211,6 +211,9 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         "完美校园" to listOf(
             Entry(Icons.Filled.Home, "宿舍水电", "余额与每天用了多少度") { nav.push(Route.Utilities) }
         ),
+        "快递物流" to listOf(
+            Entry(Icons.Filled.Home, "快递查询", "免 key 单号查轨迹；手机号走官方验证；有变化进消息中心") { nav.push(Route.Express) }
+        ),
         "胖乖生活" to listOf(
             Entry(Icons.Filled.LocalLaundryService, "洗衣热水", "登录后查设备状态、看空闲") { nav.push(Route.Pangguai) }
         ),

@@ -91,6 +91,8 @@ class MainActivity : ComponentActivity() {
         // 启动时先同步一次分屏状态（onCreate 之后系统不一定会再回调）
         runCatching { com.haut.assistant.core.AppVisible.setMultiWindow(isInMultiWindowMode) }
         themeMode = Prefs.themeMode(this)
+        // 计划模式的进程内缓存（2026-12-14）：工具白名单不拿 Context，启动时先同步一次
+        runCatching { com.haut.assistant.ai.PlanMode.on(this) }
         // 作业提醒（2026-11-30）：每天一次，靠 KEEP 不会越排越多
         runCatching { com.haut.assistant.xxt.HomeworkCheck.schedule(this) }
         // 自动登录一次（2026-12-08）：开关打开时，进软件就在后台把存过凭据的账号登一遍。
@@ -345,7 +347,8 @@ object OpenRoute {
     /** 直接进「能力自检」页（2026-11-30 第三批）：真机验无障碍/脚本/文件那一层。 */
     const val A11Y = "a11y"
 
-    /** 直接进快递查询（2026-12-08，消息中心的「快递动了」点进来）。 */
+    /** 直接进快递查询（2026-12-17，消息中心的「快递动了」点进来）。 */
+    const val EXPRESS = "express"
 
     /** 直接进「场地预约」计划页（2026-12-08，到点提醒的落地页）。 */
     const val RESERVE = "reserve"

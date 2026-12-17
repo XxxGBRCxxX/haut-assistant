@@ -42,6 +42,7 @@ import com.haut.assistant.net.NetResult
 import com.haut.assistant.net.api.InfoApi
 import com.haut.assistant.net.api.InfoPages
 import com.haut.assistant.net.api.MenuIndex
+import com.haut.assistant.platform.FailureAction
 import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdError
 import com.haut.assistant.ui.common.GdLoading
@@ -85,6 +86,8 @@ fun JwMenuScreen(vm: RootViewModel) {
     var showExport by remember { mutableStateOf(false) }
     // 进页拉一次；点右上角刷新再拉一次
     var tick by remember(accountId) { mutableStateOf(0) }
+    // 失败时该给哪颗按钮：登录没了给「去登录」，网络问题给「重试」（2026-12-14，9.78.17）
+    var failAction by remember(accountId) { mutableStateOf(FailureAction.Action.RETRY) }
     var lastFetchAt by remember(accountId) { mutableStateOf(0L) }
 
     // 菜单本身也按账号缓存 10 分钟 —— 与 InfoApi 内部那份菜单缓存同一个时长，
@@ -114,6 +117,7 @@ fun JwMenuScreen(vm: RootViewModel) {
             if (html == null) {
                 items = null
                 failed = true
+                failAction = FailureAction.of(got)
                 note = JwMenuText.failureNote(got.message(""))
             } else {
                 val parsed = MenuIndex.parse(html)
@@ -232,7 +236,21 @@ fun JwMenuScreen(vm: RootViewModel) {
                     GdLoading(JwMenuText.loadingNote())
                 } else if (failed) {
                     GdSection("教务里的页面")
-                    GdError(note.ifBlank { JwMenuText.failureNote("") }) { tick++ }
+                    GdError(
+                        message = note.ifBlank { JwMenuText.failureNote("") },
+                        // 登录没了重试一万次也是同一句话，所以这种情况不给重试（2026-12-14，9.78.17）
+                        retry = if (failAction == FailureAction.Action.RETRY) {
+                            { tick += 1 }
+                        } else {
+                            null
+                        },
+                        actionLabel = FailureAction.label(failAction),
+                        onAction = if (failAction == FailureAction.Action.LOGIN) {
+                            { nav.push(Route.Jw) }
+                        } else {
+                            null
+                        }
+                    )
                 } else if (list == null) {
                     GdSection("教务里的页面")
                     // 「还在等」与「确实没有」是两件事：一个该等、一个该换个账号试

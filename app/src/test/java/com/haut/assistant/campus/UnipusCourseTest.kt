@@ -345,8 +345,11 @@ class UnipusCourseTest {
         assertTrue("没挂 JS 桥", s.contains("addJavascriptInterface("))
         assertTrue("没按 host 判断要不要挂钩子", s.contains("UnipusCapture.wanted(host)"))
         assertTrue("没注入钩子脚本", s.contains("UnipusCapture.HOOK_JS"))
-        assertTrue("没从地址里认 ID", s.contains("UnipusCourseId.fromUrl(here)"))
-        assertTrue("没把认到的 ID 存下来", s.contains("UnipusApi.KEY_RESOURCE"))
+        assertTrue("没从地址里认 ID", s.contains("UnipusCourseId.fromUrl(url)"))
+        assertTrue("没把认到的 ID 存下来", s.contains("UnipusApi.noteCaught("))
+        // U校园 是单页应用：换课程只改 URL，onPageFinished 不会再响
+        assertTrue("没在单页应用换路由时补一次", s.contains("newProgress % 25 == 0"))
+        assertTrue("钩子没做成复用的小函数", s.contains("private fun hookUnipusPage"))
     }
 
     @Test
@@ -379,6 +382,37 @@ class UnipusCourseTest {
         assertTrue("没有「已记下」的说明", s.contains("已经记下课程资源 ID"))
         assertTrue("仍然只让用户手填", s.contains("自动记不下时可手填"))
         assertTrue("手填框没有被保留为兜底", s.contains("OutlinedTextField("))
+    }
+
+    // ── 7. 最近进过的课程（2026-12-14，Alpha 9.78.12）──────────────────────────
+
+    @Test
+    fun captured_ids_go_through_the_book_not_straight_to_prefs() {
+        val cap = code(src("platform/UnipusCapture.kt"))
+        assertTrue("采集路没写进小本子", cap.contains("UnipusApi.noteCaught("))
+        assertFalse("采集路绕过了小本子直接写偏好", cap.contains("SecureStore.putCookie("))
+        val web = code(src("ui/EmbeddedWebScreen.kt"))
+        assertTrue("地址那一路没写进小本子", web.contains("UnipusApi.noteCaught("))
+    }
+
+    @Test
+    fun api_exposes_the_book() {
+        val s = code(src("platform/UnipusApi.kt"))
+        assertTrue("没有小本子的键", s.contains("KEY_BOOK"))
+        assertTrue("没有最近课程列表", s.contains("fun recentResourceIds()"))
+        assertTrue("没有采集入口", s.contains("fun noteCaught("))
+        assertTrue("没有删除入口", s.contains("fun forgetResourceId("))
+        assertEquals("res.u-cloud", UnipusApi.KEY_RESOURCE)
+        assertEquals("res.u-cloud.book", UnipusApi.KEY_BOOK)
+    }
+
+    @Test
+    fun screen_lets_user_switch_between_recent_courses() {
+        val s = code(src("ui/UnipusCoursesScreen.kt"))
+        assertTrue("页面没读最近课程", s.contains("api.recentResourceIds()"))
+        assertTrue("没有可点的标签", s.contains("AssistChip("))
+        assertTrue("标签点下去没切课程", s.contains("rid = id"))
+        assertTrue("切过去没记住", s.contains("api.rememberResourceId(id)"))
     }
 
     @Test

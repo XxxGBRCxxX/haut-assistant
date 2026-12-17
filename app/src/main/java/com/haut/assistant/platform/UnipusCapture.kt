@@ -3,7 +3,6 @@ package com.haut.assistant.platform
 import android.content.Context
 import android.webkit.JavascriptInterface
 import com.haut.assistant.campus.UnipusCourseId
-import com.haut.assistant.data.prefs.SecureStore
 
 /**
  * 在内嵌页里**自动捡** U校园 的课程资源 ID（2026-12-14）。
@@ -51,7 +50,8 @@ object UnipusCapture {
         fun onRequest(text: String?) {
             if (text.isNullOrBlank()) return
             val id = UnipusCourseId.fromText(text)
-            if (id.isNotEmpty()) SecureStore.putCookie(app, UnipusApi.KEY_RESOURCE, id)
+            // 走 UnipusApi.noteCaught：既记「当前课程」，也记进「最近进过的课程」小本子
+            if (id.isNotEmpty()) UnipusApi.noteCaught(app, id)
         }
     }
 

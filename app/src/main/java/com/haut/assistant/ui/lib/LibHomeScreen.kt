@@ -212,7 +212,8 @@ fun LibSmartPane(vm: RootViewModel) {
                         withContext(Dispatchers.IO) { vm.lib.opac.search(submitted, pageSize = 20) }
                     },
                     onLogin = { vm.nav.push(Route.UnifiedLogin) },
-                    onBrowse = { libOpen(ctx, OpacApi.HOME_URL) }
+                    onBrowse = { libOpen(ctx, OpacApi.HOME_URL) },
+                    onSpec = { vm.nav.push(Route.ProtocolStatus) }
                 ) { page ->
                     val covers = rememberCovers(vm, page.books)
                     Column(Modifier.fillMaxSize()) {

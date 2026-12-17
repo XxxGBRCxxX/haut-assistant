@@ -82,7 +82,18 @@ object LibCas {
      *
      * 全程走图书馆自己的 [LibHttp]（Cookie 落在图书馆那一套里），**不碰教务会话**。
      */
-    fun login(http: LibHttp, entry: String, studentNo: String, password: String): Outcome {
+    fun login(
+        http: LibHttp,
+        entry: String,
+        studentNo: String,
+        password: String,
+        /**
+         * 终点判定：默认按图书馆那套（[landed]）。别的系统借用同一张 CAS 表单时
+         * 传自己的（学工系统见 [com.haut.assistant.campus.XgxtCas]）——
+         * 2026-12-14 之前这里写死图书馆域名，学工的登录明明过了 CAS 也会被判失败。
+         */
+        accept: ((LibHttp, LibHttp.Page, String) -> Outcome)? = null
+    ): Outcome {
         val no = studentNo.trim()
         if (no.isEmpty() || password.isEmpty()) return Outcome.BadCredential("学号和密码都要填")
 
@@ -127,7 +138,7 @@ object LibCas {
             val why = errorText(after.body)
             return Outcome.BadCredential(why ?: "统一认证说这次没登上（账号或密码不对）")
         }
-        return landed(http, after, "统一认证通过了")
+        return accept?.invoke(http, after, "统一认证通过了") ?: landed(http, after, "统一认证通过了")
     }
 
     // ------------------------------------------------------------ 校外走 WebVPN 的登录

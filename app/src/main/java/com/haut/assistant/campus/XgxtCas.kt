@@ -36,6 +36,19 @@ object XgxtCas {
 
     private const val ORIGIN = "https://xgxt.haut.edu.cn"
 
+    /** 学工系统的 host（终点判据用）。 */
+    const val XGXT_HOST = "xgxt.haut.edu.cn"
+
+    /**
+     * 学工登录的终点判据：地址的 host 是 [XGXT_HOST]（或它的子域），**并且**
+     * 会话罐里真的有 xgxt 域下的 Cookie。两条都要成立 —— 只看域名会被
+     * CAS 登录页 `service=` 参数里带着的域名骗过去。
+     */
+    fun landedOk(url: String, hasXgxtCookie: Boolean): Boolean {
+        val h = LibCas.hostOf(url)
+        return (h == XGXT_HOST || h.endsWith(".$XGXT_HOST")) && hasXgxtCookie
+    }
+
     sealed class Outcome {
         /** 登上去了；[header] 是 `k=v; k=v` 形式的 `xgxt` 会话头 */
         data class Ok(val header: String) : Outcome()
@@ -60,7 +73,16 @@ object XgxtCas {
         if (no.isEmpty() || password.isEmpty()) return Outcome.Bad("学号和密码都要有")
 
         val http = LibHttp(ORIGIN, "$ORIGIN/")
-        return when (val r = LibCas.login(http, entry, no, password)) {
+        // LibCas.login 默认按「图书馆域名 + 图书馆会话 Cookie」判成功；学工要用自己的判据，
+        // 不然 CAS 过了也会被判成失败（2026-12-14 真机截图里的「最后停在 …」就是它）。
+        val accept: (LibHttp, LibHttp.Page, String) -> LibCas.Outcome = { h, p, note ->
+            if (landedOk(p.url, h.hasHostCookies(XGXT_HOST))) {
+                LibCas.Outcome.Ok(p.url)
+            } else {
+                LibCas.Outcome.Error(note + "，但最后还是停在 " + p.url.substringBefore('?'))
+            }
+        }
+        return when (val r = LibCas.login(http, entry, no, password, accept)) {
             is LibCas.Outcome.Ok -> {
                 val header = headerOf(http.snapshot())
                 if (header.isBlank()) {

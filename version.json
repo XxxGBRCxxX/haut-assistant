@@ -1,10 +1,10 @@
 {
-  "name": "Alpha 9.66",
-  "version": "9.66.0",
-  "label": "Alpha 9.66",
-  "build": "552",
+  "name": "Alpha 9.78.25",
+  "version": "9.78.25",
+  "label": "Alpha 9.78.25",
+  "build": "588",
   "dist": {
-    "file": "dist/haut-assistant-9.66.0.apk",
-    "bytes": 28360460
+    "file": "dist/haut-assistant-9.78.25.apk",
+    "bytes": 28722112
   }
 }

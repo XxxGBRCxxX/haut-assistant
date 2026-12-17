@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.haut.assistant.campus.CampusApi
 import com.haut.assistant.campus.CampusNewsText
 import com.haut.assistant.campusnet.CampusNetApi
@@ -64,6 +66,9 @@ fun DashboardScreen(vm: RootViewModel) {
 
     var busy by remember { mutableStateOf(false) }
     var at by remember { mutableStateOf("") }
+    var study by remember { mutableStateOf<List<com.haut.assistant.platform.StudyCard>>(emptyList()) }
+    var studyBusy by remember { mutableStateOf(false) }
+    var studyNote by remember { mutableStateOf("") }
 
     var net by remember { mutableStateOf<CampusNetText.Info?>(null) }
     var water by remember { mutableStateOf<WanxiaoApi.Water?>(null) }
@@ -119,7 +124,26 @@ fun DashboardScreen(vm: RootViewModel) {
     }
 
     // 首屏自动查一次（2026-12-14）：进仪表盘就有数，不必先点「一键查全部」
-    LaunchedEffect(Unit) { runCatching { loadAll() } }
+    fun loadStudy() {
+        if (studyBusy) return
+        studyBusy = true
+        studyNote = ""
+        scope.launch {
+            val r = runCatching { withContext(Dispatchers.IO) { com.haut.assistant.platform.StudyReadOnly.load(ctx) } }
+            if (r.isSuccess) {
+                study = r.getOrNull().orEmpty()
+                studyNote = "只读数据 · 各平台独立更新"
+            } else {
+                studyNote = "学习平台这次没拉到：" + (r.exceptionOrNull()?.message ?: "未知原因")
+            }
+            studyBusy = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { loadAll() }
+        loadStudy()
+    }
 
     GdBackPage(nav = vm.nav, title = "仪表盘") { padding ->
         Column(
@@ -127,14 +151,58 @@ fun DashboardScreen(vm: RootViewModel) {
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { loadAll() }, enabled = !busy) {
-                    Text(if (busy) "正在查…" else if (at.isBlank()) "一键查询全部" else "再查一次")
+            Card(shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                    Text("一眼看全部", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Spacer(Modifier.height(4.dp))
+                    Text("校园网、电费、学习平台与天气，各查各的，互不耽误。",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { loadAll(); loadStudy() }, enabled = !busy && !studyBusy) {
+                            Text(if (busy || studyBusy) "正在刷新…" else "刷新全部")
+                        }
+                        if (busy || studyBusy) CircularProgressIndicator(Modifier.height(18.dp), strokeWidth = 2.dp)
+                    }
+                    if (at.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("校园信息更新于 $at", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f))
+                    }
                 }
-                if (busy) CircularProgressIndicator(Modifier.height(18.dp), strokeWidth = 2.dp)
-                if (at.isNotBlank()) {
-                    Text("上次 $at", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            Spacer(Modifier.height(14.dp))
+            GdSection("学习平台 · 只读")
+            if (studyBusy && study.isEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.height(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.padding(4.dp))
+                    Text("正在读学习通、闪动校园、U校园与 iTEST…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (studyNote.isNotBlank()) {
+                Text(studyNote, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            study.forEach { card ->
+                Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(card.platform, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f))
+                            Text(card.headline, style = MaterialTheme.typography.labelMedium,
+                                color = if (card.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        card.lines.forEach { line ->
+                            Spacer(Modifier.height(3.dp))
+                            Text(line, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
 

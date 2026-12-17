@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import com.haut.assistant.platform.FailureAction
 import com.haut.assistant.ui.common.GdSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -186,7 +187,7 @@ fun GrabScreen(vm: RootViewModel) {
                 fetch = FetchState.Loaded(data)
             } else {
                 if (result is NetResult.NeedLogin) vm.onNeedLogin(result.hint)
-                fetch = FetchState.Error(result.message("未知原因"))
+                fetch = FetchState.Error(result.message("未知原因"), FailureAction.of(result))
             }
         }
     }
@@ -652,7 +653,18 @@ fun GrabScreen(vm: RootViewModel) {
                 if (GrabWindow.looksClosed(f.message)) {
                     ClosedWindowBox(raw = f.message, onRetry = { tick += 1 })
                 } else {
-                    GdError(f.message, retry = { tick += 1 })
+                    val act = f.action
+                    GdError(
+                        message = f.message,
+                        // 登录没了 / 协议对不上时重试无用：只画对应的那颗（2026-12-14，9.78.20）
+                        retry = if (act == FailureAction.Action.RETRY) ({ tick += 1 }) else null,
+                        actionLabel = FailureAction.label(act),
+                        onAction = when (act) {
+                            FailureAction.Action.LOGIN -> ({ vm.nav.push(Route.UnifiedLogin) })
+                            FailureAction.Action.CHECK_SPEC -> ({ vm.nav.push(Route.ProtocolStatus) })
+                            else -> null
+                        }
+                    )
                 }
             }
 
@@ -857,7 +869,10 @@ private sealed interface FetchState {
 
     data class Loaded(val items: List<GrabApi.GrabClass>) : FetchState
 
-    data class Error(val message: String) : FetchState
+    data class Error(
+        val message: String,
+        val action: FailureAction.Action = FailureAction.Action.RETRY
+    ) : FetchState
 }
 
 /**

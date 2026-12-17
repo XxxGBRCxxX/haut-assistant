@@ -37,6 +37,7 @@ import com.haut.assistant.net.ZfHttp
 import com.haut.assistant.net.api.CalendarText
 import com.haut.assistant.net.mapOk
 import com.haut.assistant.net.netForm
+import com.haut.assistant.platform.FailureAction
 import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdEmpty
 import com.haut.assistant.ui.common.GdError
@@ -123,6 +124,8 @@ fun CalendarScreen(vm: RootViewModel) {
     var cacheChecked by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    // 失败后该给哪颗按钮（2026-12-14，9.78.20）
+    var errorAction by remember { mutableStateOf(FailureAction.Action.RETRY) }
     /**
      * 教务这份校历自己写着的学期范围（「2025-2026学年第一学期(…至…)」）那句话说给用户听。
      * 空串＝这次没读到、或者本来就没设过第一周周一（不需要提示）。
@@ -189,10 +192,12 @@ fun CalendarScreen(vm: RootViewModel) {
         if (session == null) {
             // 账号在、会话没开（冷启动还没恢复出来，或者 Cookie 已经被清了）
             error = "还没有登录教务系统，先登录再回来"
+            errorAction = FailureAction.Action.LOGIN
             return@LaunchedEffect
         }
         loading = true
         error = ""
+        errorAction = FailureAction.Action.RETRY
         // 必须切到 IO：底下是 OkHttp 的同步 execute()，而 LaunchedEffect 跑在主线程，
         // 直接调会抛 NetworkOnMainThreadException。
         //
@@ -253,15 +258,25 @@ fun CalendarScreen(vm: RootViewModel) {
             // 失败路径必须说失败：四支都明写出来，宁多勿漏
             when (outcome) {
                 // Ok 却取不出值，理论上到不了这一支，真到了也如实说认不出来
-                is NetResult.Ok<*> -> error = "教务回的校历认不出来"
+                is NetResult.Ok<*> -> {
+                    error = "教务回的校历认不出来"
+                    errorAction = FailureAction.Action.CHECK_SPEC
+                }
                 is NetResult.NeedLogin -> {
                     // 会话过期：把人引到登录页，但上面那份缓存留着，别清屏
                     vm.onNeedLogin(outcome.hint)
                     nav.push(Route.UnifiedLogin)
                     error = outcome.message("登录已过期，请重新登录")
+                    errorAction = FailureAction.Action.LOGIN
                 }
-                is NetResult.Rejected -> error = outcome.message("拉校历失败")
-                is NetResult.Failed -> error = outcome.message("拉校历失败")
+                is NetResult.Rejected -> {
+                    error = outcome.message("拉校历失败")
+                    errorAction = FailureAction.of(outcome)
+                }
+                is NetResult.Failed -> {
+                    error = outcome.message("拉校历失败")
+                    errorAction = FailureAction.of(outcome)
+                }
             }
         }
         loading = false
@@ -382,7 +397,17 @@ fun CalendarScreen(vm: RootViewModel) {
                     }
                 )
 
-                error.isNotBlank() -> GdError(error) { fetchTick++ }
+                error.isNotBlank() -> GdError(
+                    message = error,
+                    // 登录没了 / 协议对不上就不给重试（9.78.20）
+                    retry = if (errorAction == FailureAction.Action.RETRY) ({ fetchTick += 1 }) else null,
+                    actionLabel = FailureAction.label(errorAction),
+                    onAction = when (errorAction) {
+                        FailureAction.Action.LOGIN -> ({ nav.push(Route.UnifiedLogin) })
+                        FailureAction.Action.CHECK_SPEC -> ({ nav.push(Route.ProtocolStatus) })
+                        else -> null
+                    }
+                )
 
                 else -> GdEmpty(
                     title = "还没有拉到校历",

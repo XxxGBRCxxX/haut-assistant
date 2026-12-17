@@ -49,6 +49,7 @@ import com.haut.assistant.net.SessionStore
 import com.haut.assistant.net.api.HtmlPage
 import com.haut.assistant.net.api.InfoApi
 import com.haut.assistant.net.api.InfoPages
+import com.haut.assistant.platform.FailureAction
 import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdEmpty
 import com.haut.assistant.ui.common.GdError
@@ -91,6 +92,8 @@ fun InfoDetailScreen(vm: RootViewModel, r: Route.InfoDetail) {
     var cacheChecked by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    // 失败后该给哪颗按钮（2026-12-14，9.78.20）
+    var errorAction by remember { mutableStateOf(FailureAction.Action.RETRY) }
     // 照片那里的提示（没照片 / 取不到），画在照片区块的位置
     var photoNote by remember { mutableStateOf("") }
     // 触发抓取。0 = 还没开始，1 = 进页面后的第一次后台刷新，>1 = 用户又点了刷新
@@ -126,10 +129,12 @@ fun InfoDetailScreen(vm: RootViewModel, r: Route.InfoDetail) {
         val s = session
         if (s == null) {
             error = "还没登录教务系统，登录之后才能拉这一页"
+            errorAction = FailureAction.Action.LOGIN
             return@LaunchedEffect
         }
         loading = true
         error = ""
+        errorAction = FailureAction.Action.RETRY
         // 必须切到 IO：ZfHttp 用的是 OkHttp 同步 execute()，在主线程上会抛 NetworkOnMainThreadException
         // （LaunchedEffect 默认跑在主 dispatcher 上，真机上一进这一页就崩，模拟器走查与单测都发现不了）。
         val outcome = withContext(Dispatchers.IO) {
@@ -146,6 +151,7 @@ fun InfoDetailScreen(vm: RootViewModel, r: Route.InfoDetail) {
         } else {
             if (outcome is NetResult.NeedLogin) vm.onNeedLogin(outcome.hint)
             error = outcome.message("这一页没拉到")
+            errorAction = FailureAction.of(outcome)
         }
         loading = false
     }
@@ -293,7 +299,17 @@ fun InfoDetailScreen(vm: RootViewModel, r: Route.InfoDetail) {
                     hint = InfoPages.MISSING_HINT
                 )
 
-                error.isNotBlank() -> GdError(error) { fetchTick++ }
+                error.isNotBlank() -> GdError(
+                    message = error,
+                    // 登录没了 / 协议对不上就不给重试（9.78.20）
+                    retry = if (errorAction == FailureAction.Action.RETRY) ({ fetchTick += 1 }) else null,
+                    actionLabel = FailureAction.label(errorAction),
+                    onAction = when (errorAction) {
+                        FailureAction.Action.LOGIN -> ({ nav.push(Route.UnifiedLogin) })
+                        FailureAction.Action.CHECK_SPEC -> ({ nav.push(Route.ProtocolStatus) })
+                        else -> null
+                    }
+                )
 
                 // 登录了、也没报错，但教务那边回来就是个空页 —— 与「读不出内容」分开说
                 else -> GdEmpty(

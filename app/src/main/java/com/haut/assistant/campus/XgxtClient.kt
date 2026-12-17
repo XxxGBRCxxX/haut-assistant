@@ -244,38 +244,65 @@ object XgxtClient {
         }
     }
 
-    // ---------------------------------------------------------------- 网络（挂起）
+    // ---------------------------------------------------------------- 网络（阻塞，调用方放到 IO 线程）
 
-    /** 内部用的客户端：只跟跳转、不缓存、15 秒连不上就当没网。 */
-    private fun client(cookieHeader: String): OkHttpClient {
-        val jar = object : CookieJar {
-            private val seeded = cookiesOf(cookieHeader)
-            override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) = Unit
+    /**
+     * 一次读数据用的会话（2026-12-14 重写）。
+     *
+     * 一个 [Session] 共用**同一个 Cookie 罐**：角色切换（changeAppRole）会往罐里
+     * 写新 Cookie，后面的业务接口必须带着它；每次请求各建一个罐子的话，角色
+     * 切完就丢，业务接口回 403（2026-12-14 实测）。
+     */
+    class Session(cookieHeader: String) {
+        private val jar = object : CookieJar {
+            private val store = LinkedHashMap<String, Cookie>()
+            init {
+                for (c in cookiesOf(cookieHeader)) {
+                    store[c.name + "\u0000" + c.domain + "\u0000" + c.path] = c
+                }
+            }
+            override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+                for (c in cookies) {
+                    store[c.name + "\u0000" + c.domain + "\u0000" + c.path] = c
+                }
+            }
             override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                // 会话 Cookie 只喂给 `.haut.edu.cn` 下的站，别的域一个都不给
-                return if (url.host.endsWith("haut.edu.cn")) seeded else emptyList()
+                return store.values.filter { it.matches(url) }
             }
         }
-        return OkHttpClient.Builder()
+        private val http = OkHttpClient.Builder()
             .cookieJar(jar)
             .followRedirects(true)
             .followSslRedirects(true)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .build()
-    }
 
-    private fun get(url: String, cookieHeader: String): String? {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) GongdaAssistant")
-            .header("Accept", "application/json, text/html;q=0.9,*/*;q=0.8")
-            .build()
-        return runCatching {
-            client(cookieHeader).newCall(req).execute().use { r ->
-                if (!r.isSuccessful) null else r.body?.string()
-            }
-        }.getOrNull()
+        fun get(url: String): String? {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) GongdaAssistant")
+                .header("Accept", "application/json, text/html;q=0.9,*/*;q=0.8")
+                .build()
+            return runCatching {
+                http.newCall(req).execute().use { r -> if (!r.isSuccessful) null else r.body?.string() }
+            }.getOrNull()
+        }
+
+        /** 发 POST（表单体原样）。[body] 为空串就是带空体的 POST（切角色那条就是这样）。 */
+        fun post(url: String, body: String): String? {
+            val form = body.toRequestBody("application/x-www-form-urlencoded".toMediaTypeOrNull())
+            val req = Request.Builder()
+                .url(url)
+                .post(form)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) GongdaAssistant")
+                .header("Accept", "application/json, text/html;q=0.9,*/*;q=0.8")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .build()
+            return runCatching {
+                http.newCall(req).execute().use { r -> if (!r.isSuccessful) null else r.body?.string() }
+            }.getOrNull()
+        }
     }
 
     /**
@@ -285,22 +312,12 @@ object XgxtClient {
      * `requestParamStr=<JSON 原文>` 塞进表单体，所以这里也只发这一种。
      * [body] 必须是已经拼好的表单体，**不要**再套一层 `data=` ——
      * 那样对面回的是 `参数字符串解析失败`（实测）。
+     *
+     * 不保留 Cookie 罐，只给不需要切角色的一步调用；要切角色请直接用 [Session]。
      */
-    fun post(url: String, body: String, cookieHeader: String): String? {
-        val form = body.toRequestBody("application/x-www-form-urlencoded".toMediaTypeOrNull())
-        val req = Request.Builder()
-            .url(url)
-            .post(form)
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) GongdaAssistant")
-            .header("Accept", "application/json, text/html;q=0.9,*/*;q=0.8")
-            .header("X-Requested-With", "XMLHttpRequest")
-            .build()
-        return runCatching {
-            client(cookieHeader).newCall(req).execute().use { r ->
-                if (!r.isSuccessful) null else r.body?.string()
-            }
-        }.getOrNull()
-    }
+    fun post(url: String, body: String, cookieHeader: String): String? =
+        Session(cookieHeader).post(url, body)
+
 
     /**
      * 跑一遍协议：落地 → 找脚本 → 认接口 → 取数据。
@@ -309,7 +326,8 @@ object XgxtClient {
      */
     fun load(page: XgxtPages.Page, cookieHeader: String): Outcome {
         if (cookieHeader.isBlank()) return Outcome.NeedLogin("本机没有教务的登录凭据，先登录一次教务")
-        val html = get(page.url, cookieHeader)
+        val session = Session(cookieHeader)
+        val html = session.get(page.url)
             ?: return Outcome.Failed("打不开 ${page.title} 那一页（可能没网，或者学校那边改地址了）")
         if (html.contains("cas/login") && html.contains("fm1")) {
             return Outcome.NeedLogin("统一身份认证没放行：先在应用里登录一次教务，再回来")
@@ -323,7 +341,7 @@ object XgxtClient {
         val paths = LinkedHashSet<String>()
         paths += endpointPaths(html)
         for (js in scriptUrls(html).take(MAX_SCRIPTS)) {
-            val src = get(js, cookieHeader) ?: continue
+            val src = session.get(js) ?: continue
             paths += endpointPaths(src)
             if (paths.size >= 40) break
         }
@@ -331,7 +349,7 @@ object XgxtClient {
             return Outcome.NoEndpoint("这一页的脚本里没认出接口（学校可能换了前端），已切回官方网页")
         }
         for (p in rankPaths(paths.toList(), hints).take(6)) {
-            val body = get("$ORIGIN/$p", cookieHeader) ?: continue
+            val body = session.get("$ORIGIN/$p") ?: continue
             val recs = records(body)
             if (recs.isNotEmpty()) return Outcome.Ok(recs, p)
         }

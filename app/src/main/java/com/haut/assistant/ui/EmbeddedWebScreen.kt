@@ -167,20 +167,23 @@ fun EmbeddedWebScreen(
                                         }
                                         // U校园 的课程资源 ID：先看地址（查询串 / 路径 / 元信息接口），
                                         // 再补一次只读钩子（页面自己发的请求体里常带这个键）。
-                                        UnipusCourseId.fromUrl(here).let { rid ->
-                                            if (rid.isNotEmpty()) {
-                                                SecureStore.putCookie(c, UnipusApi.KEY_RESOURCE, rid)
-                                            }
-                                        }
-                                        if (UnipusCapture.wanted(host)) {
-                                            view.evaluateJavascript(UnipusCapture.HOOK_JS, null)
-                                        }
+                                        captureUnipusId(c, here)
+                                        hookUnipusPage(view, here)
                                     }
                                 }
                                 webChromeClient = object : WebChromeClient() {
                                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                         progress = newProgress
+                                        // U校园 是单页应用：换课程只改 URL、不重开页面，
+                                        // onPageFinished 不会再响。进度每跳 25% 顺带看一次地址
+                                        // （只读，不改页面、不刷 UI 之外的任何东西）。
+                                        if (view != null && newProgress % 25 == 0) {
+                                            val here = view.url ?: return
+                                            captureUnipusId(c, here)
+                                            hookUnipusPage(view, here)
+                                        }
                                     }
+
                                 }
                                 loadUrl(page.url)
                             }
@@ -297,4 +300,26 @@ private fun WebView.injectCookies(baseUrl: String, header: String) {
         cm.setCookie(baseUrl, kv)
     }
     cm.flush()
+}
+
+/**
+ * U校园：从地址里认课程资源 ID 并记下（认不出就什么都不做，见 [UnipusCourseId]）。
+ *
+ * 存的位置就是 [UnipusApi.KEY_RESOURCE] —— 与「读课程」页读的是同一个键，
+ * 所以从网页回来自动就能读到，不需要用户再点一次保存。
+ */
+private fun captureUnipusId(ctx: Context, url: String) {
+    val rid = UnipusCourseId.fromUrl(url)
+    if (rid.isNotEmpty()) UnipusApi.noteCaught(ctx, rid)
+}
+
+/**
+ * U校园：补一次只读钩子（[UnipusCapture.HOOK_JS]）。
+ *
+ * 只在 `unipus.cn` 的页面上挂；别的站点一个字都不注入。脚本自己带防重复标记，
+ * 一次页面里重复调用不会叠成两层。
+ */
+private fun hookUnipusPage(view: WebView, url: String) {
+    val host = runCatching { Uri.parse(url).host }.getOrNull().orEmpty()
+    if (UnipusCapture.wanted(host)) view.evaluateJavascript(UnipusCapture.HOOK_JS, null)
 }

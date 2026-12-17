@@ -2,6 +2,7 @@ package com.haut.assistant.ui
 
 import android.content.Context
 import android.webkit.CookieManager
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,8 +16,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -40,6 +43,7 @@ import com.haut.assistant.campus.UnipusCourse
 import com.haut.assistant.campus.UnipusParse
 import com.haut.assistant.campus.XgxtPages
 import com.haut.assistant.data.prefs.SecureStore
+import com.haut.assistant.platform.FailureAction
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.platform.UnipusApi
 import com.haut.assistant.ui.common.GdPage
@@ -84,6 +88,8 @@ fun UnipusCoursesScreen(vm: RootViewModel) {
     var state by remember { mutableStateOf<State>(State.Loading) }
     var rid by remember { mutableStateOf(api.savedResourceId()) }
     var tick by remember { mutableStateOf(0) }
+    // 「最近进过的课程」：进过第二门课起才有意义，一门时这里只有它自己
+    val recent = remember(tick) { api.recentResourceIds() }
 
     LaunchedEffect(tick) {
         // 从网页回来时这一页会重建，但万一它被留在组合里（导航实现可能缓存），
@@ -150,6 +156,44 @@ fun UnipusCoursesScreen(vm: RootViewModel) {
                             Text("去网页进一次课程")
                         }
                     }
+                    if (recent.size > 1) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "最近进过的课程（点一下切过去）",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            recent.forEach { id ->
+                                AssistChip(
+                                    onClick = {
+                                        rid = id
+                                        api.rememberResourceId(id)
+                                        tick += 1
+                                    },
+                                    label = {
+                                        Text(
+                                            if (id == rid) "当前课程 $id" else id,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    },
+                                    leadingIcon = if (id == rid) {
+                                        {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                null,
+                                                Modifier.size(14.dp)
+                                            )
+                                        }
+                                    } else null
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -188,6 +232,24 @@ fun UnipusCoursesScreen(vm: RootViewModel) {
                     Column(Modifier.padding(12.dp)) {
                         Text(s.title, style = MaterialTheme.typography.titleSmall)
                         Text(s.detail, style = MaterialTheme.typography.bodySmall)
+                        // 按钮跟着失败类别走（2026-12-14，Alpha 9.78.15）：
+                        // 登录态没了给「去登录」，协议对不上给「看协议账本」—— 这两类给重试都是骗人的。
+                        val label = FailureAction.label(s.action)
+                        if (label != null) {
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = {
+                                when (s.action) {
+                                    FailureAction.Action.RETRY -> tick += 1
+                                    FailureAction.Action.LOGIN ->
+                                        vm.nav.push(Route.WebEmbed(XgxtPages.UCAMPUS.key))
+                                    FailureAction.Action.CHECK_SPEC ->
+                                        vm.nav.push(Route.ProtocolStatus)
+                                    FailureAction.Action.FIX_ID ->
+                                        vm.nav.push(Route.WebEmbed(XgxtPages.UCAMPUS.key))
+                                    FailureAction.Action.NONE -> Unit
+                                }
+                            }) { Text(label) }
+                        }
                     }
                 }
             }
@@ -216,7 +278,11 @@ private fun CourseCard(c: UnipusCourse) {
 private sealed class State {
     data object Loading : State()
     data class Done(val list: List<UnipusCourse>) : State()
-    data class Problem(val title: String, val detail: String) : State()
+    data class Problem(
+        val title: String,
+        val detail: String,
+        val action: FailureAction.Action = FailureAction.Action.NONE
+    ) : State()
 }
 
 private suspend fun load(ctx: Context, resourceId: String): State {
@@ -233,18 +299,29 @@ private suspend fun load(ctx: Context, resourceId: String): State {
             "还没有课程资源 ID",
             "在 U校园 网页里进一次课程，这串 ID 会自动记下（地址或进课程的请求里就带着），" +
                 "回到这页点「读课程」就行；网页里实在没带出来，再手填一次。" +
-                "U校园 不给「列出全部课程」的接口，这一步省不掉。"
+                "U校园 不给「列出全部课程」的接口，这一步省不掉。",
+            FailureAction.Action.FIX_ID
         )
     }
     val hasCookie = runCatching { UnipusApi(ctx).savedCookie().isNotBlank() }.getOrDefault(false)
     return withContext(Dispatchers.IO) {
         when (val r = UnipusApi(ctx).courses(resourceId)) {
             is NetResult.Ok -> State.Done(r.data)
-            is NetResult.NeedLogin -> State.Problem("还没登录 U校园", r.hint)
-            is NetResult.Rejected -> State.Problem("U校园拒绝了这次请求（HTTP ${r.code}）", r.message)
+            is NetResult.NeedLogin -> State.Problem(
+                "还没登录 U校园",
+                r.hint,
+                FailureAction.of(r)
+            )
+            is NetResult.Rejected -> State.Problem(
+                "U校园拒绝了这次请求（HTTP ${r.code}）",
+                r.message,
+                FailureAction.of(r)
+            )
             is NetResult.Failed -> State.Problem(
                 "没读到课程列表",
-                if (hasCookie) r.message else UnipusParse.emptyNote(false)
+                if (hasCookie) r.message else UnipusParse.emptyNote(false),
+                // 带异常 = 网络类，重试有意义；不带 = 形状变了，重试没用，改看协议账本
+                FailureAction.of(r)
             )
         }
     }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.haut.assistant.campus.MathText
 import com.haut.assistant.campus.StudyWeb
 import com.haut.assistant.campus.TikuBank
+import com.haut.assistant.ui.common.GdEmpty
 import com.haut.assistant.ui.common.GdError
 import com.haut.assistant.ui.common.GdInfoCard
 import com.haut.assistant.ui.common.GdLoading
@@ -156,7 +158,15 @@ private fun PracticeScreen(vm: RootViewModel, bank: TikuBank.Loaded, onExit: () 
     if (qs.isEmpty()) {
         GdPage(title = "刷题宝典", onBack = onExit) { inner ->
             Column(Modifier.fillMaxSize().padding(inner)) {
-                GdError("这本题库里没有题目。") { onExit() }
+                // 这里以前用 GdError 并给了个「重试」按钮，可那颗按钮实际是「退出」——
+                // 按钮文字与动作对不上（2026-12-14，Alpha 9.78.16 改）。空状态用 GdEmpty，动作如实写。
+                GdEmpty(
+                    title = "这本题库里没有题目",
+                    hint = "题库文件里一条题都没读到。回上一页换一本，或者检查题库格式（见题库格式说明）。",
+                    action = {
+                        OutlinedButton(onClick = onExit) { Text("回题库列表") }
+                    }
+                )
             }
         }
         return

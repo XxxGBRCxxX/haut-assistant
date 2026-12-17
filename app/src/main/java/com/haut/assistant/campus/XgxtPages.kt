@@ -73,7 +73,7 @@ object XgxtPages {
         key = "leave",
         title = "请假",
         url = "https://xgxt.haut.edu.cn/xsxt/sys/xsqjapp/*default/index.do#/wdqj",
-        note = "看自己的请假记录与审批进度；要提交新请假，请在学校系统里操作。"
+        note = "看自己的请假记录与审批进度；要提交新请假，请到学校官方系统办理。"
     )
 
     /** 违纪查询。用户要求「融合进个人信息」，入口同时摆在「我的」页。 */
@@ -81,7 +81,7 @@ object XgxtPages {
         key = "discipline",
         title = "违纪查询",
         url = "https://xgxt.haut.edu.cn/xsxt/sys/wjcf/*default/index.do#/violate_examine",
-        note = "看有没有违纪记录与处理状态。有异议按学校流程申诉。"
+        note = "看有没有违纪记录与处理状态；有异议请按学校流程到官方系统申诉。"
     )
 
     /**
@@ -117,7 +117,7 @@ object XgxtPages {
         key = "holiday",
         title = "节假日离校",
         url = "https://xgxt.haut.edu.cn/xsxt/sys/jjrlfxapp/*default/index.do#/register",
-        note = "放假前登记去向、返校后销假；提交在学校系统里完成。"
+        note = "查看当前需要注意的登记状态与历次节假日离校记录；登记、销假请到学校官方系统办理。"
     )
 
     /** 荣誉称号（`rychapp`）：评选通知、申报与结果都在这页。 */
@@ -125,7 +125,7 @@ object XgxtPages {
         key = "honor",
         title = "荣誉称号",
         url = "https://xgxt.haut.edu.cn/xsxt/sys/rychapp/*default/index.do#/apply",
-        note = "看评选通知与自己报过的项目；申报在学校系统里完成。"
+        note = "查看自己的荣誉称号申请与可申报项目；申报、撤回请到学校官方系统办理。"
     )
 
     // ---------------------------------------------------------------- 教务系统（jwglxt）
@@ -251,6 +251,9 @@ object XgxtPages {
 
     /** 按 key 取一页；认不出回 null（路由里就不该出现别的 key）。 */
     fun of(key: String): Page? = ALL.firstOrNull { it.key == key }
+
+    /** 这个 key 有没有原生 App 页（学工四页：请假 / 节假日离校 / 违纪 / 荣誉称号）。 */
+    fun hasNativeView(key: String): Boolean = XGXT_LIST.any { it.key == key }
 
     /** 全部内嵌页，顺序就是「更多」页里的摆放顺序。 */
     val ALL: List<Page> = XGXT_LIST + JW_LIST + listOf(SPORTS) + PLATFORM_LIST

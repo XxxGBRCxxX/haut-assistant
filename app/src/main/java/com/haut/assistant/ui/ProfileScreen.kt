@@ -274,10 +274,8 @@ fun ProfileScreen(vm: RootViewModel) {
             // 信息卡片里那一行「校外走 WebVPN」开关。它与设置页里那一颗**是同一件事、同一份偏好**
             // （`Prefs.webVpnEnabled` 那个键）：这里只读写那一份，**不新建第二份偏好**，
             // 两边谁拨了对方都跟着变。状态由下面 webVpn 那个槽画（读票据要问 vm.lib）。
-            val vpnCtx = LocalContext.current
-            var webVpnOn by remember { mutableStateOf(Prefs.webVpnEnabled(vpnCtx)) }
             ProfileAccountCard(
-                // 名字仍认不出来时退回学号（displayNameOf 存着的那份是「拼音」这类标签词时会给空串）
+                // 名字仍认不出来时退回学号
                 name = shownName.ifBlank { vm.ui.studentNo },
                 studentNo = vm.ui.studentNo,
                 avatarPath = vm.ui.avatarPath,
@@ -285,49 +283,7 @@ fun ProfileScreen(vm: RootViewModel) {
                     account != null &&
                     (account?.lastLoginAt ?: 0L) <= 0L,
                 onSwitch = { showAccounts = true },
-                onOpen = { nav.push(Route.ProfileDetail) },
-                onRelogin = { nav.push(Route.UnifiedLogin) },
-                // 原来那张「登录状态」卡整块去掉，三个小项并排同一行（原来那张卡拿本机罐里的
-                // Cookie 当登录凭据，那套说法连同那张卡一起删掉了）。
-                // 「把图书馆这两个平台登一遍」这颗按钮保留，挪到那一行旁边；
-                // 「再问一次状态」改成那一行旁边的「再问一次」。
-                loginStatus = {
-                    // 2026-11-30：原来那三个小项（教务/OPAC/智慧空间）整块收进「登录状态」页，
-                    // 六平台并列、各自带重登与「记住」开关。
-                    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("登录状态", style = MaterialTheme.typography.bodyMedium)
-                                // 六个平台名一行排不下会把「校园跑」拆成「校」+「园跑」两行
-                                // （2026-12-10 深色复核截图里就是这样）。这里显式分两行，
-                                // 断点落在平台之间，不在词中间。
-                                Text("教务 · 学习通 · AI\n图书馆 · 完美校园 · 校园跑",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            androidx.compose.material3.TextButton(onClick = { nav.push(Route.PlatformStatus) }) {
-                                Text("查看")
-                            }
-                        }
-                    }
-                },
-                // 信息卡片里的「校外走 WebVPN」开关（用户要求把它放进我的信息卡片）。
-                // 票据当场问一次：库里的两个站共用一个罐，问哪个都一样。
-                // 「上次被弹回登录页」也是当场问一次（它由最近一次经代理的请求记账，
-                // 见 lib/LibHttp.kt 的 lastWebVpnNeedsRelogin）。
-                webVpn = {
-                    ProfileWebVpnGdSwitch(
-                        enabled = webVpnOn,
-                        ticket = vm.lib.hasWebVpnTicket(),
-                        stale = vm.lib.webVpnNeedsRelogin(),
-                        onToggle = { on ->
-                            // 先把界面跟着拨过去：拨开关本身是同步写偏好 + 推给两个客户端
-                            webVpnOn = on
-                            vm.lib.setWebVpnEnabled(on)
-                        }
-                    )
-                }
+                onOpen = { nav.push(Route.ProfileDetail) }
             )
 
             // 「全部功能」那张卡在 2026-12-10 撤掉了：底栏已经有「校园」这一格，
@@ -472,143 +428,40 @@ fun ProfileScreen(vm: RootViewModel) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "下面这几样都存在这台手机上，不看也能用。课表与成绩要到各自页面去拉 —— 那里才有一套重新排课、重新算绩点的逻辑，不在这儿另抄一份。",
+                        text = "以下内容全部来自本机缓存，只在这里展示，不会自动向教务发请求。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "最近一次同步", style = MaterialTheme.typography.bodyLarge)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = when {
-                                    !accountLoaded -> "正在读本机…"
-                                    account == null -> "本机找不到这个账号的记录"
-                                    else -> profileSyncText(account?.lastSyncAt ?: 0L, nowTick)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        // 这颗按钮**不出网**：它只重新读本机保存的昵称与头像
-                        OutlinedButton(
-                            onClick = {
-                                vm.refreshAccount()
-                                cacheNote = "已重新读本机保存的账号资料（昵称、头像）。没有出网，成绩与课表也没动。"
-                            }
-                        ) {
-                            Text("刷新本机资料")
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    CacheRow(
-                        title = "个人信息（学籍页）",
-                        detail = when {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ProfileInfoLine(
+                        title = "最近一次同步",
+                        value = when {
                             !accountLoaded -> "正在读本机…"
-                            cachedPage == null -> "本机还没有这一份，点右边拉一次"
-                            (cachedPage?.fetchedAt ?: 0L) <= 0L ->
-                                "${cachedPage?.rows?.size ?: 0} 行 · ${cachedPage?.paragraphs?.size ?: 0} 段"
-                            else ->
-                                "${cachedPage?.rows?.size ?: 0} 行 · ${cachedPage?.paragraphs?.size ?: 0} 段 · " +
-                                    profileSyncText(cachedPage?.fetchedAt ?: 0L, nowTick)
-                        },
-                        action = if (updatingInfo) "正在拉…" else "从教务更新",
-                        enabled = !updatingInfo && vm.sessions.current() != null
-                    ) {
-                        val s = vm.sessions.current()
-                        if (s == null) {
-                            cacheNote = "还没有登录，先登录再从教务拉。"
-                        } else {
-                            updatingInfo = true
-                            cacheNote = "正在从教务读个人信息…"
-                            scope.launch {
-                                val out = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        InfoApi(s).fetch(
-                                            InfoPages.STUDENT_INFO_KEY,
-                                            InfoPages.STUDENT_INFO,
-                                            "个人信息"
-                                        )
-                                    }.getOrElse { NetResult.Failed(ZfHttp.translate(it), it) }
-                                }
-                                val page = out.valueOrNull()
-                                if (page == null) {
-                                    // 失败就说失败，不拿本机那份旧的冒充刚拉到的
-                                    cacheNote = "这次没拉到：" + out.message("教务那边没给东西")
-                                } else {
-                                    withContext(Dispatchers.IO) { vm.repo.info.save(page, accountId) }
-                                    cachedPage = page
-                                    cachedChineseName = ProfileDetailText.names(page, vm.ui.studentNo).chinese
-                                    rememberRealNameOfPage(vm, page)
-                                    // 真的从教务拉到了 —— 「最近一次同步」跟着往前走
-                                    vm.touchSync()
-                                    nowTick = System.currentTimeMillis()
-                                    cacheNote = "已更新：教务给了 " +
-                                        "${page.rows.size} 行、${page.paragraphs.size} 段，本机现在存着这一份。"
-                                }
-                                updatingInfo = false
-                            }
+                            account == null -> "本机找不到这个账号的记录"
+                            else -> profileSyncText(account?.lastSyncAt ?: 0L, nowTick)
                         }
-                    }
+                    )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    CacheRow(
+                    ProfileInfoLine(
+                        title = "个人信息",
+                        value = when {
+                            cachedPage == null -> "本机还没有学籍页缓存"
+                            else -> "${cachedPage?.rows?.size ?: 0} 行 · ${cachedPage?.paragraphs?.size ?: 0} 段"
+                        }
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ProfileInfoLine(
                         title = "课表",
-                        detail = courses?.let { "本机存着 ${it.size} 门课" } ?: "正在读本机…",
-                        action = "去课表页",
-                        enabled = true
-                    ) { nav.switchTab(Route.Timetable) }
+                        value = courses?.let { "本机存着 ${it.size} 门课" } ?: "正在读本机…"
+                    )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    CacheRow(
+                    ProfileInfoLine(
                         title = "成绩",
-                        detail = when {
+                        value = when {
                             !gpaLoaded -> "正在读本机…"
                             gradeCount == 0 -> "本机还没有成绩缓存"
                             else -> "本机存着 $gradeCount 门"
-                        },
-                        action = "去成绩页",
-                        enabled = true
-                    ) { nav.push(Route.Grades) }
-                    if (cacheNote.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = cacheNote,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-
-            GdSection("其他")
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { nav.push(Route.Settings) }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Settings,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "设置", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = "本机保存的东西与其他偏好",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Filled.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
@@ -731,15 +584,11 @@ private fun ProfileAccountCard(
     avatarPath: String,
     neverLoggedIn: Boolean,
     onSwitch: () -> Unit,
-    onOpen: () -> Unit,
-    onRelogin: () -> Unit,
-    loginStatus: @Composable () -> Unit,
-    webVpn: @Composable () -> Unit
+    onOpen: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            // 整张卡可点：进「我的信息」看学籍、班级、教务里的入学照片等完整信息
             .clickable(onClick = onOpen)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -779,30 +628,33 @@ private fun ProfileAccountCard(
                     Text("切换账号")
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            loginStatus()
-            // 「校外走 WebVPN」开关另起一块：它跟上方那三个平台的状态不是一回事
-            // （那三个是「这块平台现在能不能用」，这一颗是「图书馆那两条路允不允许走代理」）。
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(modifier = Modifier.height(10.dp))
-            webVpn()
-            // 从没登录成功过的账号（老版本登录失败时会留下这种记录）要说清它不是个能用的账号，
-            // 不然它看起来和正常账号一模一样 —— 用户报的就是这个。
             if (neverLoggedIn) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "这个账号还没有登录成功过。它现在不能用来查课表或成绩，" +
-                        "要么重新登录一次，要么在账号管理里把它删掉。",
+                    text = "这个账号还没有登录成功过，当前展示的只是本机已有的信息。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = onRelogin) {
-                    Text("重新登录")
-                }
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileInfoLine(title: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 

@@ -170,6 +170,13 @@ sealed interface Route {
      */
     data object UnipusCourses : Route
 
+    /**
+     * 协议与端点（2026-12-14，Alpha 9.78.13）：各平台每条接口的验证状态与依据。
+     *
+     * 入口在「登录状态」页底部。**离线页**：不发请求，断网也能看。
+     */
+    data object ProtocolStatus : Route
+
     /** 全平台登录状态（2026-11-30）：六个平台 + 记住开关 + 一键重登。 */
     /**
      * 内嵌的学校网页（请假 / 违纪 / 体育场地预约）。
@@ -339,6 +346,9 @@ sealed interface Route {
      * 接口与实测结论来自 `tools/01-qqbot/.../huyou_proto.py`；判据在 `huyou/HuyouBrush.kt`。
      * 入口在「更多 → 狐友」。
      */
+    /** 快递查询（2026-12-17 重做：免 key 单号查询 + 官方手机号入口 + 消息中心）。 */
+    data object Express : Route
+
     data object Huyou : Route
 
     /**

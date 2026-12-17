@@ -157,6 +157,18 @@ fun PlatformStatusScreen(vm: RootViewModel) {
             }
 
             Spacer(Modifier.height(10.dp))
+            GdSection("协议")
+            OutlinedButton(onClick = { vm.nav.push(Route.ProtocolStatus) }) {
+                Text("各平台端点与验证状态")
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "哪条接口真通了、哪条被拒、哪条压根没打过，都在那一页写着（离线，不发请求）。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(Modifier.height(10.dp))
             Text(
                 "「统一登录」是跳到那张表单上，一次把几个平台都登掉；这里只显示状态。" +
                     "密码只进本机保险柜，不做「后台偷偷用你的密码重登」。",

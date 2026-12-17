@@ -77,7 +77,9 @@ fun LibDetailScreen(vm: RootViewModel, route: Route.LibDetail) {
                 // ---------------------------------------------------- 基本信息 + 简介
                 LibAsync(key = "det-${route.bibId}", note = "正在取书目信息", load = {
                     withContext(Dispatchers.IO) { vm.lib.opac.detail(route.bibId) }
-                }) { d ->
+                },
+                    onSpec = { vm.nav.push(Route.ProtocolStatus) }
+                ) { d ->
                     Column(Modifier.fillMaxWidth()) {
                         LibBlock("基本信息") {
                             Column(Modifier.fillMaxWidth()) {
@@ -116,7 +118,9 @@ fun LibDetailScreen(vm: RootViewModel, route: Route.LibDetail) {
                 // ---------------------------------------------------------- 纸本馆藏
                 LibAsync(key = "hold-${route.bibId}", note = "正在取纸本馆藏", load = {
                     withContext(Dispatchers.IO) { vm.lib.opac.holdings(route.bibId) }
-                }) { holds ->
+                },
+                    onSpec = { vm.nav.push(Route.ProtocolStatus) }
+                ) { holds ->
                     LibBlock("纸本馆藏（${holds.size} 处）") {
                         Column(Modifier.fillMaxWidth()) {
                             if (holds.isEmpty()) {
@@ -156,7 +160,9 @@ fun LibDetailScreen(vm: RootViewModel, route: Route.LibDetail) {
                 // ---------------------------------------------------------- 借阅趋势
                 LibAsync(key = "trend-${route.bibId}", note = "正在取借阅趋势", load = {
                     withContext(Dispatchers.IO) { vm.lib.opac.trend(route.bibId) }
-                }) { trend ->
+                },
+                    onSpec = { vm.nav.push(Route.ProtocolStatus) }
+                ) { trend ->
                     LibBlock("借阅趋势") {
                         Column(Modifier.fillMaxWidth()) {
                             Text(LibText.trendLine(trend), style = MaterialTheme.typography.bodyMedium)
@@ -177,7 +183,9 @@ fun LibDetailScreen(vm: RootViewModel, route: Route.LibDetail) {
                 // ---------------------------------------------------------- 二维码
                 LibAsync(key = "qr-${route.bibId}", note = "正在取二维码内容", load = {
                     withContext(Dispatchers.IO) { vm.lib.opac.qrText(route.bibId) }
-                }) { text ->
+                },
+                    onSpec = { vm.nav.push(Route.ProtocolStatus) }
+                ) { text ->
                     LibBlock("电子版二维码") {
                         Column(Modifier.fillMaxWidth()) {
                             if (text.isBlank()) {
@@ -207,7 +215,9 @@ fun LibDetailScreen(vm: RootViewModel, route: Route.LibDetail) {
                 // ---------------------------------------------------------- 相关资源
                 LibAsync(key = "rel-${route.bibId}", note = "正在找相关资源", load = {
                     withContext(Dispatchers.IO) { vm.lib.opac.related(route.bibId, route.title) }
-                }) { list ->
+                },
+                    onSpec = { vm.nav.push(Route.ProtocolStatus) }
+                ) { list ->
                     LibBlock("相关资源（${list.size} 条）") {
                         Column(Modifier.fillMaxWidth()) {
                             if (list.isEmpty()) {

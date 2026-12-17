@@ -381,7 +381,9 @@ object AgentSpec {
          * 关掉的工具**根本不进名单、也不写进提示词** —— 与 shell / ask 同一规矩，
          * 不是"给了再拦"（那样模型会反复去调一个注定失败的工具）。
          */
-        disabledTools: Set<String> = emptySet()
+        disabledTools: Set<String> = emptySet(),
+        /** 计划模式（2026-12-14）：只给只读工具，写的一个都不出现。 */
+        planMode: Boolean = false
     ): List<Tool> {
         if (mode == Mode.NORMAL) return emptyList()
         val order = listOf(Tier.NO_ROOT, Tier.A11Y, Tier.ROOT)
@@ -393,6 +395,8 @@ object AgentSpec {
             if (t.name == "agent.spawn" && !subAgentsOn) return@filter false
             // 单颗开关（管理器里勾掉的）
             if (disabledTools.contains(t.name)) return@filter false
+            // 计划模式：写工具根本不进名单（给了再拦会让模型反复试）
+            if ((planMode || PlanMode.cached()) && t.effect == Effect.WRITE) return@filter false
             // 域级开关：`phone.*` 被关就整组不出现（不是给了再拦）
             if (disabledDomains.isNotEmpty() &&
                 disabledDomains.contains(t.name.substringBefore('.'))
@@ -444,7 +448,9 @@ object AgentSpec {
         /** 精简版：工具索引只列名字（2026-12-02 提速）。 */
         slim: Boolean = false,
         /** 被逐个关掉的工具名（2026-12-03）。 */
-        disabledTools: Set<String> = emptySet()
+        disabledTools: Set<String> = emptySet(),
+        /** 计划模式（2026-12-14）：提示词里加一段「只读、先出方案」。 */
+        planMode: Boolean = false
     ): String {
         // **五段结构**（2026-12-03 用户要求压缩 50%–70%）：角色/规则/工具索引/输出/按需文档。
         // 长内容（手机 SOP、文件整理、办公细节、校园登录、功能清单）全部外置到

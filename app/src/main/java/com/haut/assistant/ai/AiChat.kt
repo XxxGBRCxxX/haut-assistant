@@ -644,11 +644,19 @@ object AiChat {
                 val sources = ArrayList<com.haut.assistant.ai.RetrievalSources.Source>()
                 var errorText = ""
                 var guard = 0
+                // 思考块（2026-12-14 按实测协议）：学校这台 Dify 上游没有 reasoning 通道，模型的
+                // 思考就是正文里的【思考】…【/思考】（常省略收尾）一段字。在流式收字时拆成两路：
+                // 思考走 onThought("THINK", …) 进轨迹，正文才攒进 sb、才推给界面与工具围栏解析。
+                val thinkStream = ThinkBlock.Stream(
+                    onThink = { t -> onThought("THINK", t) },
+                    onContent = { c -> sb.append(c); onDelta(c) }
+                )
                 while (!src.exhausted() && guard < 20000) {
                     guard++
                     // **用户点了「停止输出」**（2026-12-02）：立刻收尾，把已经拿到的字交回去。
                     // 不在这里抛异常：抛了会被外层 catch 成「回答失败」，用户看到的就成了报错。
                     if (stopRequested) {
+                        thinkStream.flush()
                         return Result(answer = sb.toString(), conversationId = conv, taskId = task, messageId = msgId, stopped = true)
                     }
                     val line = src.readUtf8Line() ?: break
@@ -679,8 +687,7 @@ object AiChat {
                     }
                     if (ev.observation.isNotBlank()) onThought("RESULT", ev.observation.take(400))
                     if (ev.answer.isNotEmpty()) {
-                        sb.append(ev.answer)
-                        onDelta(ev.answer)
+                        thinkStream.push(ev.answer)
                     }
                     if (ev.conversationId.isNotBlank()) conv = ev.conversationId
                     if (task.isBlank()) {
@@ -698,6 +705,8 @@ object AiChat {
                         }
                     }
                 }
+                // 流结束：把思考块路由器里还攒着的字按规则切完（单行思考 / 切不开原样回正文）
+                thinkStream.flush()
                 if (errorText.isNotBlank()) {
                     Result(why = "AI 报错：" + errorText, conversationId = conv)
                 } else if (sb.isEmpty()) {

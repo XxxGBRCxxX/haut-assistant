@@ -160,7 +160,9 @@ private fun LibSeatSection(vm: RootViewModel) {
 
     LibAsync(key = "seat-plan-$nonce", note = "正在取馆舍、楼层与区域", load = {
         withContext(Dispatchers.IO) { seatPlan(vm) }
-    }) { plan ->
+    },
+        onSpec = { vm.nav.push(Route.ProtocolStatus) }
+    ) { plan ->
         // hits = 筛选命中的区域（画 chips、说「命中几个」用）；loaded = 真正要拉座位的区域。
         // 为什么后者另有上限：平台一次只认一个区域的座位图，而一个区域就有六万多字节
         // （`SeatFilter.MAX_MERGE_REGIONS` 的头注里写着实测数）。
@@ -330,7 +332,8 @@ private fun LibSeatSection(vm: RootViewModel) {
                             // 每一处各自问一次，失败的那一处也带回来（下面按处显示）
                             NetResult.Ok(loaded.map { r -> r to vm.lib.wslib.defaultTime(r.id) })
                         }
-                    }
+                    },
+                    onSpec = { vm.nav.push(Route.ProtocolStatus) }
                 ) { asked ->
                     val slots = asked.mapNotNull { (r, res) ->
                         if (res !is NetResult.Ok) return@mapNotNull null
@@ -629,7 +632,9 @@ private fun SeatResultList(
                 }
             )
         }
-    }) { pages ->
+    },
+        onSpec = { vm.nav.push(Route.ProtocolStatus) }
+    ) { pages ->
         Column(Modifier.fillMaxSize()) {
             if (message.isNotBlank()) {
                 Text(
@@ -1136,7 +1141,9 @@ private fun LibRoomSection(vm: RootViewModel) {
 
     LibAsync(key = "rooms-$nonce", note = "正在取研讨间", load = {
         withContext(Dispatchers.IO) { vm.lib.wslib.roomBuildings() }
-    }) { rooms ->
+    },
+        onSpec = { vm.nav.push(Route.ProtocolStatus) }
+    ) { rooms ->
         val free = rooms.filter { it.status.trim() == "0" }
         val shown = if (freeOnly) free else rooms
         Column(Modifier.fillMaxSize()) {
@@ -1382,7 +1389,9 @@ fun LibMinePane(vm: RootViewModel) {
                 // 优先，空了才退到 `mybooking` 里最近一次已经结束的），一次网络取回来一起画。
                 LibAsync(key = "mine-pinned-$reload", note = "正在看最新一次预约", load = {
                     withContext(Dispatchers.IO) { minePlan(vm) }
-                }) { plan ->
+                },
+                    onSpec = { vm.nav.push(Route.ProtocolStatus) }
+                ) { plan ->
                     MinePinnedSection(
                         plan = plan,
                         banAcked = banAcked,
@@ -1400,7 +1409,9 @@ fun LibMinePane(vm: RootViewModel) {
             item {
                 LibAsync(key = "my-booking-$reload", note = "正在取我的预约", load = {
                     withContext(Dispatchers.IO) { loadMine(vm) }
-                }) { rows ->
+                },
+                    onSpec = { vm.nav.push(Route.ProtocolStatus) }
+                ) { rows ->
                     // 账本以服务器为准：这里对一遍，取消掉的会被摘掉、新约上的会排上提醒
                     LaunchedEffect(rows) {
                         // 只数**还活着**的：服务器这份清单里连取消掉的历史记录一起给，
@@ -1576,7 +1587,9 @@ fun LibMinePane(vm: RootViewModel) {
             item {
                 LibAsync(key = "rules", note = "正在取规矩", load = {
                     withContext(Dispatchers.IO) { vm.lib.wslib.rules() }
-                }) { rules ->
+                },
+                    onSpec = { vm.nav.push(Route.ProtocolStatus) }
+                ) { rules ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         rules.forEach { Text("· $it", style = MaterialTheme.typography.bodySmall) }
                     }

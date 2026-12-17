@@ -15,6 +15,8 @@ import org.json.JSONObject
  *
  * 1. 会话：统一身份认证（CAS）那一套 Cookie 在 `.haut.edu.cn` 下共用，
  *    带它请求 `…/xsxt/sys/wjcf/＊default/index.do` 就是 200（页面是前端壳）。
+ *    **每次调列表接口前先切到 wjcf 的学生角色**（见 [XgxtRole]）—— 角色是
+ *    按应用存的，切到别的应用（比如请假页）之后这里又会 403（2026-12-14 实测）。
  * 2. 列表接口：`POST /xsxt/sys/wjcf/modules/violateExamine/getViolateExamine.do`
  * 3. **请求体（关键）**：`requestParamStr={}` —— 学校前端把参数 JSON 原文塞进
  *    这个字段，而不是 `data=`/`param=`。写成别的键回 `参数字符串解析失败`。
@@ -30,6 +32,9 @@ import org.json.JSONObject
  *   因此这里对**认不出的字段一律不显示**，也不把空值补成「无」。
  */
 object XgxtWjcf {
+
+    /** 违纪应用首页（不带 `#/violate_examine` 片段）。 */
+    const val PAGE = "https://xgxt.haut.edu.cn/xsxt/sys/wjcf/*default/index.do"
 
     /** 列表接口的相对路径（不带域名，也不带上那个 `xsxt` 前缀以外的任何东西）。 */
     const val PATH = "/xsxt/sys/wjcf/modules/violateExamine/getViolateExamine.do"
@@ -206,7 +211,15 @@ object XgxtWjcf {
         if (cookieHeader.isBlank()) {
             return Result.NeedLogin("本机没有学校的登录凭据：先在应用里登录一次教务，再回来读违纪记录")
         }
-        val body = XgxtClient.post(XgxtClient.ORIGIN + PATH, BODY, cookieHeader)
+        val session = XgxtClient.Session(cookieHeader)
+        when (XgxtRole.ensure(session, PAGE)) {
+            XgxtRole.State.NEED_LOGIN ->
+                return Result.NeedLogin("统一身份认证的会话过期了：在应用里重新登录一次教务，再回来读违纪记录")
+            XgxtRole.State.FAILED ->
+                return Result.Failed("学工系统没有把当前会话切到违纪页的学生角色（可能学校改了角色切换接口）")
+            XgxtRole.State.OK -> Unit
+        }
+        val body = session.post(XgxtClient.ORIGIN + PATH, BODY)
         return parse(body)
     }
 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.haut.assistant.lib.OpacJson
 import com.haut.assistant.net.NetResult
+import com.haut.assistant.platform.FailureAction
 import com.haut.assistant.ui.RootViewModel
 import com.haut.assistant.ui.common.GdError
 import com.haut.assistant.ui.common.GdInfoCard
@@ -67,7 +68,12 @@ sealed interface LibState<out T> {
      * 登录页）。界面靠它决定多画一颗「去登录图书馆」的按钮：用户 2026-10-16 报的那张截图上
      * 只有一颗「重试」，点一百次还是同一页登录页，**而图书馆登录页就在应用里**，只是没有入口。
      */
-    data class Fail(val text: String, val needLogin: Boolean = false) : LibState<Nothing>
+    data class Fail(
+        val text: String,
+        val needLogin: Boolean = false,
+        // 失败后该给哪颗按钮（2026-12-14，9.78.20）：由 FailureAction.of 判
+        val action: FailureAction.Action = FailureAction.Action.RETRY
+    ) : LibState<Nothing>
 
     data class Done<T>(val data: T) : LibState<T>
 }
@@ -105,6 +111,8 @@ fun <T> LibAsync(
     loginText: String = "去登录图书馆",
     onBrowse: (() -> Unit)? = null,
     browseText: String = "在浏览器里打开图书馆",
+    // 协议对不上（Rejected 非 5xx / 没有 cause 的 Failed）时那颗「看协议账本」去哪儿（9.78.20）
+    onSpec: (() -> Unit)? = null,
     content: @Composable (T) -> Unit
 ) {
     var nonce by remember { mutableStateOf(0) }
@@ -114,9 +122,12 @@ fun <T> LibAsync(
         state = try {
             when (val r = load()) {
                 is NetResult.Ok -> LibState.Done(r.data)
-                is NetResult.NeedLogin -> LibState.Fail(r.message("登录已过期"), needLogin = true)
-                is NetResult.Rejected -> LibState.Fail(r.message("图书馆拒绝了这次请求"))
-                is NetResult.Failed -> LibState.Fail(r.message("连不上图书馆"))
+                is NetResult.NeedLogin ->
+                    LibState.Fail(r.message("登录已过期"), needLogin = true, action = FailureAction.of(r))
+                is NetResult.Rejected ->
+                    LibState.Fail(r.message("图书馆拒绝了这次请求"), action = FailureAction.of(r))
+                is NetResult.Failed ->
+                    LibState.Fail(r.message("连不上图书馆"), action = FailureAction.of(r))
             }
         } catch (e: Exception) {
             LibState.Fail("取数据时出错了（${e.javaClass.simpleName}）")
@@ -125,8 +136,19 @@ fun <T> LibAsync(
     when (val s = state) {
         is LibState.Loading -> GdLoading(note)
         is LibState.Fail -> Column(Modifier.fillMaxSize()) {
+            // 登录没了 / 协议对不上就不给「重试」（2026-12-14，9.78.20）；没接登录路由的老调用仍保重试
+            val act = s.action
+            val canRetry = act == FailureAction.Action.RETRY ||
+                (act == FailureAction.Action.LOGIN && onLogin == null) ||
+                (act == FailureAction.Action.CHECK_SPEC && onSpec == null)
+            val spec = act == FailureAction.Action.CHECK_SPEC && onSpec != null
             Box(Modifier.weight(1f)) {
-                GdError(s.text, retry = { nonce++ })
+                GdError(
+                    message = s.text,
+                    retry = if (canRetry) ({ nonce++ }) else null,
+                    actionLabel = if (spec) FailureAction.label(act) else null,
+                    onAction = if (spec) onSpec else null
+                )
             }
             // 两颗按钮都**只在失败态**画；`onLogin` 在前（它是「这一次失败有明确的下一步」），
             // `onBrowse` 在后（它是「这条网络大概到不了接口」时那条退路）。

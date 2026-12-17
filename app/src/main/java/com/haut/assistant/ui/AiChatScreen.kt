@@ -2814,6 +2814,23 @@ fun AiChatScreen(vm: RootViewModel) {
             }
         },
         actions = {
+            // 计划模式（2026-12-14）：开着只读，AI 先出方案再等你批准
+            val planOn = remember { mutableStateOf(com.haut.assistant.ai.PlanMode.on(ctx)) }
+            TextButton(
+                onClick = {
+                    val v = !planOn.value
+                    com.haut.assistant.ai.PlanMode.set(ctx, v)
+                    planOn.value = v
+                },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
+            ) {
+                Text(
+                    if (planOn.value) "计划·开" else "计划",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (planOn.value) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f)
+                )
+            }
             // 消息中心（2026-12-08，2026-12-14 挪走）：铃铛现在在「我的」右上角，这里不再画
             // **登录状态小圆点**（2026-12-03 用户要求）：绿=有票、红=没票；点一下重登。
             // 以前这行是「Pro 模式 · 无障碍 · 每次询问 … 重登」一整行字，白占高度。

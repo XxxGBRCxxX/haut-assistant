@@ -827,6 +827,7 @@ class RootViewModel(app: Application) : AndroidViewModel(app) {
             com.haut.assistant.OpenRoute.VENUE -> nav.push(Route.VenueBook)
             // 快递（2026-12-10）：消息中心里「快递动了」那条点的就是这个 key ——
             // 之前这里没这支，点了等于没点。
+            com.haut.assistant.OpenRoute.EXPRESS -> nav.push(Route.Express)
         }
     }
 

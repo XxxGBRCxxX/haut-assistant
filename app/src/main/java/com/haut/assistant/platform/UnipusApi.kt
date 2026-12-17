@@ -2,6 +2,8 @@ package com.haut.assistant.platform
 
 import android.content.Context
 import com.haut.assistant.campus.UnipusCourse
+import com.haut.assistant.campus.UnipusCourseId
+import com.haut.assistant.campus.UnipusIdBook
 import com.haut.assistant.campus.UnipusParse
 import com.haut.assistant.campus.UnipusToken
 import com.haut.assistant.data.prefs.SecureStore
@@ -65,12 +67,30 @@ class UnipusApi(private val ctx: Context) {
         return ""
     }
 
-    /** 已经记下的课程资源 ID（用户粘过一次就记住；没有回空串）。 */
+    /** 当前课程的资源 ID（最近一次进的那门；没有回空串）。 */
     fun savedResourceId(): String = SecureStore.cookieOf(ctx, KEY_RESOURCE).trim()
+
+    /** 最近进过的课程 ID，新的在前（最多 [UnipusIdBook.MAX] 条）。 */
+    fun recentResourceIds(): List<String> = UnipusIdBook.ids(SecureStore.cookieOf(ctx, KEY_BOOK))
 
     fun rememberResourceId(id: String) {
         val v = id.trim()
-        if (v.isNotEmpty()) SecureStore.putCookie(ctx, KEY_RESOURCE, v)
+        if (v.isEmpty()) return
+        SecureStore.putCookie(ctx, KEY_RESOURCE, v)
+        SecureStore.putCookie(
+            ctx,
+            KEY_BOOK,
+            UnipusIdBook.add(SecureStore.cookieOf(ctx, KEY_BOOK), v, System.currentTimeMillis())
+        )
+    }
+
+    /** 从「最近进过的课程」里删掉一条（用户在标签上点叉时用）。 */
+    fun forgetResourceId(id: String) {
+        SecureStore.putCookie(
+            ctx,
+            KEY_BOOK,
+            UnipusIdBook.remove(SecureStore.cookieOf(ctx, KEY_BOOK), id)
+        )
     }
 
     /**
@@ -114,16 +134,18 @@ class UnipusApi(private val ctx: Context) {
                 val text = r.body?.string().orEmpty()
                 val code = r.code
                 when {
-                    code == 401 || code == 403 -> NetResult.NeedLogin(
-                        "U校园说这个登录态不能用了（HTTP $code），重新登一次"
-                    )
-                    code !in 200..299 -> NetResult.Rejected(code, "U校园回了 HTTP $code，$HINT_4XX")
-                    text.isBlank() -> NetResult.Failed("U校园回了个空包，没内容可解析")
+                    // 失败分类统一走 PlatformFailure（2026-12-14，Alpha 9.78.14）：
+                    // 401/403 与「回登录页」都归「要重登」，字段变了归「协议变了，不许说成 0 门课」。
+                    code == 401 || code == 403 ->
+                        NetResult.NeedLogin(PlatformFailure.ofHttp(NAME, code, HINT_4XX).text)
+                    code !in 200..299 ->
+                        NetResult.Rejected(code, PlatformFailure.ofHttp(NAME, code, HINT_4XX).text)
+                    text.isBlank() -> NetResult.Failed(PlatformFailure.blank(NAME).text)
                     !looksJson(text) -> NetResult.Failed(
-                        "U校园回的不是课程列表（可能是登录页或报错页），重新登一次再试"
+                        PlatformFailure.notJson(NAME, WHAT).text
                     )
                     !hasValueArray(text) -> NetResult.Failed(
-                        "U校园的课程列表字段变了，我们一条也认不出来（没改成 0 门课糊弄你）"
+                        PlatformFailure.shapeChanged(NAME, WHAT).text
                     )
                     else -> NetResult.Ok(UnipusParse.courses(text))
                 }
@@ -147,6 +169,26 @@ class UnipusApi(private val ctx: Context) {
         /** 课程资源 ID 存在加密偏好的这个「键」下（不是真的 cookie，借用同一张表）。 */
         const val KEY_RESOURCE = "res.u-cloud"
 
+        /** 最近进过的课程 ID 小本子（同样是借 cookie 表的一个键，见 [UnipusIdBook]）。 */
+        const val KEY_BOOK = "res.u-cloud.book"
+
+        /**
+         * 采集路专用：网页里自动捡到 ID 时调它 —— 既当作「当前课程」，也记进最近的小本子。
+         *
+         * 判据与手填同一个（[UnipusCourseId.looksLikeId]）：不是纯数字就什么都不写，
+         * **绝不把一段认不出的文本当成 ID 存下去**。
+         */
+        fun noteCaught(ctx: Context, id: String) {
+            val v = id.trim()
+            if (!UnipusCourseId.looksLikeId(v)) return
+            SecureStore.putCookie(ctx, KEY_RESOURCE, v)
+            SecureStore.putCookie(
+                ctx,
+                KEY_BOOK,
+                UnipusIdBook.add(SecureStore.cookieOf(ctx, KEY_BOOK), v, System.currentTimeMillis())
+            )
+        }
+
         /** 课程接口 host 在前，登录页 host 跟随 —— 取 Cookie 与界面自检都遍历这一张表。 */
         val HOSTS = listOf(HOST, "uai.unipus.cn", "u.unipus.cn", "sso.unipus.cn")
 
@@ -155,6 +197,10 @@ class UnipusApi(private val ctx: Context) {
                 "Chrome/120.0 Mobile Safari/537.36"
 
         private const val HINT_4XX = "接口地址或权限变了（实测口径见协议文档附录 E.2）"
+
+        /** 话术里的平台名与「我们期望拿到的东西」—— 失败分类按这两个词拼句子。 */
+        private const val NAME = "U校园"
+        private const val WHAT = "课程列表"
 
         private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
 
@@ -173,18 +219,11 @@ class UnipusApi(private val ctx: Context) {
             id.isNotBlank() && id.all { it.isDigit() }
 
         /** 异常 → 人话。超时说超时，DNS/证书说连不上，别一句「网络错误」打发。 */
-        internal fun whyOf(e: Throwable): String {
-            val n = e.javaClass.simpleName
-            val m = e.message.orEmpty()
-            return when {
-                n.contains("SocketTimeout") || m.contains("timeout", true) ->
-                    "等 U校园 回话超时了，网络慢或者对面正忙"
-                n.contains("UnknownHost") || m.contains("Unable to resolve host", true) ->
-                    "解析不到 ucloud.unipus.cn，先检查这台手机能不能上网"
-                n.contains("SSL") || m.contains("certificate", true) ->
-                    "和 U校园 的 HTTPS 握手没过（证书问题），换网络再试"
-                else -> "请求 U校园 失败：${m.ifBlank { n }}"
-            }
-        }
+        internal fun whyOf(e: Throwable): String = PlatformFailure.ofThrow(
+            NAME,
+            HOST,
+            e.javaClass.simpleName,
+            e.message.orEmpty()
+        ).text
     }
 }

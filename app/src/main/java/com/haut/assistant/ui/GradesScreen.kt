@@ -47,6 +47,7 @@ import com.haut.assistant.export.DocBuild
 import com.haut.assistant.export.ExportWriter
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.net.api.GradeApi
+import com.haut.assistant.platform.FailureAction
 import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdEmpty
 import com.haut.assistant.ui.common.GdError
@@ -113,6 +114,8 @@ fun GradesScreen(vm: RootViewModel) {
     var showFilter by remember { mutableStateOf(false) }
     var pulling by remember { mutableStateOf(false) }
     var pullNote by remember { mutableStateOf("") }
+    // 这次拉成绩失败后该给哪颗按钮（2026-12-14，9.78.20）
+    var pullAction by remember { mutableStateOf(FailureAction.Action.RETRY) }
     var pullBad by remember { mutableStateOf(false) }
     var loginHint by remember { mutableStateOf("") }
     // 导出：一句话交代「导出了什么文件、去哪了」，失败时把原因原样说出来
@@ -162,12 +165,14 @@ fun GradesScreen(vm: RootViewModel) {
         val s = vm.sessions.current()
         if (s == null) {
             pullBad = true
+            pullAction = FailureAction.Action.LOGIN
             pullNote = "还没有登录教务系统，先登录再拉成绩"
             return
         }
         pulling = true
         pullBad = false
         pullNote = ""
+        pullAction = FailureAction.Action.RETRY
         loginHint = ""
         val outcome = withContext(Dispatchers.IO) { GradeApi(s).query(xnm, xqm, page = page) }
         pulling = false
@@ -209,10 +214,12 @@ fun GradesScreen(vm: RootViewModel) {
             }
             is NetResult.Rejected -> {
                 pullBad = true
+                pullAction = FailureAction.of(outcome)
                 pullNote = outcome.message("教务拒绝了这次查询")
             }
             is NetResult.Failed -> {
                 pullBad = true
+                pullAction = FailureAction.of(outcome)
                 pullNote = outcome.message("拉取成绩失败")
             }
         }
@@ -372,7 +379,18 @@ fun GradesScreen(vm: RootViewModel) {
 
                     pullBad && rows.isEmpty() -> GdError(
                         message = pullNote,
-                        retry = { scope.launch { pull(1) } }
+                        // 会话没了给「去统一登录」，协议变了给「看协议账本」—— 这两类不给重试（9.78.20）
+                        retry = if (pullAction == FailureAction.Action.RETRY) {
+                            { scope.launch { pull(1) } }
+                        } else {
+                            null
+                        },
+                        actionLabel = FailureAction.label(pullAction),
+                        onAction = when (pullAction) {
+                            FailureAction.Action.LOGIN -> ({ nav.push(Route.UnifiedLogin) })
+                            FailureAction.Action.CHECK_SPEC -> ({ nav.push(Route.ProtocolStatus) })
+                            else -> null
+                        }
                     )
 
                     rows.isEmpty() -> if (all.isEmpty()) {

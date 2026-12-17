@@ -28,8 +28,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haut.assistant.campus.XgxtPages
+import com.haut.assistant.platform.FailureAction
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.net.api.XxtApi
+import com.haut.assistant.ui.common.GdError
 import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.xxt.XxtAccountStore
 import kotlinx.coroutines.Dispatchers
@@ -48,11 +50,14 @@ import kotlinx.coroutines.withContext
  * 对不上，比不显示更坏。
  */
 @Composable
-fun XxtCourseScreen(onBack: () -> Unit) {
+fun XxtCourseScreen(onBack: () -> Unit, onLogin: () -> Unit) {
     val ctx = LocalContext.current
     var round by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    // 失败类别决定给哪颗按钮（2026-12-14，Alpha 9.78.16）：
+    // 以前这里**不管哪种失败都只给「重试」**，可「还没保存过学习通账号」重试一万次也一样。
+    var failAction by remember { mutableStateOf(FailureAction.Action.NONE) }
     var courses by remember { mutableStateOf<List<XxtApi.Course>>(emptyList()) }
     var webUrl by remember { mutableStateOf("") }
 
@@ -69,6 +74,7 @@ fun XxtCourseScreen(onBack: () -> Unit) {
             api.restore(session.header)
             api.courses()
         }
+        failAction = FailureAction.of(res)
         when (res) {
             is NetResult.Ok -> courses = res.data
             is NetResult.NeedLogin -> error = res.hint
@@ -107,14 +113,17 @@ fun XxtCourseScreen(onBack: () -> Unit) {
                     Text("正在按学习通的协议读课程…", style = MaterialTheme.typography.bodyMedium)
                 }
 
-                error.isNotBlank() -> Column(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(error, style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(14.dp))
-                    OutlinedButton(onClick = { round++ }) { Text("重试") }
+                error.isNotBlank() -> {
+                    val retry = if (failAction == FailureAction.Action.RETRY) {
+                        ({ round++ } as () -> Unit)
+                    } else null
+                    val login = failAction == FailureAction.Action.LOGIN
+                    GdError(
+                        message = error,
+                        retry = retry,
+                        actionLabel = if (login) FailureAction.label(FailureAction.Action.LOGIN) else null,
+                        onAction = if (login) onLogin else null
+                    )
                 }
 
                 courses.isEmpty() -> Column(

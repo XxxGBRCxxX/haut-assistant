@@ -55,16 +55,33 @@ object AgentTools {
      * @param argsJson 模型给的参数（各工具见下面每个函数的 KDoc）
      */
     suspend fun run(ctx: Context, tool: String, argsJson: String = "{}"): Result {
-        // 写入类先问一句（2026-12-14）：拒绝就把原话回给模型，不执行
         val spec = AgentSpec.TOOLS.firstOrNull { it.name == tool }
-        if (spec != null && spec.effect == AgentSpec.Effect.WRITE) {
+        // 计划模式（2026-12-14）：写工具在名单里就不给；万一被硬调，这里是第二道闸
+        if (spec != null && !PlanMode.allows(spec.effect) && PlanMode.on(ctx)) {
+            return Result(false, PlanMode.refusal(tool))
+        }
+        // 生命周期钩子（before/block）：命中就直接回绝，不执行
+        val hookRules = Hooks.rulesOf(ctx)
+        Hooks.blocking(hookRules, tool)?.let { r ->
+            return Result(false, r.text.ifBlank { "被钩子拦下了：$tool" })
+        }
+        // 写入类先问一句（2026-12-14）：拒绝就把原话回给模型，不执行
+        // 真机操作（phone./device.）界面上本来就有确认框，这里不重复问
+        if (spec != null && spec.effect == AgentSpec.Effect.WRITE &&
+            !tool.startsWith("phone.") && !tool.startsWith("device.")) {
             val ok = Approval.request(ctx, tool, spec.title, argsJson)
             if (!ok) {
                 return Result(false, "用户拒绝了这次「${spec.title}」。别重试同一件事，先问他想怎么做。")
             }
         }
         // 超长结果落盘，只回头部 + 续读说明（短结果原样返回）
-        return Spill.fold(ctx, tool, runRaw(ctx, tool, argsJson))
+        val out = Spill.fold(ctx, tool, runRaw(ctx, tool, argsJson))
+        // 钩子的提示（before/after note）拼在结果后面，模型下一轮就能看见
+        val pre = Hooks.preNotes(hookRules, tool)
+        val post = Hooks.postNotes(hookRules, tool)
+        val extra = listOf(pre, post).filter { it.isNotBlank() }.joinToString("\n")
+        if (extra.isEmpty()) return out
+        return out.copy(text = out.text + "\n\n[钩子] " + extra)
     }
 
     private suspend fun runRaw(ctx: Context, tool: String, argsJson: String = "{}"): Result = withContext(Dispatchers.IO) {

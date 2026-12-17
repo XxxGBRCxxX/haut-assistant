@@ -135,7 +135,9 @@ fun LibSearchPane(vm: RootViewModel) {
             // （在系统浏览器里打开同一个站，见 LibAsync 的 KDoc）
             LibAsync(key = body, note = "正在检索图书馆书目", load = {
                 withContext(Dispatchers.IO) { vm.lib.opac.search(body) }
-            }, onLogin = { vm.nav.push(Route.UnifiedLogin) }, onBrowse = { libOpen(ctx, OpacApi.HOME_URL) }) { result ->
+            }, onLogin = { vm.nav.push(Route.UnifiedLogin) }, onBrowse = { libOpen(ctx, OpacApi.HOME_URL) },
+                onSpec = { vm.nav.push(Route.ProtocolStatus) }
+            ) { result ->
                 val covers = rememberCovers(vm, result.books)
                 Column(Modifier.fillMaxSize()) {
                     Row(

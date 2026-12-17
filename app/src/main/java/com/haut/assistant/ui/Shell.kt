@@ -678,7 +678,10 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.NewsWeather -> NewsWeatherScreen(vm)
         Route.Dashboard -> DashboardScreen(vm)
         Route.XxtWork -> XxtWorkScreen(vm)
-        Route.XxtCourses -> XxtCourseScreen(onBack = { vm.nav.back() })
+        Route.XxtCourses -> XxtCourseScreen(
+            onBack = { vm.nav.back() },
+            onLogin = { vm.nav.push(Route.Xxt) }
+        )
         Route.FreeRoom -> FreeRoomScreen(vm)
         Route.PhoneBook -> CampusPhoneScreen(vm)
         Route.QrShare -> QrShareScreen(vm)
@@ -690,9 +693,11 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         // 登录态用两套：haut 那两页喂教务 Cookie，超星那页喂学习通 Cookie。
         Route.SchoolWeb -> SchoolWebScreen(vm)
         Route.UnipusCourses -> UnipusCoursesScreen(vm)
+        Route.ProtocolStatus -> ProtocolStatusScreen(vm)
         Route.Reserve -> ReserveScreen(vm)
         Route.VenueBook -> VenueBookScreen(vm)
         Route.Huyou -> HuyouScreen(vm)
+        Route.Express -> ExpressScreen(vm)
         Route.SearchAgg -> SearchAggScreen(vm)
         Route.Tiku -> TikuScreen(vm)
         is Route.WebEmbed -> {
@@ -723,7 +728,13 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
                 // 原生协议层（2026-12-08 用户要求）：先按学工系统自己的接口读，
                 // 读不到才在上面那一页里切官方网页。提交动作只在网页层发生。
                 val accountId = vm.ui.accountId
-                XgxtNativeScreen(
+                // 学工四页（请假 / 节假日离校 / 违纪 / 荣誉称号）都走自己的确定性协议客户端，
+                // 原生 Compose 画成卡片；其余内嵌页（教务、体育场地预约、学习平台）直接用
+                // 官方网页 —— 2026-12-14 之前它们也进 XgxtNativeScreen 去「抓脚本认学工接口」，
+                // 永远认不出来，体育场地预约还会弹「学工登录」按钮（那是超星的页）。
+                if (!com.haut.assistant.campus.XgxtPages.hasNativeView(page.key)) {
+                    EmbeddedWebScreen(page = page, cookieHeader = cookies, onBack = { vm.nav.back() })
+                } else XgxtNativeScreen(
                     page = page,
                     cookieHeader = cookies,
                     onBack = { vm.nav.back() },

@@ -37,6 +37,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -293,9 +294,16 @@ fun GdLoading(note: String = "正在加载") {
  *
  * @param retry 传 null 表示这种失败重试也没用（如「教务已经不提供这个页面」），
  *   这时不画重试按钮 —— 放一个按了还是错的按钮比没有按钮更糟。
+ * @param actionLabel 第二颗按钮的字（「去登录」「看协议账本」）；与 [onAction] 同时非空才画。
+ *   该给哪颗由 [com.haut.assistant.platform.FailureAction] 判，**调用方不许自己猜**。
  */
 @Composable
-fun GdError(message: String, retry: (() -> Unit)? = null) {
+fun GdError(
+    message: String,
+    retry: (() -> Unit)? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
     Box(Modifier.fillMaxSize().padding(GdLook.GapXxl), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
@@ -313,6 +321,12 @@ fun GdError(message: String, retry: (() -> Unit)? = null) {
             if (retry != null) {
                 Spacer(Modifier.height(GdLook.GapXl))
                 OutlinedButton(onClick = retry) { Text("重试") }
+            }
+            // 第二颗按钮（2026-12-14，Alpha 9.78.16）：「去登录」「看协议账本」这类**比重试更该点的**去处。
+            // 文案与去处由调用方按 FailureAction 决定 —— 这里只负责画，不猜。
+            if (actionLabel != null && onAction != null) {
+                Spacer(Modifier.height(GdLook.GapM))
+                Button(onClick = onAction) { Text(actionLabel) }
             }
         }
     }
