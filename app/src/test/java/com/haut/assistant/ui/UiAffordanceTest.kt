@@ -72,4 +72,17 @@ class UiAffordanceTest {
         assertTrue("登录没了不给重试", s.contains("if (failAction == FailureAction.Action.RETRY)"))
         assertTrue("去登录推到教务页", s.contains("nav.push(Route.Jw)"))
     }
+
+    @Test
+    fun shell_consumes_outer_padding_before_nested_scaffolds() {
+        val sh = src("ui/Shell.kt")
+        assertTrue(
+            "外层 Scaffold 的 padding 必须标记为已消费，否则 GdPage 会重复让出系统栏",
+            sh.contains(".padding(inner)") && sh.contains(".consumeWindowInsets(inner)")
+        )
+        assertTrue(
+            "实际内容区要消费 inner，而不只是 import",
+            Regex("""\.padding\(inner\)(?:\s*//[^\n]*\n)*\s*\.consumeWindowInsets\(inner\)""").containsMatchIn(sh)
+        )
+    }
 }

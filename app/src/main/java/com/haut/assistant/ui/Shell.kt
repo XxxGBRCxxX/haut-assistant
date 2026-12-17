@@ -16,6 +16,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -381,6 +382,10 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
                 // 与 GdPage 同一个渐变底（见 ui/common/GdUi.kt 的 gdBackdrop）
                 .gdBackdrop()
                 .padding(inner)
+                // 外层 Scaffold 已经为底栏与系统栏让过位了。不把这份 padding 标记为「已消费」，
+                // 里面的 GdPage 会再按导航栏高度垫一次底，个人页 / 课表页底部就多出一整段空白
+                // （2026-12-17 用户截图）。消费后：一级页不再重复让位，二级页没有底栏时照常避让系统栏。
+                .consumeWindowInsets(inner)
         ) {
 
             // 换页动画（用户 m09842 第 9 项起；2026-10-18 这一批重做口径）。
