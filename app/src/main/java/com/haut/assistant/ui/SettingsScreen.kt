@@ -105,6 +105,7 @@ fun SettingsScreen(
      * `null` = 分类总览（九张卡）；非 null = 只画那一段，见 [Route.SettingsCat]。
      */
     cat: String? = null,
+    root: Boolean = false,
 ) {
     val ctx = LocalContext.current
     // 初值读一次；只有这一项在本页会被改，所以它是 state，别的用 remember 存值就够
@@ -134,7 +135,9 @@ fun SettingsScreen(
 
     val rule = vm.ui.timeRule
 
-    val backAction: () -> Unit = onBack ?: { vm.nav.back() }
+    val backAction: (() -> Unit)? = if (root) null else {
+        if (onBack != null) onBack else ({ vm.nav.back(); Unit })
+    }
     GdPage(title = cat?.let { settingsCatTitle(it) } ?: "设置", onBack = backAction) { inner ->
         // 这一页很长（课表 / 抢课 / 外观 / 通知 / 图书馆 / 其他 / 关于）。「账号」与
         // 「登录与安全」两段 2026-10-16 搬去了「更多 → 账号」，见类头。

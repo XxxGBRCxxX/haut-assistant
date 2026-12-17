@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haut.assistant.core.time.TimeEngine
+import com.haut.assistant.data.db.ScheduleEntity
 import com.haut.assistant.data.model.Course
 import com.haut.assistant.data.model.Semester
 import com.haut.assistant.data.model.Weekday
@@ -63,6 +64,8 @@ import com.haut.assistant.net.api.TimetableApi
 import com.haut.assistant.core.time.WeekParser
 import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.ui.timetable.EventLayer
+import com.haut.assistant.ui.timetable.ScheduleEditDialog
+import com.haut.assistant.ui.timetable.ScheduleLayer
 import com.haut.assistant.ui.timetable.WeekGrid
 import com.haut.assistant.ui.timetable.WeekLayout
 import com.haut.assistant.ui.timetable.todayColumnForWeek
@@ -110,6 +113,11 @@ fun TimetableScreen(vm: RootViewModel) {
     // **一个像素都不画** —— 不是画成灰的、也不是留着位置：整天事件与时段事件两条路都拿到空表，
     // 课表与开关打开时逐字逐像素一样。改动即写进偏好。
     var showEvents by remember { mutableStateOf(Prefs.showCalendarEvents(ctx)) }
+    // 用户日程（与课程、校历事件分开存），默认只显示当前账号的。
+    var schedules by remember { mutableStateOf<List<ScheduleEntity>>(emptyList()) }
+    var addMenuOpen by remember { mutableStateOf(false) }
+    var scheduleAddOpen by remember { mutableStateOf(false) }
+    var scheduleEdit by remember { mutableStateOf<ScheduleEntity?>(null) }
 
     // 校历事件（考试周、运动会…）：**只读本机缓存**，这一页绝不去教务拉 ——
     // 拉校历是「校历」那一页的事（那边有刷新按钮，也会在失败时说清失败原因）。
@@ -125,6 +133,10 @@ fun TimetableScreen(vm: RootViewModel) {
         events = withContext(Dispatchers.IO) {
             runCatching { vm.repo.calendar.events(accountId) }.getOrDefault(emptyList())
         }
+    }
+
+    LaunchedEffect(accountId) {
+        vm.repo.timetable.observeSchedules(accountId).collect { schedules = it }
     }
 
     // 这一周到底是哪几天：优先用户手填的「本学期第一周的周一」，没填就用学期起始日
@@ -167,6 +179,9 @@ fun TimetableScreen(vm: RootViewModel) {
     }
     val eventBlocks: List<EventLayer.Block> = remember(events, weekMonday, showEvents, rule) {
         if (showEvents) EventLayer.timedBlocks(events, weekMonday, rule) else emptyList()
+    }
+    val scheduleBlocks: List<EventLayer.Block> = remember(schedules, week, rule) {
+        ScheduleLayer.blocks(schedules, week, rule)
     }
 
     /**
@@ -638,12 +653,31 @@ fun TimetableScreen(vm: RootViewModel) {
             // 底色必须显式给**不透明**的 primary：
             // Material3 的 FAB 默认用 primaryContainer，而主题里那个是带 alpha 的（深色 0.26 / 浅色 0.14），
             // 结果按钮半透明、底下的课表格子直接透上来（2026-11-08 用户报的问题）。
-            FloatingActionButton(
-                onClick = { vm.nav.push(Route.CourseEdit(0L)) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "手动加一门课")
+            Box {
+                FloatingActionButton(
+                    onClick = { addMenuOpen = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "添加日程或课程")
+                }
+                DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("添加日程") },
+                        onClick = {
+                            addMenuOpen = false
+                            scheduleEdit = null
+                            scheduleAddOpen = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("添加课程") },
+                        onClick = {
+                            addMenuOpen = false
+                            vm.nav.push(Route.CourseEdit(0L))
+                        }
+                    )
+                }
             }
         }
     ) { padding ->
@@ -715,6 +749,11 @@ fun TimetableScreen(vm: RootViewModel) {
                 eventMarks = eventMarks,
                 onDayEventClick = { d -> eventDay = d },
                 eventBlocks = eventBlocks,
+                scheduleBlocks = scheduleBlocks,
+                onScheduleClick = { b ->
+                    val hit = schedules.firstOrNull { it.id == b.id }
+                    if (hit != null) scheduleEdit = hit
+                },
                 showBreaks = showBreaks,
                 onCellClick = { cell -> vm.nav.push(Route.CourseDetail(cell.course.id)) },
                 modifier = Modifier
@@ -735,6 +774,36 @@ fun TimetableScreen(vm: RootViewModel) {
             title = { Text("时间冲突（${conflicts.size} 处）") },
             text = { Text(conflictText(conflicts)) },
             confirmButton = { TextButton(onClick = { showConflicts = false }) { Text("知道了") } }
+        )
+    }
+
+
+    if (scheduleAddOpen || scheduleEdit != null) {
+        val editing = scheduleEdit
+        ScheduleEditDialog(
+            initial = editing,
+            dayHint = today.takeIf { it in 1..7 } ?: 1,
+            periodHint = 1,
+            onDismiss = { scheduleAddOpen = false; scheduleEdit = null },
+            onSave = { entity ->
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        runCatching { vm.repo.timetable.saveSchedule(accountId, entity) }
+                    }
+                    scheduleAddOpen = false
+                    scheduleEdit = null
+                }
+            },
+            onDelete = editing?.let { e ->
+                {
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            runCatching { vm.repo.timetable.deleteSchedule(accountId, e.id) }
+                        }
+                        scheduleEdit = null
+                    }
+                }
+            }
         )
     }
 

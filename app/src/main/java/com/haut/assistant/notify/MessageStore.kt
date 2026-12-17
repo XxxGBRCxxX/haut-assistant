@@ -50,6 +50,8 @@ object MessageStore {
     private fun save(ctx: Context, list: List<MessageFeed.Item>) {
         runCatching { file(ctx).writeText(MessageFeed.encode(list)) }
         unreadState.value = MessageFeed.unread(list)
+        // 任何写入（新消息 / 已读 / 删除 / 清空）都推进版本号，消息页才会重读列表
+        versionState.value = versionState.value + 1
     }
 
     /** 刷新铃铛角标（打开 App 时调一次）。 */
@@ -84,7 +86,6 @@ object MessageStore {
         )
         val next = MessageFeed.add(old, item, now)
         save(ctx, next)
-        versionState.value = versionState.value + 1
         // 去重命中时列表里那条其实是被刷新的旧 id，按「标题+目标」找回真正落盘的那条
         val stored = next.firstOrNull { it.title == title && it.target == target } ?: item
         if (push && notifyOn(ctx) && MessageRules.decide(stored, now, rules(ctx)).push) push(ctx, stored)

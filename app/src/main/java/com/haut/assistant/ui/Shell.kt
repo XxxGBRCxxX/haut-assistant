@@ -105,7 +105,8 @@ private val TABS = listOf(
     TabItem(Route.Timetable, "课表", Icons.Filled.DateRange),
     TabItem(Route.AiChat, "AI", Icons.Filled.AutoAwesome),
     TabItem(Route.More, "校园", Icons.Filled.School),
-    TabItem(Route.Home, "我的", Icons.Filled.Person)
+    TabItem(Route.Home, "我的", Icons.Filled.Person),
+    TabItem(Route.Settings, "设置", Icons.Filled.Settings)
 )
 
 // ---------------------------------------------------------------- 换页动画的参数
@@ -776,7 +777,7 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         is Route.FilePreview -> FilePreviewScreen(vm, r.path)
         Route.PermCheck -> PermCheckScreen(vm)
         Route.Accounts -> AccountsScreen(vm)
-        Route.Settings -> SettingsScreen(vm, onThemeChanged)
+        Route.Settings -> SettingsScreen(vm, onThemeChanged, root = true)
         // 设置里的单个分类（2026-12-10 拆页）：同一套界面，只画那一段
         is Route.SettingsCat -> SettingsScreen(vm, onThemeChanged, cat = r.id)
         Route.Permissions -> PermissionIntroScreen(onDone = { vm.nav.back() })

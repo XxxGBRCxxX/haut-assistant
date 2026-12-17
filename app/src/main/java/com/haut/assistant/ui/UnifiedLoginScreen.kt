@@ -130,9 +130,8 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
     var libPwd by remember { mutableStateOf(saved("lib")) }
     var wsPwd by remember { mutableStateOf(saved("ws")) }
     var aiPwd by remember { mutableStateOf(saved("ai")) }
-    // ITEST / 学堂在线 账号都是手机号。
+    // ITEST 账号是手机号。
     var itestPwd by remember { mutableStateOf(byPhone("itest")) }
-    var xtPwd by remember { mutableStateOf(byPhone("xt")) }
     var pgCode by remember { mutableStateOf("") }
     var remember by remember { mutableStateOf(true) }
     val itestApi = remember(ctx) { ItestApi(ctx) }
@@ -154,10 +153,6 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
     val itestSession = runCatching { itestApi.hasSession() }.getOrDefault(false)
     val libSession = runCatching { vm.lib.hasWebVpnTicket() }.getOrDefault(false)
     val wsSession = runCatching { vm.lib.wslib.isLoggedIn() }.getOrDefault(false)
-    val xtSaved = runCatching {
-        val ph = phone.trim()
-        ph.isNotBlank() && SecureStore.passwordOf(ctx, ph + ".xt").isNotBlank()
-    }.getOrDefault(false)
 
     GdBackPage(nav = vm.nav, title = "统一登录") { padding ->
         Column(
@@ -234,12 +229,6 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = xtPwd, onValueChange = { xtPwd = it },
-                label = { Text("学堂在线密码（只保存，登录在官方网页里做）") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth()
-            )
             Spacer(Modifier.height(10.dp))
             LoginDots(
                 listOf(
@@ -249,8 +238,7 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                     LoginDot("图书馆", if (libSession) DotState.ON else DotState.OFF),
                     LoginDot("智慧空间", if (wsSession) DotState.ON else DotState.OFF),
                     LoginDot("工大 AI", if (Prefs.aiWebToken(ctx).isNotBlank()) DotState.ON else DotState.OFF),
-                    LoginDot("ITEST", if (itestSession) DotState.ON else DotState.OFF),
-                    LoginDot("学堂在线", if (xtSaved) DotState.SAVED else DotState.OFF)
+                    LoginDot("ITEST", if (itestSession) DotState.ON else DotState.OFF)
                 )
             )
             Spacer(Modifier.height(4.dp))
@@ -324,7 +312,6 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                         if (ph.isNotBlank()) {
                                             Prefs.setLoginPhone(ctx, ph)
                                             if (itestPwd.isNotBlank()) SecureStore.putPassword(ctx, ph + ".itest", itestPwd)
-                                            if (xtPwd.isNotBlank()) SecureStore.putPassword(ctx, ph + ".xt", xtPwd)
                                         }
                                         if (xxtPwd.isNotBlank()) Prefs.setLoginXxtPassword(ctx, xxtPwd)
                                         if (sdPwd.isNotBlank()) Prefs.setLoginSdPassword(ctx, sdPwd)
@@ -386,7 +373,7 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                     runCatching {
                                         val dev = com.haut.assistant.run.DeviceId.current(ctx)
                                         val api = com.haut.assistant.run.SdApi(deviceId = dev)
-                                        val res = api.loginAuto(ph, sdPwd)
+                                        val res = com.haut.assistant.run.SdAutoLogin.run(api, ph, sdPwd)
                                         if (res is com.haut.assistant.net.NetResult.Ok) {
                                             Prefs.setShandongToken(ctx, res.data.token)
                                             Prefs.setShandongSatoken(ctx, res.data.satoken)
@@ -466,13 +453,6 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                 }
                             }
 
-                            // ⑧ 学堂在线：还没有登录协议，只保存凭据，不假装登录
-                            if (ph.isBlank() || xtPwd.isBlank()) {
-                                say("学堂在线：没填手机号或密码，跳过。")
-                            } else {
-                                say("学堂在线：密码已保存；这个平台还没有接入登录协议，需要时请在官方网页里手动登录。")
-                            }
-
                             // ⑨ 工大 AI：单独用自己那份密码登（不再借用教务的票）
                             if (aiPwd.isBlank()) {
                                 say("工大 AI：没填密码，跳过。")
@@ -527,7 +507,6 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                     else -> "⚠️ 探针回 " + code
                                 }
                             )
-                            say("学堂在线：" + (if (runCatching { ph.isNotBlank() && SecureStore.passwordOf(ctx, ph + ".xt").isNotBlank() }.getOrDefault(false)) "凭据已保存；登录协议未接入，以官方网页为准" else "没有保存凭据"))
                         } finally {
                             busy = false
                         }
@@ -558,8 +537,7 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
 
             Spacer(Modifier.height(12.dp))
             Text(
-                "工大 AI 用自己的密码单独登录；其他平台页面只读取这一页留下的会话与结果。" +
-                    "学堂在线还没接入登录协议，密码只会存进本机保险柜；iTEST 只做只读考试提醒。",
+                "工大 AI 用自己的密码单独登录；其他平台页面只读取这一页留下的会话与结果。iTEST 只做只读考试提醒。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

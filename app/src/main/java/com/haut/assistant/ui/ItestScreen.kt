@@ -34,6 +34,7 @@ import com.haut.assistant.campus.XgxtPages
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.platform.ItestApi
 import com.haut.assistant.platform.ItestSummary
+import com.haut.assistant.platform.ItestExamPage
 import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdInfoCard
 import com.haut.assistant.ui.common.GdSection
@@ -56,25 +57,56 @@ fun ItestScreen(vm: RootViewModel) {
     var busy by remember { mutableStateOf(false) }
     var logged by remember { mutableStateOf(api.hasSession()) }
     var summary by remember { mutableStateOf<ItestSummary?>(null) }
+    var examPage by remember { mutableStateOf<ItestExamPage?>(null) }
     var problem by remember { mutableStateOf("") }
     var loaded by remember { mutableStateOf(false) }
+    var reloginTried by remember { mutableStateOf(false) }
+
+    fun savedCreds(): Pair<String, String>? = runCatching {
+        val ph = com.haut.assistant.data.prefs.Prefs.loginPhone(ctx).trim()
+        if (ph.isBlank()) return@runCatching null
+        val pwd = com.haut.assistant.data.prefs.SecureStore.passwordOf(ctx, ph + ".itest")
+        if (pwd.isBlank()) null else ph to pwd
+    }.getOrNull()
 
     fun read() {
         if (busy) return
         busy = true
         problem = ""
         scope.launch {
-            val r = withContext(Dispatchers.IO) { api.summary() }
+            suspend fun loginAgain(): Boolean {
+                if (reloginTried) return false
+                reloginTried = true
+                val c = savedCreds() ?: return false
+                val lr = withContext(Dispatchers.IO) {
+                    runCatching { api.login(c.first, c.second) }.getOrElse { NetResult.Failed(it.message ?: "重登失败") }
+                }
+                return lr is NetResult.Ok
+            }
+            var r = withContext(Dispatchers.IO) { api.summary() }
+            if (r is NetResult.NeedLogin && loginAgain()) {
+                r = withContext(Dispatchers.IO) { api.summary() }
+            }
             when (r) {
                 is NetResult.Ok -> {
                     summary = r.data
-                    logged = true
+                    val er = withContext(Dispatchers.IO) { api.exams() }
+                    when (er) {
+                        is NetResult.Ok -> { examPage = er.data; logged = true }
+                        else -> {
+                            examPage = null
+                            problem = er.message("iTEST 考试列表没拉到")
+                            logged = er !is NetResult.NeedLogin
+                        }
+                    }
                 }
                 else -> {
                     problem = r.message("iTEST 汇总没拉到")
+                    examPage = null
                     if (r is NetResult.NeedLogin) {
                         logged = false
                         summary = null
+                        reloginTried = false
                     }
                 }
             }
@@ -151,6 +183,35 @@ fun ItestScreen(vm: RootViewModel) {
                             s.lines().forEach { line ->
                                 Text(line, style = MaterialTheme.typography.bodyMedium)
                             }
+                            val ep = examPage
+                            if (ep != null) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "考试列表（共 " + ep.total + " 场）",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (ep.exams.isEmpty()) {
+                                    Text("本学期暂时没有考试。", style = MaterialTheme.typography.bodySmall)
+                                }
+                                for (e in ep.exams) {
+                                    val whenText = listOfNotNull(
+                                        e.beginAt?.let { itestTime(it) },
+                                        e.endAt?.let { "至 " + itestTime(it) }
+                                    ).joinToString(" ")
+                                    Text(e.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        listOfNotNull(
+                                            if (e.finished) "已完成" else "未完成",
+                                            whenText.takeIf { it.isNotBlank() },
+                                            e.limitMinutes?.let { "限时 " + it + " 分钟" },
+                                            e.score?.let { "成绩 " + it }
+                                        ).joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         } else if (busy) {
                             Text("正在读取 iTEST 汇总…", style = MaterialTheme.typography.bodySmall)
                         } else if (!loaded) {
@@ -181,3 +242,7 @@ fun ItestScreen(vm: RootViewModel) {
         }
     }
 }
+
+
+private fun itestTime(ms: Long): String =
+    runCatching { java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(ms)) }.getOrDefault("")

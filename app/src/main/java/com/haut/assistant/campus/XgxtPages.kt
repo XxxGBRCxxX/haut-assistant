@@ -226,7 +226,7 @@ object XgxtPages {
     )
 
     /** 学习平台那两页；U校园已按用户要求移除。 */
-    val PLATFORM_LIST: List<Page> = listOf(ITEST, XUETANG)
+    val PLATFORM_LIST: List<Page> = listOf(ITEST)
 
     /** 学工系统那几页（同一套 CAS，同一个 Cookie）。 */
     val XGXT_LIST: List<Page> = listOf(LEAVE, HOLIDAY, DISCIPLINE, HONOR)

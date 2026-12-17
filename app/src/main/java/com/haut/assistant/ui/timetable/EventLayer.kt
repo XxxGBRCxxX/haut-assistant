@@ -84,10 +84,12 @@ object EventLayer {
         val startPeriod: Int,
         val endPeriod: Int,
         val timeText: String,
-        val place: String = ""
+        val place: String = "",
+        /** 用户日程的数据库 id；校历事件为 0 */
+        val id: Long = 0L
     ) {
         /** 与 `WeekLayout.Cell.key` 同一个用途：给 Compose 做 key，也用来去重 */
-        val key: String get() = "evt#$day#$startPeriod-$endPeriod#$name"
+        val key: String get() = "evt#$day#$startPeriod-$endPeriod#$name" + (if (id != 0L) "#$id" else "")
 
         val periodLabel: String
             get() = if (startPeriod == endPeriod) "第 $startPeriod 节" else "第 $startPeriod-$endPeriod 节"

@@ -21,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,7 +72,8 @@ fun FreeRoomScreen(vm: RootViewModel) {
     val week = vm.ui.week
     val semester = vm.ui.semester
 
-    var wholeSchool by remember { mutableStateOf(false) }
+    // 默认直接按教务全校排课查询；本机反推只作为接口失败时的辅助视图保留
+    var wholeSchool by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<FreeRoomApi.Result?>(null) }
@@ -124,6 +126,10 @@ fun FreeRoomScreen(vm: RootViewModel) {
                 }
             }
         }
+    }
+
+    LaunchedEffect(wholeSchool, day, start, end) {
+        if (wholeSchool && start >= 1 && end >= start) queryWholeSchool()
     }
 
     GdBackPage(nav = vm.nav, title = "自习找空教室") { padding ->

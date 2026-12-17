@@ -235,6 +235,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.Face, "我的信息", "学籍、班级与照片") { nav.push(Route.ProfileDetail) },
             Entry(Icons.Filled.Grade, "成绩查询", "一学期的分数与绩点") { nav.push(Route.Grades) },
             Entry(Icons.Filled.MenuBook, "全部课程", "这学期选了什么都列出来") { nav.push(Route.AllCourses) },
+            Entry(Icons.Filled.EventAvailable, "查空教室", "按教务全校课表查这个时段哪些教室空着") { nav.push(Route.FreeRoom) },
             Entry(Icons.Filled.EventNote, "校历", "学校那本日历上的事") { nav.push(Route.Calendar) },
             Entry(Icons.Filled.BarChart, "学习统计", "每天上了多久课、绩点怎么走") { nav.push(Route.Stats) },
             Entry(Icons.Filled.Search, "抢课", "选课季狂点那几天用") { nav.push(Route.Grab) },
@@ -270,7 +271,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.AutoAwesome, "回到对话", "与工大 AI 打字聊、看历史会话") { nav.switchTab(Route.AiChat) }
         ),
         "校园资讯 · 机器人" to listOf(
-            Entry(Icons.Filled.WbSunny, "工大新闻 · 天气", "两个校区天气 + 官网新闻与教务通知") { nav.push(Route.NewsWeather) },
+            Entry(Icons.Filled.WbSunny, "河工大新闻（QQBot）", "两个校区天气 + 官网新闻与教务通知，公开来源与 QQBot 一致") { nav.push(Route.NewsWeather) },
             Entry(Icons.Filled.Call, "常用电话", "紧急与校内部门，点一下进拨号盘") { nav.push(Route.PhoneBook) },
             Entry(Icons.Filled.Place, "校园地图", "学校自己的地图站") { nav.push(Route.CampusMap) },
             Entry(Icons.Filled.EventNote, "请假", "看审批进度；提交在学校系统里完成") {

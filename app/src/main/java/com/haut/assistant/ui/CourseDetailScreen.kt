@@ -473,7 +473,7 @@ fun CourseDetailScreen(vm: RootViewModel, r: Route.CourseDetail) {
                 }
                 if (missingRooms > 0 && lines.isNotEmpty()) {
                     Text(
-                        "有 " + missingRooms + " 段排课教务没填教室，课表上也就没有地点。",
+                        "有 " + missingRooms + " 段排课没有教室信息",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -490,7 +490,7 @@ fun CourseDetailScreen(vm: RootViewModel, r: Route.CourseDetail) {
                 }
                 if (c.code.isBlank() && c.teacher.isBlank() && c.credit.isBlank()) {
                     Text(
-                        "课程代码、教师、学分本机都没有：自己加的课本来就没有这些；教务没给的，这里不编一个填上。",
+                        "暂无课程代码、教师和学分信息。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -578,7 +578,7 @@ fun CourseDetailScreen(vm: RootViewModel, r: Route.CourseDetail) {
                     )
                 }
                 Text(
-                    "提醒按本机这份课表算，自己加的课也能开。开关一点就写库，不用另外保存。",
+                    "提醒按本机课表计算，点击开关后立即保存。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

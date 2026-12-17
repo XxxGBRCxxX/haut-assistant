@@ -951,23 +951,34 @@ class SdApi(
     fun rank(kind: RankKind, sex: Int = 2, rankCycle: Int = 30): NetResult<RankBoard> {
         val path = if (kind == RankKind.DISTANCE) paths.getValue("rankDistance")
         else paths.getValue("rankProgress")
-        val data = linkedMapOf<String, Any?>("sex" to sex)
-        if (kind == RankKind.DISTANCE) data["rankCycle"] = rankCycle
+        // 与上游已跑通的实现保持一致：少 scope / type / runPlanCode 会被服务端按参数不全拒绝。
+        val data = linkedMapOf<String, Any?>(
+            "sex" to sex.toString(),
+            "scope" to "50",
+            "runPlanCode" to ""
+        )
+        if (kind == RankKind.DISTANCE) {
+            data["rankCycle"] = rankCycle.toString()
+            data["type"] = "1"
+        }
         val r = post(path, data)
         val j = r.valueOrNull() ?: return r.castFailure()
-        val d = j.optJSONObject("data") ?: j
-        val list = d.optJSONArray("list") ?: d.optJSONArray("rankList") ?: JSONArray()
+        val raw = j.opt("data")
+        val d = raw as? JSONObject ?: j
+        val list = d.optJSONArray("list") ?: d.optJSONArray("rankList")
+            ?: raw as? JSONArray ?: JSONArray()
         val rows = ArrayList<RankRow>(list.length())
         for (i in 0 until list.length()) {
             val o = list.optJSONObject(i) ?: continue
-            val name = o.optString("userName").ifBlank { o.optString("realName") }
+            val name = o.optString("userName").ifBlank { o.optString("nickName") }
+                .ifBlank { o.optString("realName") }
                 .ifBlank { o.optString("name") }.ifBlank { "第 " + (i + 1) + " 名" }
-            val dept = o.optString("subSchoolName").ifBlank { o.optString("department") }
-                .ifBlank { o.optString("classname") }
-            val dist = o.optDouble("totalDistance", -1.0)
+            val dept = o.optString("departmentName").ifBlank { o.optString("subSchoolName") }
+                .ifBlank { o.optString("department") }.ifBlank { o.optString("classname") }
+            val dist = o.optDouble("distance", -1.0).let { if (it > 0) it else o.optDouble("totalDistance", -1.0) }
             val text = when {
                 dist > 0 -> String.format(Locale.ROOT, "%.2f km", dist / 1000.0)
-                o.optString("distance").isNotBlank() -> o.optString("distance")
+                o.optString("distance").isNotBlank() && o.optString("distance") != "null" -> o.optString("distance")
                 o.optInt("completeCount", -1) >= 0 -> o.optInt("completeCount").toString() + " 次"
                 else -> "—"
             }

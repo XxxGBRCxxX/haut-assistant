@@ -51,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,6 +124,13 @@ fun TakeoutScreen(vm: RootViewModel) {
         if (ok) scanNow() else ask.launch(
             arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
         )
+    }
+
+    // 进入页面且有权限时自动扫描一次本机短信
+    LaunchedEffect(Unit) {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) scanNow()
     }
 
     val activeAll = orders.filter { !isTakeoutDone(it) }

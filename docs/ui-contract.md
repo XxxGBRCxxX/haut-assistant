@@ -5,7 +5,7 @@
 
 ## 一、工程位置与验证方式
 
-工程根：`./haut-assistant`（Gradle 8.13 / AGP 8.13.0 / Kotlin 2.0.21 / Compose BOM 2024.09.00）。
+工程根：`D:\DeepSeek Works\haut-assistant`（Gradle 8.13 / AGP 8.13.0 / Kotlin 2.0.21 / Compose BOM 2024.09.00）。
 主源码根：`app\src\main\java\com\haut\assistant\`。
 
 **你不能跑 shell**（pwsh 会被拒），所以**写完不要试图编译**。主控会统一编译并把

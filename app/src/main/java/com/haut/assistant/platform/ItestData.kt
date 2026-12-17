@@ -8,6 +8,26 @@ import org.json.JSONObject
  *
  * 平台对未参加的项目会给 `null`，所以全部用可空数字；界面不把 `null` 说成 0。
  */
+/** 一场 iTEST 考试（接口 `student/exam/list` 的只读字段）。 */
+data class ItestExam(
+    val ksId: Long = 0L,
+    val name: String = "",
+    val finished: Boolean = false,
+    val beginAt: Long? = null,
+    val endAt: Long? = null,
+    val limitMinutes: Int? = null,
+    val examType: Int? = null,
+    val score: String? = null
+)
+
+/** 考试列表的一页。 */
+data class ItestExamPage(
+    val total: Int = 0,
+    val page: Int = 1,
+    val totalPages: Int = 1,
+    val exams: List<ItestExam> = emptyList()
+)
+
 data class ItestSummary(
     val examTodo: Int? = null,
     val examDone: Int? = null,
@@ -98,6 +118,70 @@ object ItestParse {
                 mock = intOrNull(rs, "mockUnfinishCount"),
                 basisFinish = intOrNull(rs, "basisFinishPercentage"),
                 classes = classes
+            )
+        )
+    }
+}
+
+
+/** 解析 `student/exam/list` 的分页响应；字段缺失不补 0，也不编时间。 */
+object ItestExamParse {
+    private fun longOrNull(o: JSONObject, key: String): Long? {
+        if (!o.has(key) || o.isNull(key)) return null
+        return when (val v = o.opt(key)) {
+            is Number -> v.toLong()
+            is String -> v.trim().toLongOrNull()
+            else -> null
+        }
+    }
+
+    fun parse(body: String): NetResult<ItestExamPage> {
+        val text = body.trimStart()
+        if (!text.startsWith("{")) return NetResult.NeedLogin("iTEST 返回了登录页而不是考试列表，请重新登录")
+        val root = runCatching { JSONObject(text) }.getOrNull()
+            ?: return NetResult.Failed("iTEST 考试列表不是合法 JSON，接口可能变了")
+        val code = root.optString("code").trim()
+        if (code != "0") {
+            val msg = root.optString("msg").ifBlank { "平台没有说明原因" }
+            return if (code == "100" || code == "401") NetResult.NeedLogin("iTEST 登录已失效（$msg），请重新登录")
+            else NetResult.Rejected(code.toIntOrNull() ?: -1, "iTEST 拒绝了考试列表请求：$msg（code $code）")
+        }
+        val rs = root.optJSONObject("rs") ?: return NetResult.Failed("iTEST 回包里没有 rs，考试列表结构可能变了")
+        val arr = rs.optJSONArray("data") ?: org.json.JSONArray()
+        val exams = ArrayList<ItestExam>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val name = o.optString("ksName").trim()
+            if (name.isEmpty()) continue
+            val fin = o.opt("finish")
+            val finished = when (fin) {
+                is Number -> fin.toInt() != 0
+                is Boolean -> fin
+                is String -> fin.trim() == "1" || fin.trim().equals("true", true)
+                else -> false
+            }
+            val start = longOrNull(o, "beginTime") ?: longOrNull(o, "restrictBeginTime")
+            val end = longOrNull(o, "restrictEndTime")
+            val score = if (!o.has("score") || o.isNull("score")) null else o.opt("score")?.toString()
+            exams.add(
+                ItestExam(
+                    ksId = longOrNull(o, "ksId") ?: 0L,
+                    name = name,
+                    finished = finished,
+                    beginAt = start,
+                    endAt = end,
+                    limitMinutes = longOrNull(o, "ksLimit")?.toInt(),
+                    examType = longOrNull(o, "examType")?.toInt(),
+                    score = score
+                )
+            )
+        }
+        return NetResult.Ok(
+            ItestExamPage(
+                total = longOrNull(rs, "totalNum")?.toInt() ?: exams.size,
+                page = longOrNull(rs, "currentPage")?.toInt() ?: 1,
+                totalPages = longOrNull(rs, "totalPage")?.toInt() ?: 1,
+                exams = exams
             )
         )
     }

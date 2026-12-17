@@ -68,13 +68,8 @@ fun HuyouHotScreen(vm: RootViewModel) {
         loading = true
         note = "正在读取热门圈子…"
         scope.launch {
-            val cs = client.hotCircles()
+            val cs = HuyouHot.preferHaut(client.hotCircles())
             circles = cs
-            if (cs.isEmpty()) {
-                loading = false
-                note = "没读到热门圈子，检查网络后再试。"
-                return@launch
-            }
             val id = selected.ifEmpty { cs.first().id }
             val list = client.hotFeeds(id)
             selected = id

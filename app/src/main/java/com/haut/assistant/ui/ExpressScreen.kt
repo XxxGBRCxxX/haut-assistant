@@ -52,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -143,6 +144,13 @@ fun ExpressScreen(vm: RootViewModel) {
         val ok = grants[Manifest.permission.READ_SMS] == true ||
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
         if (ok) scanSms() else smsMsg = "没给读取短信权限，无法扫描已有短信；新短信仍会在收到时自动识别。"
+    }
+
+    // 进入页面且已有短信权限时自动扫一次；没授权不主动弹窗，用户点扫描再申请
+    LaunchedEffect(Unit) {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) scanSms()
     }
 
     fun run(raw: String) {

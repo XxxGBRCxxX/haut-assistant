@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,7 +86,9 @@ fun NewsWeatherScreen(vm: RootViewModel) {
         }
     }
 
-    GdBackPage(nav = vm.nav, title = "工大新闻 · 天气") { padding ->
+    LaunchedEffect(Unit) { load() }
+
+    GdBackPage(nav = vm.nav, title = "河工大新闻 · 天气") { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)

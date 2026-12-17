@@ -52,7 +52,7 @@ fun SchoolWebScreen(vm: RootViewModel) {
         "学工系统" to XgxtPages.XGXT_LIST,
         "教务系统" to XgxtPages.JW_LIST,
         // U校园已按用户要求移除，不再给入口
-        "学习平台" to XgxtPages.PLATFORM_LIST.filterNot { it.key.contains("unipus", true) || it.title.contains("U校园", true) },
+        "学习平台" to XgxtPages.PLATFORM_LIST.filterNot { it.key.contains("unipus", true) || it.title.contains("U校园", true) || it.key.contains("xuetang", true) },
         "超星 · 场地" to listOf(XgxtPages.SPORTS)
     )
 
@@ -69,7 +69,7 @@ fun SchoolWebScreen(vm: RootViewModel) {
                 Text(
                     "这些页都是学校自己的网站，应用只负责装进来并带上你的登录态；" +
                         "提交类的动作（请假、申诉、约场地）仍然在学校页面里完成。" +
-                        "学习平台（ITEST / 学堂在线）用的是自己的账号，" +
+                        "学习平台（ITEST）用的是自己的账号，" +
                         "第一次进页面要自己登一次，密码可以在「统一登录」里存好，" +
                         "然后在页顶一键复制过去。",
                     style = MaterialTheme.typography.bodyMedium,

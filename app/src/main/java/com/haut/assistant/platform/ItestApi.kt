@@ -69,6 +69,33 @@ class ItestApi(private val ctx: Context) {
         }
     }
 
+    /** 读考试列表（只读分页）。未登录或会话失效回 [NetResult.NeedLogin]。 */
+    fun exams(pageSize: Int = 20, curPage: Int = 1): NetResult<ItestExamPage> {
+        if (!hasSession()) return NetResult.NeedLogin("还没登录 iTEST，先输入手机号/账号和密码。")
+        val n = pageSize.coerceIn(1, 50)
+        val body = "{\"curPage\":" + curPage.coerceAtLeast(1) + ",\"pageSize\":" + n + "}"
+        val req = Request.Builder()
+            .url(EXAM_LIST)
+            .header("User-Agent", UA)
+            .header("Referer", "https://itestcloud.unipus.cn/utest/itest/s/exam")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Accept", "application/json, text/plain, */*")
+            .post(body.toRequestBody("application/json; charset=UTF-8".toMediaType()))
+            .build()
+        return try {
+            http.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                when {
+                    resp.code == 401 || resp.code == 403 -> NetResult.NeedLogin("iTEST 登录已失效（HTTP ${resp.code}），请重新登录。")
+                    resp.code !in 200..299 -> NetResult.Rejected(resp.code, "iTEST 考试列表回了 HTTP ${resp.code}，稍后再试。")
+                    else -> ItestExamParse.parse(text)
+                }
+            }
+        } catch (e: Exception) {
+            NetResult.Failed("没连上 iTEST：${e.message ?: "网络不可用"}", e)
+        }
+    }
+
     /**
      * 用账号密码换 iTEST 会话。成功后直接返回第一份概览，省一次点击。
      * 密码错、要验证码等平台明确拒绝的情形回 [NetResult.Rejected] 并带上原话。
@@ -215,14 +242,18 @@ class ItestApi(private val ctx: Context) {
             .joinToString("; ") { it.name + "=" + it.value }
 
         fun persist() {
+            // SSO 与 itestcloud 的 Cookie 都要留：只存 TARGET_HOST 时，.unipus.cn 域下的
+            // jwt / SSO 会话下次启动就丢，表现为「刚登录完，过一会儿又让重登」。
             val header = cookies.values
-                .filter { it.domain.contains("itestcloud.unipus.cn") }
+                .filter { it.domain.trimStart('.').endsWith("unipus.cn") || it.domain == TARGET_HOST }
                 .joinToString("; ") { it.name + "=" + it.value }
             if (header.isNotEmpty()) runCatching { SecureStore.putCookie(ctx, KEY_COOKIE, header) }
         }
 
         fun clearTarget() {
-            cookies.keys.removeAll { k -> k.startsWith("." + TARGET_HOST) || k.startsWith(TARGET_HOST) }
+            cookies.keys.removeAll { k ->
+                k.startsWith("." + TARGET_HOST) || k.startsWith(TARGET_HOST) || k.endsWith("unipus.cn")
+            }
         }
     }
 
@@ -231,6 +262,7 @@ class ItestApi(private val ctx: Context) {
         const val SERVICE = "https://itestcloud.unipus.cn/utest/itest/login?_rp=%2Fitest%2Fx%3D1797498094772"
         const val LOGIN_API = "https://sso.unipus.cn/sso/0.1/sso/cip/login"
         const val SUMMARY = "https://itestcloud.unipus.cn/utest/itest-mobile-api/student/summary?requestType=3"
+        const val EXAM_LIST = "https://itestcloud.unipus.cn/utest/itest-mobile-api/student/exam/list"
         const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
         const val KEY_COOKIE = "res.itest.cookie"
         val LOGIN_PAGE: String = "https://sso.unipus.cn/sso/login?service=" + URLEncoder.encode(SERVICE, "UTF-8")

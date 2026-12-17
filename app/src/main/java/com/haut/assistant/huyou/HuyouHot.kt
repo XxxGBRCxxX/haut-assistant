@@ -5,7 +5,18 @@ import org.json.JSONObject
 /** 狐友热门（只读）：解析圈子列表与动态，不发帖、不登录。 */
 object HuyouHot {
 
+    /** 河南工业大学圈子（用户指定默认只查这个圈子）。 */
+    const val HAUT_CIRCLE_ID = "808119095072600960"
+    const val HAUT_CIRCLE_NAME = "河南工业大学"
+
     data class Circle(val id: String, val name: String, val userCount: Int)
+
+    /** 优先把河工大圈子放到第一位；接口未返回它时补一个，保证默认查询不跑偏。 */
+    fun preferHaut(circles: List<Circle>): List<Circle> {
+        val hit = circles.firstOrNull { it.id == HAUT_CIRCLE_ID || it.name.contains("河南工业大学") }
+            ?: Circle(HAUT_CIRCLE_ID, HAUT_CIRCLE_NAME, 0)
+        return listOf(hit) + circles.filter { it.id != hit.id }
+    }
     data class Feed(
         val id: String,
         val content: String,

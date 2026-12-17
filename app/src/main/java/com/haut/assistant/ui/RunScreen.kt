@@ -386,42 +386,7 @@ fun RunScreen(onBack: () -> Unit) {
             //    loginPassword 还必须带表单头 —— 两条都齐了服务端才回 code 0。
             notice = "正在解滑块…"
             val auto = withContext(Dispatchers.IO) {
-                var result: NetResult<SdApi.Login> = NetResult.Rejected(1600, "自动过滑块失败")
-                for (attempt in 1..2) {
-                    val c = api.captchaGet()
-                    val view = c.valueOrNull()
-                    if (view == null) {
-                        // 拉图失败：退回裸登录（服务端要滑块就回 1600，界面走老提示）
-                        result = api.loginAuto(m, password)
-                        break
-                    }
-                    val hit = if (view.bgUrl.isNotBlank())
-                        SdSlider.solveUrls(view.bgUrl, view.pieceUrl)
-                    else SdSlider.solveX(view.bgBase64, view.pieceBase64)
-                    if (hit == null) {
-                        // 认不出位置：把图交给用户，不瞎蒙
-                        cap = view
-                        notice = "滑块没认出来（相关度不够），把下面那块拼图拖到缺口上。"
-                        result = NetResult.Rejected(1600, "需要人工拖滑块")
-                        break
-                    }
-                    Thread.sleep(400)   // 别让服务端判「手速太快」
-                    val chk = api.captchaCheck(view.token, hit.x.toDouble())
-                    val point = chk.valueOrNull()
-                    if (point != null) {
-                        result = api.loginPassword(m, password, point)
-                        break
-                    }
-                    // 位置没对上（result:false）：换一张再自动认一次，第二次还不行才交给用户拖
-                    result = NetResult.Rejected(1600, chk.message("滑块位置对不上"))
-                    if (attempt < 2) {
-                        notice = "自动过滑块没成（" + chk.message("位置对不上") + "），换一张再认一次。"
-                    } else {
-                        cap = view
-                        notice = "滑块校验没过：" + chk.message("未知原因") + "，手动拖一次。"
-                    }
-                }
-                result
+                com.haut.assistant.run.SdAutoLogin.run(api, m, password)
             }
             when {
                 auto is NetResult.Ok -> {
@@ -432,6 +397,7 @@ fun RunScreen(onBack: () -> Unit) {
                 //    这里不再补一次裸 loginPassword：那会多消耗一次失败次数，
                 //    而且刚提交过滑块，紧接着再登会被判「手速太快」（1006）。
                 auto is NetResult.Rejected && auto.code == 1600 -> {
+                    cap = null
                     val c = withContext(Dispatchers.IO) { api.captchaGet() }
                     val view = c.valueOrNull()
                     if (view == null) {

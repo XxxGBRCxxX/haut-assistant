@@ -15,16 +15,16 @@ import org.junit.Test
 class XgxtPagesTest {
 
     @Test
-    fun `十七页 顺序固定`() {
-        // 2026-12-14：学工 4（请假/离校/违纪/荣誉）+ 教务 10 + 超星场地 1 + 学习平台 3
-        assertEquals(17, XgxtPages.ALL.size)
+    fun `十六页 顺序固定`() {
+        // 2026-12-17：学工 4（请假/离校/违纪/荣誉）+ 教务 10 + 超星场地 1 + 学习平台 1（学堂在线已移除）
+        assertEquals(16, XgxtPages.ALL.size)
         assertEquals(
             listOf(
                 "leave", "holiday", "discipline", "honor",
                 "jw-msg", "jw-info", "jw-plan", "jw-warn", "jw-grad",
                 "jw-choose", "jw-score", "jw-exam", "jw-rank", "jw-book",
                 "sports",
-                "platform-itest", "platform-xuetang"
+                "platform-itest"
             ),
             XgxtPages.ALL.map { it.key }
         )

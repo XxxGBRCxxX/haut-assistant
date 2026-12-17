@@ -130,6 +130,9 @@ fun WeekGrid(
     eventMarks: Map<Int, EventLayer.DayMark> = emptyMap(),
     onDayEventClick: ((Int) -> Unit)? = null,
     eventBlocks: List<EventLayer.Block> = emptyList(),
+    /** 用户自己加的日程块，点击后打开编辑 */
+    scheduleBlocks: List<EventLayer.Block> = emptyList(),
+    onScheduleClick: ((EventLayer.Block) -> Unit)? = null,
     showBreaks: Boolean = true,
     /**
      * 这一周七天的日期（`11/4` 这种，周一到周日）。给了就画在星期下面；
@@ -176,6 +179,9 @@ fun WeekGrid(
     val eventFill = scheme.tertiaryContainer.copy(alpha = 0.88f)
     val eventLine = scheme.tertiary
     val eventFg = scheme.onTertiaryContainer
+    val scheduleFill = scheme.secondaryContainer.copy(alpha = 0.94f)
+    val scheduleLine = scheme.secondary
+    val scheduleFg = scheme.onSecondaryContainer
 
     // 列宽按**实际能给到的宽度**算，不是按屏幕常量：这一层可能被放进带内边距的容器里，
     // 拿屏宽去算会多出几 dp，第 7 列就被挤出可视区。
@@ -218,6 +224,9 @@ fun WeekGrid(
         }
         val eventsByDay = remember(eventBlocks) {
             (1..7).map { d -> d to eventBlocks.filter { it.day == d } }
+        }
+        val schedulesByDay = remember(scheduleBlocks) {
+            (1..7).map { d -> d to scheduleBlocks.filter { it.day == d } }
         }
 
         // 打开课表（含换周次、开关「显示课间」、转屏）之后重新定位到今天。
@@ -315,6 +324,8 @@ fun WeekGrid(
                     val dayBlocks: List<Block> = blocksByDay.getOrElse(day - 1) { 0 to emptyList() }.second
                     val dayEvents: List<EventLayer.Block> =
                         eventsByDay.getOrElse(day - 1) { 0 to emptyList() }.second
+                    val daySchedules: List<EventLayer.Block> =
+                        schedulesByDay.getOrElse(day - 1) { 0 to emptyList() }.second
                     Column(Modifier.width(dayWidth.dp)) {
                         Box(
                             Modifier
@@ -491,6 +502,48 @@ fun WeekGrid(
                                             text = b.name,
                                             color = eventFg,
                                             fontSize = 9.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            // 用户日程：用次级色实线块区分校历事件，点击进入编辑
+                            for (b in daySchedules) {
+                                val a = b.startPeriod.coerceIn(1, maxPeriod)
+                                val z = b.endPeriod.coerceIn(a, maxPeriod)
+                                val top = tops[a] + 1f
+                                val h = tops[z + 1] - 1f - top
+                                if (h <= 0f) continue
+                                key(b.key) {
+                                    Box(
+                                        Modifier
+                                            .offset(x = 2.dp, y = top.dp)
+                                            .width((dayWidth - 4f).coerceAtLeast(1f).dp)
+                                            .height(h.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(scheduleFill)
+                                            .drawBehind {
+                                                val w = 1.dp.toPx()
+                                                drawRect(scheduleLine, Offset.Zero, Size(size.width, w))
+                                                drawRect(scheduleLine, Offset(0f, size.height - w), Size(size.width, w))
+                                                drawRect(scheduleLine, Offset.Zero, Size(w, size.height))
+                                                drawRect(scheduleLine, Offset(size.width - w, 0f), Size(w, size.height))
+                                            }
+                                            .then(
+                                                if (onScheduleClick != null) {
+                                                    Modifier.clickable { onScheduleClick(b) }
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .padding(horizontal = 3.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = b.name,
+                                            color = scheduleFg,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Medium,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )

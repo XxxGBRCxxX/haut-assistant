@@ -95,11 +95,14 @@ object CourseColors {
     fun isNight(hour: Int): Boolean = hour < 6 || hour >= 18
 
     fun tint(color: Color, dark: Boolean, night: Boolean = false): Color {
-        var c = color
-        if (night) c = lerp(c, Color.Black, 0.30f)      // 夜里压暗
-        else c = lerp(c, Color.White, 0.10f)              // 白天提亮一点
-        if (dark) c = lerp(c, Color.Black, 0.38f)
-        return c
+        // 白天：浅色主题提亮成柔和的浅色块，深色主题调成低饱和的彩色块。
+        // 夜间：统一收向深蓝黑，保留色相但明显比白天沉，夜里看课表不刺眼。
+        if (!dark) {
+            return if (night) lerp(color, Color(0xFF121521), 0.36f)
+            else lerp(color, Color.White, 0.18f)
+        }
+        return if (night) lerp(color, Color(0xFF0B1020), 0.46f)
+        else lerp(color, Color(0xFF27324A), 0.24f)
     }
 
     /**
