@@ -8,6 +8,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.haut.assistant.data.prefs.Prefs
 
 /**
  * 首次使用引导（2026-12-10，用户要求「重新设计/重构首次使用软件的引导」）。
@@ -57,37 +62,41 @@ private data class Slide(val icon: ImageVector, val title: String, val body: Str
 private val SLIDES = listOf(
     Slide(
         Icons.Filled.AutoAwesome,
-        "课表、AI、校园，一屏够用",
-        "从教务把课表拉下来，周次、单双周、调课都跟着走；\n" +
-            "AI 能查成绩、找空教室、替你跑一趟登录；\n" +
-            "各平台的功能收在「校园」里，分成一组一组。"
-    ),
-    Slide(
-        Icons.Filled.Notifications,
-        "只在你用的时候才要权限",
-        "通知：考试、签到、抢课、设备空闲这些提醒；\n" +
-            "定位：签到与校园跑要核对位置；\n" +
-            "相机：扫码、拍自拍交人脸签到。\n" +
-            "每一类都会单独弹系统框，不给也能用其余功能。"
+        "先挑一个顺眼的外观",
+        "深色适合夜里看课表，浅色在白天更清楚；跟着系统走，则由手机替你决定。\n" +
+            "选错了也没关系，设置里的外观随时可以改。"
     ),
     Slide(
         Icons.Filled.Lock,
-        "登录一次，后面都免登录",
-        "统一身份认证登一次，教务 / 学习通 / 闪动 / 胖乖都记住；\n" +
-            "密码只加密存在这台手机上（AndroidKeyStore），不上传；\n" +
-            "换手机或退出登录就清掉。"
+        "统一登录，一次记全",
+        "在统一登录页填一次学号和密码，教务、学习通、闪动、ITest 与校园网这些平台会依次登录并记住。\n" +
+            "密码只保存在这台手机上；不登录也能先看看其他功能。"
+    ),
+    Slide(
+        Icons.Filled.Notifications,
+        "按需给权限，不拦着用",
+        "通知用于考试与签到提醒，定位用于签到和校园跑，相机用于扫码与拍照。\n" +
+            "每一类都由你逐项决定，不给也能使用其余功能。"
     )
 )
 
 /**
- * 全屏引导。
+ * 全屏引导：外观偏好 → 统一登录 → 权限设置，三步都可跳过。
  *
- * @param onDone 看完或跳过：`login = true` 表示用户点了最后一屏的「去登录」。
+ * @param onDone `login = true` 直接进入统一登录页；`permissions = true` 接着展示权限说明页。
  */
 @Composable
-fun OnboardingV2(onDone: (login: Boolean) -> Unit) {
+fun OnboardingV2(onThemeChanged: () -> Unit = {}, onDone: (login: Boolean, permissions: Boolean) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var page by remember { mutableIntStateOf(0) }
+    var theme by remember { mutableStateOf(Prefs.themeMode(ctx)) }
     val last = page == SLIDES.lastIndex
+
+    fun pickTheme(mode: String) {
+        theme = mode
+        Prefs.setThemeMode(ctx, mode)
+        onThemeChanged()
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -96,7 +105,7 @@ fun OnboardingV2(onDone: (login: Boolean) -> Unit) {
                 .padding(horizontal = 28.dp, vertical = 20.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { onDone(false) }) { Text("跳过") }
+                TextButton(onClick = { onDone(false, false) }) { Text("跳过") }
             }
 
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -144,6 +153,14 @@ fun OnboardingV2(onDone: (login: Boolean) -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
+                        if (i == 0) {
+                            Spacer(Modifier.height(26.dp))
+                            ThemeChoice("跟随系统", theme == Prefs.THEME_SYSTEM) { pickTheme(Prefs.THEME_SYSTEM) }
+                            Spacer(Modifier.height(10.dp))
+                            ThemeChoice("浅色", theme == Prefs.THEME_LIGHT) { pickTheme(Prefs.THEME_LIGHT) }
+                            Spacer(Modifier.height(10.dp))
+                            ThemeChoice("深色", theme == Prefs.THEME_DARK) { pickTheme(Prefs.THEME_DARK) }
+                        }
                     }
                 }
             }
@@ -167,14 +184,51 @@ fun OnboardingV2(onDone: (login: Boolean) -> Unit) {
             }
             Spacer(Modifier.height(18.dp))
             Button(
-                onClick = { if (last) onDone(true) else page += 1 },
+                onClick = {
+                    when {
+                        last -> onDone(false, true)
+                        page == 1 -> onDone(true, true)
+                        else -> page += 1
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
             ) {
-                Text(if (last) "去登录" else "下一步")
+                Text(
+                    when {
+                        last -> "去设置权限"
+                        page == 1 -> "去统一登录"
+                        else -> "下一步"
+                    }
+                )
             }
-            Spacer(Modifier.height(10.dp))
+            if (page > 0) {
+                TextButton(
+                    onClick = {
+                        if (last) onDone(false, false) else page += 1
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (last) "暂时跳过" else "先跳过这一步")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
         }
     }
+}
+
+@Composable
+private fun ThemeChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    Text(
+        text = label + if (selected) "  ·  已选" else "",
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+    )
 }

@@ -93,6 +93,10 @@ import com.haut.assistant.ui.common.GdInfoCard
 import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.ui.common.GdSection
 import com.haut.assistant.ui.common.gdPressable
+import com.haut.assistant.run.DeviceId
+import com.haut.assistant.run.SdApi
+import com.haut.assistant.run.SunRunProgress
+import com.haut.assistant.core.time.TimeEngine
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -199,6 +203,32 @@ fun ProfileScreen(vm: RootViewModel) {
         vm.repo.timetable.observeCourses(accountId).map { it as List<Course>? }
     }
     val courses: List<Course>? by coursesFlow.collectAsState(initial = null)
+
+    // 校园跑进度：只在用户已登录闪动校园时读取平台规则与记录，失败就留空不编数字
+    val runCtx = LocalContext.current
+    var runProgress by remember(accountId) { mutableStateOf<SunRunProgress?>(null) }
+    var runNote by remember(accountId) { mutableStateOf("") }
+    LaunchedEffect(accountId) {
+        val (p, note) = withContext(Dispatchers.IO) {
+            val token = Prefs.shandongToken(runCtx)
+            val sa = Prefs.shandongSatoken(runCtx)
+            if (token.isBlank() || sa.isBlank()) null to "登录闪动校园后显示校园跑进度。"
+            else {
+                val api = SdApi(token, sa, DeviceId.current(runCtx))
+                val rule = api.sunRunRule()
+                val rec = api.sunRecords(1, 50)
+                if (rule is NetResult.Ok && rec is NetResult.Ok) {
+                    val body = rule.data.optJSONObject("data") ?: rule.data
+                    val arr = rec.data.optJSONArray("data")
+                        ?: rec.data.optJSONObject("data")?.optJSONArray("list")
+                        ?: rec.data.optJSONArray("list")
+                    SunRunProgress.parse(body, arr) to ""
+                } else null to "校园跑进度这次没拉到，稍后再试。"
+            }
+        }
+        runProgress = p
+        runNote = note
+    }
 
     // 绩点：库里的成绩算出来才有数字
     var gpa by remember(accountId) { mutableStateOf<GpaStat.Result?>(null) }
@@ -347,6 +377,42 @@ fun ProfileScreen(vm: RootViewModel) {
             // 原来这里是一大片「快捷入口」（统一登录 / 图书馆 / 抢课 / 闹钟 / 学校常用软件……），
             // 全部撤掉 —— 底栏「校园」与各功能页自己都有入口，同一件事摆两处只会让人犹豫点哪个。
             GdSection("数据统计")
+            // 今日课程进度条 + 校园跑进度条（用户 2026-12-17 要求）
+            val dayNow = java.time.LocalDate.now().dayOfWeek.value
+            val tNow = java.time.LocalTime.now()
+            val courseToday = CourseDayProgress.compute(
+                courses, week, dayNow, tNow.hour * 60 + tNow.minute,
+                TimeEngine.buildSlots(16, Prefs.loadTimeRule(runCtx))
+            )
+            Card(modifier = Modifier.fillMaxWidth()) {
+                ProgressCard(
+                    title = "今日课程进度",
+                    progressText = courseToday.text,
+                    detail = "按本机课表与当前时间计算",
+                    percent = courseToday.percent
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Card(modifier = Modifier.fillMaxWidth()) {
+                val rp = runProgress
+                if (rp != null) {
+                    ProgressCard(
+                        title = "校园跑进度",
+                        progressText = rp.progressText,
+                        detail = if (rp.finished) "已达成学校要求" else runDetail(rp),
+                        percent = rp.percent
+                    )
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text("校园跑进度", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(runNote.ifBlank { "正在读取校园跑进度…" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 StatCard(
                     label = "本周课程",

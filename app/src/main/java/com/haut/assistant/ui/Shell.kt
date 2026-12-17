@@ -216,6 +216,20 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
     }
     val floatNav = FloatNavPref.on
     val floatNavHere = floatNav && current in TAB_ROUTES && current != Route.AiChat
+    // 悬浮导航开启时，一级页用全屏：系统导航栏隐去，内容铺到屏幕底部，胶囊浮在页面上方。
+    // 离开一级页 / 关掉悬浮导航时恢复系统栏，二级页和键盘照常。
+    (ctx as? androidx.activity.ComponentActivity)?.let { act ->
+        androidx.compose.runtime.DisposableEffect(floatNavHere) {
+            val c = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
+            if (floatNavHere) {
+                c.hide(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+                c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                c.show(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+            }
+            onDispose { c.show(androidx.core.view.WindowInsetsCompat.Type.navigationBars()) }
+        }
+    }
 
     // 图书馆里没有路由可退时，返回键是「返回上级」（退到进图书馆之前那个一级标签）。
     // 返回键统一「返回上一级」（2026-12-01 用户反馈修）：
@@ -264,31 +278,23 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
         if (route != null && vm.nav.current != route) vm.nav.push(route)
     }
 
-    var noticeSeen by remember { mutableStateOf(Prefs.privacyNoticeSeen(ctx)) }
     var permSeen by remember { mutableStateOf(Prefs.permissionIntroSeen(ctx)) }
-    val dismissNotice = {
-        noticeSeen = true
-        Prefs.setPrivacyNoticeSeen(ctx, true)
-    }
-
-    // 新版三屏引导（2026-12-10）：新装用户先看这三屏，再走权限页与登录。
-    // 三屏里已经逐条讲过权限，所以看完就把「权限说明」也记成看过 —— 同一件事不重复讲两遍。
-    // 老用户升级时 `onboardV2Seen` 是 false，但 `permissionIntroSeen` 已经是 true：
-    // 那种情况不弹这一屏（见下面 `shouldShowOnboard`），免得升级当天被突然拽过去。
     var onboardSeen by remember { mutableStateOf(Prefs.onboardV2Seen(ctx)) }
     val shouldShowOnboard = !onboardSeen && !permSeen
     if (shouldShowOnboard) {
-        OnboardingV2 { login ->
+        OnboardingV2(onThemeChanged = onThemeChanged) { login, wantPerm ->
             Prefs.setOnboardV2Seen(ctx, true)
-            Prefs.setPermissionIntroSeen(ctx, true)
-            permSeen = true
             onboardSeen = true
+            if (!wantPerm) {
+                Prefs.setPermissionIntroSeen(ctx, true)
+                permSeen = true
+            }
             if (login && vm.nav.current != Route.UnifiedLogin) vm.nav.push(Route.UnifiedLogin)
         }
         return
     }
 
-    if (PermissionPlan.shouldShow(permSeen)) {
+    if (vm.nav.current != Route.UnifiedLogin && PermissionPlan.shouldShow(permSeen)) {
         // 「请勿外传」之后紧接着讲权限：先说清这是什么软件，再说它要什么权限。
         // 这一页全屏替代下面的 Scaffold —— 权限这件事在首页上弹个小框讲不清，
         // 而且它逐条要用户点「允许」才去弹系统框（不再一进应用就无解释地弹）。
@@ -302,9 +308,6 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
             Prefs.setPermissionIntroSeen(ctx, true)
             permSeen = true
         })
-        if (NoticeText.shouldShow(noticeSeen)) {
-            NoticeDialog(dismissNotice)
-        }
         return
     }
 
@@ -559,10 +562,6 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
         }
     }
 
-    // 权限那页已经看过了、只剩「请勿外传」没看时，弹窗照旧盖在首页上（同一条顺序）
-    if (NoticeText.shouldShow(noticeSeen)) {
-        NoticeDialog(dismissNotice)
-    }
 }
 
 /**
@@ -779,7 +778,12 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.Accounts -> AccountsScreen(vm)
         Route.Settings -> SettingsScreen(vm, onThemeChanged, root = true)
         // 设置里的单个分类（2026-12-10 拆页）：同一套界面，只画那一段
-        is Route.SettingsCat -> SettingsScreen(vm, onThemeChanged, cat = r.id)
+        is Route.SettingsCat -> when (r.id) {
+            "other" -> TransferScreen(vm)
+            "debug" -> NetLogScreen(onBack = { vm.nav.back() })
+            "about" -> AboutScreen(vm)
+            else -> SettingsScreen(vm, onThemeChanged, cat = r.id)
+        }
         Route.Permissions -> PermissionIntroScreen(onDone = { vm.nav.back() })
         Route.Theme -> ThemeScreen(vm, onThemeChanged)
         Route.About -> AboutScreen(vm)
@@ -798,7 +802,7 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.Xueshi -> XsScreen(vm.nav)
         // 一级页不该有「返回」：栈空时 back() 会直接退出应用，传空操作
         Route.Runs -> RunScreen(onBack = { vm.nav.switchTab(Route.Timetable) })
-        Route.Downloader -> DownloaderScreen(onBack = { vm.nav.back() })
+        Route.Downloader -> DownloaderScreen(onBack = { vm.nav.back() }, onManager = { vm.nav.push(Route.Downloads) })
             Route.RunData -> RunDataScreen(onBack = { vm.nav.back() })
             Route.NetLog -> NetLogScreen(onBack = { vm.nav.back() })
         Route.Pangguai -> PangguaiScreen(onBack = { vm.nav.back() })

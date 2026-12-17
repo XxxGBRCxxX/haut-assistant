@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +45,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haut.assistant.lib.QrImage
 import com.haut.assistant.transfer.DownResult
+import com.haut.assistant.transfer.HautPeer
 import com.haut.assistant.transfer.LanAddress
+import com.haut.assistant.transfer.LanDiscovery
 import com.haut.assistant.transfer.PickedFile
 import com.haut.assistant.transfer.SelfCheck
 import com.haut.assistant.transfer.SharePick
@@ -141,6 +144,7 @@ fun TransferScreen(vm: RootViewModel) {
     var qrDone by remember { mutableStateOf(false) }
 
     var addrInput by remember { mutableStateOf("") }
+    var peers by remember { mutableStateOf<List<HautPeer>>(emptyList()) }
     var downLoading by remember { mutableStateOf(false) }
     var downKnown by remember { mutableStateOf(false) }
     var downPercent by remember { mutableStateOf(0f) }
@@ -210,7 +214,18 @@ fun TransferScreen(vm: RootViewModel) {
 
     // 页面离开（或者 Activity 结束）就把服务关掉 —— 「临时」这两个字就落在这一处
     DisposableEffect(Unit) {
-        onDispose { server.stop() }
+        LanDiscovery.start(ctx) { server.port }
+        onDispose {
+            LanDiscovery.stop()
+            server.stop()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            peers = LanDiscovery.currentPeers()
+            delay(1000L)
+        }
     }
 
     // 「有没有人来取过」这事只有服务知道，界面按秒去搬一次。
@@ -416,6 +431,45 @@ fun TransferScreen(vm: RootViewModel) {
                 }
 
                 // ------------------------------------------------------------ 接收
+                GdSection("附近的 HAUT 用户")
+                GdInfoCard {
+                    if (peers.isEmpty()) {
+                        Text(
+                            text = "正在扫描同一局域网里的 HAUT 用户…请两台设备连着同一个 Wi-Fi。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        peers.forEach { peer ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = peer.port > 0) {
+                                        addrInput = "http://${peer.host}:${peer.port}"
+                                    }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "学号尾号 ${peer.tail}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = if (peer.port > 0) "点击填入地址" else "暂未共享文件",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Text(
+                            text = "只会显示同一 Wi-Fi 下已打开 HAUT 的设备，不显示完整学号与姓名。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 GdSection("接收")
                 Text(
                     text = TransferText.RECEIVE_HINT,

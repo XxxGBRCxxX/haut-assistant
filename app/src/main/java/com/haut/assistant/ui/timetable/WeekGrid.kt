@@ -1,6 +1,7 @@
 package com.haut.assistant.ui.timetable
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -434,9 +436,11 @@ fun WeekGrid(
                                             .height(item.placed.height.dp)
                                             // 块与块之间留 1dp 缝（2026-12-02 用户反馈「太挤」）：
                                             // 相邻两门课以前是贴着的，看上去像一大块。
-                                            .padding(horizontal = 1.dp, vertical = 1.dp)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 1.5.dp, vertical = 2.dp)
+                                            .shadow(4.dp, RoundedCornerShape(12.dp), clip = false)
+                                            .clip(RoundedCornerShape(12.dp))
                                             .background(item.bg)
+                                            .border(0.8.dp, item.fg.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
                                             .clickable { onCellClick(c) }
                                             .padding(horizontal = 4.dp, vertical = 2.dp)
                                     ) {

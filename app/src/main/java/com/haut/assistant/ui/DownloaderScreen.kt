@@ -56,7 +56,7 @@ import java.util.Locale
  *    这一版先把「看得见、能取消」做对；要做后台下一步是前台服务，而不是偷偷跑。
  */
 @Composable
-fun DownloaderScreen(onBack: () -> Unit) {
+fun DownloaderScreen(onBack: () -> Unit, onManager: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     var url by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
@@ -72,6 +72,10 @@ fun DownloaderScreen(onBack: () -> Unit) {
                 .padding(horizontal = 14.dp)
         ) {
             GdSection("下载自定义文件")
+            if (onManager != null) {
+                OutlinedButton(onClick = onManager) { Text("打开系统下载记录") }
+                Spacer(Modifier.height(6.dp))
+            }
             Text(
                 "支持 Range 的站点会分段并发；不支持的自动退化成单流。部分站点（网盘之类）会直接回 403。",
                 style = MaterialTheme.typography.bodySmall,

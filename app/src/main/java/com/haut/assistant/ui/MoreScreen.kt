@@ -228,19 +228,6 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         ),
         // 「教务 · 校园 AI」原来一格里塞了 17 个入口（教务、图书馆、学时、违纪、场地、通话全摊在一起）。
         // 2026-12-10 用户要求「细化分类教务系统 / AI」：拆成四格，图书馆与学生事务各自成组。
-        "教务系统" to listOf(
-            Entry(Icons.Filled.School, "教务", "成绩、信息、页面与校历都从这儿进") { nav.push(Route.Jw) },
-            Entry(Icons.Filled.Description, "教务里的页面", "十六个页面，原文照搬") { nav.push(Route.InfoList) },
-            Entry(Icons.Filled.List, "教务菜单", "教务左栏那张菜单") { nav.push(Route.JwMenu) },
-            Entry(Icons.Filled.Face, "我的信息", "学籍、班级与照片") { nav.push(Route.ProfileDetail) },
-            Entry(Icons.Filled.Grade, "成绩查询", "一学期的分数与绩点") { nav.push(Route.Grades) },
-            Entry(Icons.Filled.MenuBook, "全部课程", "这学期选了什么都列出来") { nav.push(Route.AllCourses) },
-            Entry(Icons.Filled.EventAvailable, "查空教室", "按教务全校课表查这个时段哪些教室空着") { nav.push(Route.FreeRoom) },
-            Entry(Icons.Filled.EventNote, "校历", "学校那本日历上的事") { nav.push(Route.Calendar) },
-            Entry(Icons.Filled.BarChart, "学习统计", "每天上了多久课、绩点怎么走") { nav.push(Route.Stats) },
-            Entry(Icons.Filled.Search, "抢课", "选课季狂点那几天用") { nav.push(Route.Grab) },
-            Entry(Icons.Filled.Event, "选课冲突预演", "填一节，看会和已选课撞哪几周") { nav.push(Route.GrabConflict) }
-        ),
         "学习资源" to listOf(
             Entry(Icons.Filled.Search, "河工大校内检索", StudyLinks.SEARCH_NOTE) {
                 nav.push(Route.SearchAgg)
@@ -262,6 +249,17 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.LocalLibrary, "图书馆", "书目检索、座位预约、研讨间、我的借阅") { nav.push(Route.Lib) }
         ),
         "学生事务" to listOf(
+            Entry(Icons.Filled.School, "教务", "成绩、信息、页面与校历都从这儿进") { nav.push(Route.Jw) },
+            Entry(Icons.Filled.Description, "教务里的页面", "十六个页面，原文照搬") { nav.push(Route.InfoList) },
+            Entry(Icons.Filled.List, "教务菜单", "教务左栏那张菜单") { nav.push(Route.JwMenu) },
+            Entry(Icons.Filled.Face, "我的信息", "学籍、班级与照片") { nav.push(Route.ProfileDetail) },
+            Entry(Icons.Filled.Grade, "成绩查询", "一学期的分数与绩点") { nav.push(Route.Grades) },
+            Entry(Icons.Filled.MenuBook, "全部课程", "这学期选了什么都列出来") { nav.push(Route.AllCourses) },
+            Entry(Icons.Filled.EventAvailable, "查空教室", "按教务全校课表查这个时段哪些教室空着") { nav.push(Route.FreeRoom) },
+            Entry(Icons.Filled.EventNote, "校历", "学校那本日历上的事") { nav.push(Route.Calendar) },
+            Entry(Icons.Filled.BarChart, "学习统计", "每天上了多久课、绩点怎么走") { nav.push(Route.Stats) },
+            Entry(Icons.Filled.Search, "抢课", "选课季狂点那几天用") { nav.push(Route.Grab) },
+            Entry(Icons.Filled.Event, "选课冲突预演", "填一节，看会和已选课撞哪几周") { nav.push(Route.GrabConflict) },
             Entry(Icons.Filled.Warning, "违纪查询", "有没有记录、处理到哪一步") {
                 nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.DISCIPLINE.key))
             },
@@ -287,8 +285,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.VpnKey, "统一登录", "一张表登多个平台：教务 / 学习通 / 闪动 / 胖乖") { nav.push(Route.UnifiedLogin) },
             Entry(Icons.Filled.Person, "登录状态", "六个平台各自的状态、重登与记住开关") { nav.push(Route.PlatformStatus) },
             Entry(Icons.Filled.Key, "平台凭证", "胖乖 / 闪动 / 完美校园的 token") { nav.push(Route.PlatformCred) },
-            Entry(Icons.Filled.Download, "下载管理器", "进度、速度、移除记录") { nav.push(Route.Downloads) },
-            Entry(Icons.Filled.List, "下载器", "多线程分段下载任意文件") { nav.push(Route.Downloader) },
+            Entry(Icons.Filled.Download, "下载器", "多线程分段下载、任务进度与系统下载记录") { nav.push(Route.Downloader) },
             Entry(Icons.Filled.Lock, "全部文件访问", "系统设置引导 + 相册权限") { nav.push(Route.AllFiles) },
             Entry(Icons.Filled.Dashboard, "仪表盘", "校园网、电费、考试、天气一次查完") { nav.push(Route.Dashboard) },
             Entry(Icons.Filled.Wifi, "校园网一键连接", "用已存账号登录学校深澜门户") { nav.push(Route.CampusNet) },
@@ -571,7 +568,7 @@ private val FEATURE_CATEGORIES = listOf("全部", "学习", "教务", "生活", 
 
 private fun featureCategoryOf(group: String): String = when (group) {
     "学习通", "在线学习", "学习资源", "第二课堂" -> "学习"
-    "教务系统", "场地与预约" -> "教务"
+    "场地与预约" -> "教务"
     "快递物流", "完美校园", "胖乖生活", "狐友" -> "生活"
     "图书馆", "学生事务", "校园资讯 · 机器人" -> "校园"
     "工大 AI" -> "AI"

@@ -48,29 +48,48 @@ fun FitnessCenterScreen(vm: RootViewModel) {
     val last = remember { FitnessStore.load(ctx) }
     var runText by remember { mutableStateOf("正在读取跑步记录…") }
     var platformText by remember { mutableStateOf("") }
+    var runProgress by remember { mutableStateOf<com.haut.assistant.run.SunRunProgress?>(null) }
+    var runError by remember { mutableStateOf("") }
     var fields by remember { mutableStateOf(List(7) { i -> listOf(last?.bmi, last?.lung, last?.sprint, last?.sitReach, last?.jump, last?.strength, last?.endurance)[i]?.toString() ?: "" }) }
     var result by remember { mutableStateOf(last?.let { Fitness.line(it) } ?: "填完 7 项得分后点保存计算。") }
     var message by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
-        val (a, b) = withContext(Dispatchers.IO) {
+        val (a, b, prog, err) = withContext(Dispatchers.IO) {
             val logs = RunLogStore.all(ctx)
             val week = RunLog.thisWeekCount(logs, System.currentTimeMillis())
             val ok = logs.count { it.ok }
             val local = "本机记录：本周成功 $week 次，累计成功 $ok 次（来自本机跑步日志）。"
             val token = Prefs.shandongToken(ctx)
             val sa = Prefs.shandongSatoken(ctx)
-            val plat = if (token.isBlank() || sa.isBlank()) "闪动校园还没登录，平台次数暂查不到。" else {
-                when (val r = SdApi(token, sa, DeviceId.current(ctx)).todayDone()) {
+            var plat = "闪动校园还没登录，平台次数暂查不到。"
+            var p: com.haut.assistant.run.SunRunProgress? = null
+            var e = ""
+            if (token.isNotBlank() && sa.isNotBlank()) {
+                val api = SdApi(token, sa, DeviceId.current(ctx))
+                plat = when (val r = api.todayDone()) {
                     is com.haut.assistant.net.NetResult.Ok -> if (r.data.first) "闪动校园：今天已跑完。" else "闪动校园：今天还没跑完。" + r.data.second.ifBlank { "" }
                     is com.haut.assistant.net.NetResult.NeedLogin -> "闪动校园登录已失效，平台次数没查到。"
                     else -> "闪动校园今天的状态这次没拉到：" + r.message("请稍后再试")
                 }
+                val rule = api.sunRunRule()
+                val rec = api.sunRecords(1, 50)
+                if (rule is com.haut.assistant.net.NetResult.Ok && rec is com.haut.assistant.net.NetResult.Ok) {
+                    val body = rule.data.optJSONObject("data") ?: rule.data
+                    val arr = rec.data.optJSONArray("data")
+                        ?: rec.data.optJSONObject("data")?.optJSONArray("list")
+                        ?: rec.data.optJSONArray("list")
+                    p = com.haut.assistant.run.SunRunProgress.parse(body, arr)
+                } else {
+                    e = "平台次数这次没拉到，稍后再试。"
+                }
             }
-            local to plat
+            listOf(local, plat, p, e)
         }
-        runText = a
-        platformText = b
+        runText = a as String
+        platformText = b as String
+        runProgress = prog as? com.haut.assistant.run.SunRunProgress
+        runError = err as String
     }
 
     GdBackPage(nav = vm.nav, title = "体测中心") { pad ->
@@ -84,6 +103,18 @@ fun FitnessCenterScreen(vm: RootViewModel) {
                 Spacer(Modifier.height(4.dp))
                 Text(platformText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            runProgress?.let { p ->
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.material3.Card {
+                    ProgressCard(
+                        title = "校园跑进度",
+                        progressText = p.progressText,
+                        detail = if (p.finished) "已达成学校要求" else runDetail(p) + " · 数据来自闪动校园",
+                        percent = p.percent
+                    )
+                }
+            }
+            if (runError.isNotBlank()) Text(runError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("平台以闪动校园为准；本机记录只统计这台手机上的提交日志，两者不混在一起。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(18.dp))
 

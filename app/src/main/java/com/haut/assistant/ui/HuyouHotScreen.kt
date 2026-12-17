@@ -46,36 +46,18 @@ import java.util.Locale
 fun HuyouHotScreen(vm: RootViewModel) {
     val scope = rememberCoroutineScope()
     val client = remember { HuyouClient() }
-    var circles by remember { mutableStateOf<List<HuyouHot.Circle>>(emptyList()) }
-    var selected by remember { mutableStateOf("") }
     var feeds by remember { mutableStateOf<List<HuyouHot.Feed>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf("正在读取热门圈子…") }
-
-    fun loadFeeds(id: String) {
-        selected = id
-        loading = true
-        note = "正在读取这个圈子的热门…"
-        scope.launch {
-            val list = client.hotFeeds(id)
-            feeds = list
-            loading = false
-            note = if (list.isEmpty()) "这个圈子暂时没读到热门动态，稍后再试。" else "共 ${list.size} 条，按狐友返回顺序展示。"
-        }
-    }
+    var note by remember { mutableStateOf("正在读河南工业大学圈子") }
 
     fun loadAll() {
         loading = true
-        note = "正在读取热门圈子…"
+        note = "正在读河南工业大学圈子"
         scope.launch {
-            val cs = HuyouHot.preferHaut(client.hotCircles())
-            circles = cs
-            val id = selected.ifEmpty { cs.first().id }
-            val list = client.hotFeeds(id)
-            selected = id
+            val list = client.hotFeeds(HuyouHot.HAUT_CIRCLE_ID, 20)
             feeds = list
             loading = false
-            note = if (list.isEmpty()) "这个圈子暂时没读到热门动态，稍后再试。" else "共 ${list.size} 条，按狐友返回顺序展示。"
+            note = if (list.isEmpty()) "没读到河南工业大学的热门动态，稍后点刷新再看看。" else "河南工业大学 · ${list.size} 条热门"
         }
     }
 
@@ -96,22 +78,9 @@ fun HuyouHotScreen(vm: RootViewModel) {
                     }
                 }
             }
-            if (circles.isNotEmpty()) {
-                item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(circles, key = { it.id }) { c ->
-                            FilterChip(
-                                selected = selected == c.id,
-                                onClick = { if (!loading && selected != c.id) loadFeeds(c.id) },
-                                label = { Text(c.name) }
-                            )
-                        }
-                    }
-                }
-            }
             if (feeds.isEmpty() && !loading) {
                 item {
-                    Text("暂无内容。狐友热门来自公开圈子列表，不需要账号；接口变动时会如实显示为空。",
+                    Text("这里只显示河南工业大学圈子的公开动态。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

@@ -40,7 +40,7 @@ object HuyouHot {
 
     fun feeds(json: String): List<Feed> = runCatching {
         val obj = JSONObject(json)
-        if (obj.optInt("status") != 200) return emptyList()
+        // v8/circle/feed/list 成功时只回 {"data":{"feedList":[...]}}，没有 status 字段。
         val arr = obj.optJSONObject("data")?.optJSONArray("feedList") ?: return emptyList()
         (0 until arr.length()).mapNotNull { i ->
             val src = arr.optJSONObject(i)?.optJSONObject("sourceFeed") ?: return@mapNotNull null
