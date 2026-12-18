@@ -37,6 +37,14 @@ class TiceApiTest {
         assertEquals("肥胖", bmi.grade)
     }
 
+    @Test fun numericTotalScoreIsRoundedToOneDecimal() {
+        val body = """{"status":1,"data":{"total_score":51.899999999999999,"total_grade":"不及格"}}"""
+        val s = (TiceParser.parseScore(body) as NetResult.Ok).data
+        assertEquals("51.9", s.totalScore)
+        val whole = (TiceParser.parseScore("""{"status":1,"data":{"total_score":60.0}}""") as NetResult.Ok).data
+        assertEquals("60", whole.totalScore)
+    }
+
     @Test fun emptyYearAndExpiredSessionAreDifferent() {
         assertTrue(TiceParser.parseScore("""{"status":1,"data":[]}""") is NetResult.Rejected)
         assertTrue(TiceParser.parseScore("""{"status":-1,"info":"请登录"}""") is NetResult.NeedLogin)

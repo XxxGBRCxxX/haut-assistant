@@ -1,20 +1,18 @@
 {
-  "name": "Beta 9.78.42",
-  "version": "9.78.42",
-  "label": "Beta 9.78.42",
-  "build": "605",
+  "name": "Beta 9.78.43",
+  "version": "9.78.43",
+  "label": "Beta 9.78.43",
+  "build": "606",
   "dist": {
-    "file": "dist/haut-assistant-beta-9.78.42.apk",
-    "bytes": 29366099
+    "file": "dist/haut-assistant-beta-9.78.43.apk",
+    "bytes": 29366983
   },
-  "versionName": "9.78.42-Beta",
-  "versionCode": 605,
+  "versionName": "9.78.43-Beta",
+  "versionCode": 606,
   "notes": [
-    "体测中心接入工大体质监测：图形验证码登录与历年体测成绩查询",
-    "完美校园支持短信验证码登录，适配新设备验证",
-    "完美校园水电查询以度显示，并按电价折算剩余电费",
-    "新增趣智校园只读查询与中国大学 MOOC 原生公开课程搜索",
-    "移除社慧通、海乐生活、大白 U 帮、云想生活入口",
-    "Beta 版移除自动校园跑、学习通签到与抢课，Alpha 仅本地保留"
+    "体测查询链路用真实小程序会话复核，Cookie 会话可直接查分",
+    "修复体测总分浮点误差，按一位小数显示",
+    "补全工大体质监测协议中的首页模块、H5 参数与 Cookie 会话说明",
+    "Alpha 与 Beta 同步更新；Beta 移除自动校园跑、学习通签到与抢课"
   ]
 }

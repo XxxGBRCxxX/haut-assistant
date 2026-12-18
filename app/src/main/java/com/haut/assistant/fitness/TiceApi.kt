@@ -9,6 +9,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -47,6 +49,20 @@ object TiceParser {
     private fun text(o: JSONObject, key: String): String {
         if (!o.has(key) || o.isNull(key)) return ""
         return o.optString(key, "").trim()
+    }
+
+    /** 接口的总分是浮点数，51.899999999999999 这类二进制误差只展示到一位小数。 */
+    private fun totalText(o: JSONObject, key: String): String {
+        if (!o.has(key) || o.isNull(key)) return ""
+        val raw = o.opt(key)
+        val txt = text(o, key)
+        val numeric = raw is Number || Regex("-?\\d+\\.\\d{4,}").matches(txt)
+        if (!numeric) return txt
+        val value = txt.toDoubleOrNull() ?: return txt
+        return BigDecimal.valueOf(value)
+            .setScale(1, RoundingMode.HALF_UP)
+            .stripTrailingZeros()
+            .toPlainString()
     }
 
     fun info(body: String): String {
@@ -113,7 +129,7 @@ object TiceParser {
                 name = text(obj, "student_name"),
                 studentNo = text(obj, "student_num"),
                 totalGrade = text(obj, "total_grade"),
-                totalScore = text(obj, "total_score"),
+                totalScore = totalText(obj, "total_score"),
                 reportType = text(obj, "report_type"),
                 reportDesc = text(obj, "report_desc"),
                 lackMsg = obj.optInt("lack_show_score_msg", 0) == 1,
