@@ -771,6 +771,7 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.PlatformStatus -> PlatformStatusScreen(vm)
         Route.UnifiedLogin -> UnifiedLoginScreen(vm)
         Route.Mooc -> MoocScreen(vm)
+        Route.Quzhi -> QuzhiScreen(vm)
         Route.AllFiles -> AllFilesScreen(vm)
         Route.LibDue -> LibDueScreen(vm)
         Route.XsPaste -> XsPasteScreen(vm)

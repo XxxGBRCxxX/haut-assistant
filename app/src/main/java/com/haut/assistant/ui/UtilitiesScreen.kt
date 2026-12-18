@@ -339,6 +339,8 @@ private fun RechargeDialog(
     var channel by remember { mutableStateOf(WanxiaoPay.Channel.WECHAT) }
     val parsed = WanxiaoPay.parseAmount(amount)
     val roomName = detail?.room?.ifBlank { room.name } ?: room.name
+    val wxToken = Prefs.wanxiaoToken(ctx)
+    val wxPhone = Prefs.wanxiaoPhone(ctx)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -348,9 +350,11 @@ private fun RechargeDialog(
                 Text(roomName, style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "先在统一登录里登录完美校园，再点「App 内缴费」打开官方 H5；支付会交给微信或支付宝。本应用不保存支付密码或银行卡。",
+                    if (wxToken.isNotBlank()) "完美校园已登录" + (if (wxPhone.isNotBlank()) "（$wxPhone）" else "") + "。点「App 内缴费」打开官方 H5；支付会交给微信或支付宝，本应用不保存支付密码或银行卡。"
+                    else "完美校园尚未登录：先到「统一登录」填手机号与密码，新设备会要求验证码（先点发送验证码）；登录后再回来点「App 内缴费」。本应用不保存支付密码或银行卡。",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (wxToken.isNotBlank()) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.error
                 )
                 Spacer(Modifier.height(10.dp))
                 Text("快捷金额", style = MaterialTheme.typography.labelMedium)
@@ -451,7 +455,7 @@ private fun RoomRow(
                     Text(room.name, style = MaterialTheme.typography.titleSmall)
                     if (room.odd.isNotBlank()) {
                         Text(
-                            text = "列表给的余额 " + room.odd + " 元",
+                            text = "列表给的剩余电量 " + room.odd + " 度",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -464,10 +468,12 @@ private fun RoomRow(
 
             if (expanded && detail != null) {
                 Spacer(Modifier.height(4.dp))
-                KeyLine("剩余", yuan(detail.remainYuan))
+                KeyLine("剩余电量", kwh(detail.remainKwh))
+                KeyLine("折算电费", yuan(detail.remainYuan))
                 KeyLine("今日用电", kwh(detail.todayKwh))
                 KeyLine("电价", if (detail.price.isBlank()) "服务器没给这一项" else detail.price + " 元/度")
-                KeyLine("累计充值", yuan(detail.boughtYuan))
+                KeyLine("累计购电", kwh(detail.boughtKwh))
+                KeyLine("累计电费", yuan(detail.boughtYuan))
                 KeyLine("设备", detail.device)
                 // ── 用电折线图 ──
                 // 原来这里是两行「7-08 1.23 度、7-09 0.98 度…」的文字，一串看下来

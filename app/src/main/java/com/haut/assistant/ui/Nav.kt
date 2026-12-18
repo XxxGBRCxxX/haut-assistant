@@ -177,6 +177,9 @@ sealed interface Route {
     /** 中国大学 MOOC 关键词搜索入口（结果页走官方页面）。 */
     data object Mooc : Route
 
+    /** 趣智校园：登录后查钱包、账号与一卡通信息（只读）。 */
+    data object Quzhi : Route
+
     /**
      * 全部文件访问权限（2026-11-30）：系统设置引导 + 相册权限。
      *

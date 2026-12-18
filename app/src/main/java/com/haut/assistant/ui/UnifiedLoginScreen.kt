@@ -134,6 +134,9 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
     var itestPwd by remember { mutableStateOf(byPhone("itest")) }
     // 完美校园单独一份密码，账号固定用手机号。
     var wanxiaoPwd by remember { mutableStateOf(byPhone("wanxiao")) }
+    var wanxiaoCode by remember { mutableStateOf("") }
+    var wanxiaoNote by remember { mutableStateOf("") }
+    var wanxiaoSending by remember { mutableStateOf(false) }
     var pgCode by remember { mutableStateOf("") }
     var remember by remember { mutableStateOf(true) }
     val itestApi = remember(ctx) { ItestApi(ctx) }
@@ -236,6 +239,42 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                 label = { Text("完美校园密码（账号用上面的手机号，单独密码框）") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = wanxiaoCode, onValueChange = { wanxiaoCode = it.filter { c -> c.isDigit() }.take(8) },
+                    label = { Text("完美校园新设备验证码（可选）") }, singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (wanxiaoSending) return@OutlinedButton
+                        val ph = phone.trim()
+                        if (ph.length != 11) { wanxiaoNote = "先填 11 位手机号"; return@OutlinedButton }
+                        wanxiaoSending = true
+                        wanxiaoNote = "正在发送验证码…"
+                        scope.launch {
+                            val r = withContext(Dispatchers.IO) {
+                                runCatching { com.haut.assistant.utilities.WanxiaoLogin.sendCode(ph) }
+                                    .getOrElse { NetResult.Failed(it.message ?: "出错") }
+                            }
+                            wanxiaoNote = if (r is NetResult.Ok) "已发送：" + r.data else "没发出去：" + whyOf(r)
+                            wanxiaoSending = false
+                        }
+                    },
+                    enabled = !wanxiaoSending
+                ) { Text(if (wanxiaoSending) "发送中" else "发送验证码") }
+            }
+            if (wanxiaoNote.isNotBlank()) {
+                Text(wanxiaoNote, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(
+                "登录新设备时完美校园会要求验证码：先点「发送验证码」，填好后点「一键登录」，会优先用验证码登录。密码登录也可能挤掉官方 App 的会话。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(8.dp))
             Spacer(Modifier.height(10.dp))
@@ -465,13 +504,16 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                             }
 
                             // ⑧ 完美校园（手机号 + 独立密码；不拿教务密码顶替）
-                            if (ph.isBlank() || wanxiaoPwd.isBlank()) {
-                                say("完美校园：没填手机号或密码，跳过。")
+                            if (ph.isBlank() || (wanxiaoPwd.isBlank() && wanxiaoCode.isBlank())) {
+                                say("完美校园：没填手机号，或没填密码/验证码，跳过。")
                             } else {
-                                say("完美校园：正在登录（会挤掉官方 App 的会话）…")
+                                val bySms = wanxiaoCode.isNotBlank()
+                                say(if (bySms) "完美校园：正在用验证码登录（新设备验证）…" else "完美校园：正在用密码登录（会挤掉官方 App 的会话）…")
                                 val r = withContext(Dispatchers.IO) {
-                                    runCatching { com.haut.assistant.utilities.WanxiaoLogin.login(ph, wanxiaoPwd) }
-                                        .getOrElse { NetResult.Failed(it.message ?: "出错") }
+                                    runCatching {
+                                        if (bySms) com.haut.assistant.utilities.WanxiaoLogin.loginBySms(ph, wanxiaoCode)
+                                        else com.haut.assistant.utilities.WanxiaoLogin.login(ph, wanxiaoPwd)
+                                    }.getOrElse { NetResult.Failed(it.message ?: "出错") }
                                 }
                                 if (r is NetResult.Ok) {
                                     Prefs.setWanxiaoToken(ctx, r.data)
@@ -479,7 +521,9 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                     Prefs.setWanxiaoSid(ctx, ph)
                                     say("完美校园：✅ 登录成功（可在宿舍水电页点「App 内缴费」）")
                                 } else {
-                                    say("完美校园：❌ 没成功 —— " + whyOf(r))
+                                    val why = whyOf(r)
+                                    val hint = if (!bySms && why.contains("验证码")) " —— 这是新设备验证，请点上方「发送验证码」后填验证码再来。" else ""
+                                    say("完美校园：❌ 没成功 —— " + why + hint)
                                 }
                             }
 

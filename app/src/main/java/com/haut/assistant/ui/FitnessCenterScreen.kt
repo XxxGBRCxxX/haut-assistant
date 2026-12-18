@@ -110,6 +110,8 @@ fun FitnessCenterScreen(vm: RootViewModel) {
             Text("平台以闪动校园为准；本机记录只统计这台手机上的提交日志，两者不混在一起。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(18.dp))
 
+            TiceBlock()
+
             GdSection("体测成绩（手动录入）")
             Text("请按学校体测表把 7 项折算后的得分填成 0-100 的整数。权重：" + Fitness.weights.joinToString("、") { it.first + " " + it.second + "%" } + "。总分 = 各项得分 × 权重之和。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))

@@ -232,11 +232,8 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.School, "打开 MOOC 官网", "中国大学 MOOC（icourse163）官方首页") { OfficialWebActivity.open(ctx, "中国大学 MOOC", "https://www.icourse163.org/") }
         ),
         "生活服务" to listOf(
-            Entry(Icons.Filled.LocalLaundryService, "趣智校园", "校园热水 / 饮水；优先打开已安装客户端") { openAppOrWeb(ctx, "com.klcxkj.zqxy", "https://sj.qq.com/appdetail/1106256103") },
-            Entry(Icons.Filled.LocalLaundryService, "社慧通", "校园洗浴、饮水、吹风、洗衣") { openAppOrWeb(ctx, "com.shehuitong.life", "https://88wise.com/") },
-            Entry(Icons.Filled.LocalLaundryService, "海乐生活", "海乐自助洗衣官方客户端 / 官网") { openAppOrWeb(ctx, "com.yunshang.haile_life", "https://www.hailelife.com/") },
-            Entry(Icons.Filled.LocalLaundryService, "大白 U 帮", "校园洗浴、洗衣、直饮水官网（包名未核实，不猜）") { OfficialWebActivity.open(ctx, "大白 U 帮", "https://www.dabaiu.com/") },
-            Entry(Icons.Filled.Search, "云想生活（查官方入口）", "包名与官网尚未核实，用网页搜索官方入口") { OfficialWebActivity.open(ctx, "云想生活 · 官方入口检索", "https://www.baidu.com/s?wd=" + java.net.URLEncoder.encode("云想生活 官网 校园", "UTF-8")) }
+            Entry(Icons.Filled.LocalLaundryService, "趣智校园", "登录后查余额、账号、一卡通与学校信息") { nav.push(Route.Quzhi) },
+            Entry(Icons.Filled.Home, "打开趣智校园 App", "没有原生登录时可直接打开已安装客户端") { openAppOrWeb(ctx, "com.klcxkj.zqxy", "https://sj.qq.com/appdetail/1106256103") }
         ),
         "胖乖生活" to listOf(
             Entry(Icons.Filled.LocalLaundryService, "洗衣热水", "登录后查设备状态、看空闲") { nav.push(Route.Pangguai) }

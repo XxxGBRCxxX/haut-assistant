@@ -58,13 +58,27 @@ class WanxiaoApi {
         val room: String,
         val verify: String,
         val device: String,
-        val remainYuan: Double?,
+        /** 剩余电量，单位度（kWh）。[odd] 这个字段名容易误读，真实单位是度。 */
+        val remainKwh: Double?,
         val todayKwh: Double?,
+        /** 电价，元/度。 */
         val price: String,
-        val boughtYuan: Double?,
+        /** 累计购电量，单位度。 */
+        val boughtKwh: Double?,
         val week: List<Pair<String, String>>,
         val month: List<Pair<String, String>>
-    )
+    ) {
+        /** 每度电价；服务器没给或不是数字时为 null，不猜。 */
+        val pricePerKwh: Double? get() = price.trim().toDoubleOrNull()
+
+        /** 按剩余度数 × 电价折算的剩余电费（元）。缺少任一项时为 null。 */
+        val remainYuan: Double?
+            get() = remainKwh?.let { k -> pricePerKwh?.let { p -> k * p } }
+
+        /** 按累计购电量 × 电价折算的累计电费（元）。 */
+        val boughtYuan: Double?
+            get() = boughtKwh?.let { k -> pricePerKwh?.let { p -> k * p } }
+    }
 
     companion object {
         const val URL = "https://xqh5.17wanxiao.com/smartWaterAndElectricityService/SWAEServlet"
@@ -179,10 +193,10 @@ class WanxiaoApi {
                 room = room,
                 verify = inner.optString("roomverify"),
                 device = mod?.optString("devicename")?.ifBlank { "电控" } ?: "电控",
-                remainYuan = num(mod?.opt("odd")),
+                remainKwh = num(mod?.opt("odd")),
                 todayKwh = num(mod?.opt("todayuse")),
                 price = mod?.optString("price") ?: "",
-                boughtYuan = num(mod?.opt("sumbuy")),
+                boughtKwh = num(mod?.opt("sumbuy")),
                 week = wk,
                 month = mo
             )

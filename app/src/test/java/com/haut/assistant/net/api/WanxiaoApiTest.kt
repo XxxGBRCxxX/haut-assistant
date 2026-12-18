@@ -139,10 +139,12 @@ class WanxiaoApiTest {
         val inner = WanxiaoApi.unwrap(JSONObject(envelope(detailInner))).second
         val w = WanxiaoApi.waterDetail(inner)!!
         assertEquals("E02公寓电控-1325", w.room)
-        assertEquals(10.0, w.remainYuan!!, 0.001)
+        assertEquals(10.0, w.remainKwh!!, 0.001)
         assertEquals(2.0, w.todayKwh!!, 0.001)
         assertEquals("0.56", w.price)
-        assertEquals(10.0, w.boughtYuan!!, 0.001)
+        assertEquals(10.0, w.boughtKwh!!, 0.001)
+        assertEquals(5.6, w.remainYuan!!, 0.001)
+        assertEquals(5.6, w.boughtYuan!!, 0.001)
         assertEquals("DDS1351电控", w.device)
     }
 
@@ -169,8 +171,10 @@ class WanxiaoApiTest {
         // 界面上把 null 说成「服务器没给这一项」；写成 0 会让用户以为真没电了
         val inner = JSONObject("""{"roomfullname":"某房间","modlist":[{"devicename":"电控"}]}""")
         val w = WanxiaoApi.waterDetail(inner)!!
-        assertNull(w.remainYuan)
+        assertNull(w.remainKwh)
         assertNull(w.todayKwh)
+        assertNull(w.boughtKwh)
+        assertNull(w.remainYuan)
         assertNull(w.boughtYuan)
     }
 
@@ -180,8 +184,9 @@ class WanxiaoApiTest {
             """{"roomfullname":"某房间","modlist":[{"odd":"12.5","todayuse":"3.25"}]}"""
         )
         val w = WanxiaoApi.waterDetail(inner)!!
-        assertEquals(12.5, w.remainYuan!!, 0.001)
+        assertEquals(12.5, w.remainKwh!!, 0.001)
         assertEquals(3.25, w.todayKwh!!, 0.001)
+        assertNull(w.remainYuan)
     }
 
     @Test
