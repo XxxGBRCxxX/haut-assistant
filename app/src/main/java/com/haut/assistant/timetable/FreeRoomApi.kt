@@ -24,7 +24,8 @@ class FreeRoomApi(private val session: SessionStore.Session) {
         val name: String,
         val campus: String = "",
         val building: String = "",
-        val capacity: String = ""
+        val capacity: String = "",
+        val floor: String = ""
     )
 
     data class Result(val rooms: List<Room>, val total: Int, val pageCapped: Boolean = false)
@@ -76,6 +77,7 @@ class FreeRoomApi(private val session: SessionStore.Session) {
         return NetResult.ok(Result(merged, maxOf(total, merged.size), capped || total > merged.size))
     }
 
+    /** 一所校区翻完所有页；若中间某页失败，保留已经拿到的结果并标记 pageCapped。 */
     private fun queryCampus(
         semester: Semester,
         day: Int,
@@ -84,6 +86,43 @@ class FreeRoomApi(private val session: SessionStore.Session) {
         week: Int,
         campusId: String,
         indexUrl: String
+    ): NetResult<Result> {
+        val all = ArrayList<Room>()
+        var total = 0
+        var capped = false
+        var page = 1
+        while (page <= MAX_PAGES) {
+            when (val r = queryCampusPage(semester, day, startPeriod, endPeriod, week, campusId, indexUrl, page)) {
+                is NetResult.Ok -> {
+                    total = maxOf(total, r.data.total)
+                    val rooms = r.data.rooms
+                    all.addAll(rooms)
+                    if (rooms.isEmpty() || all.size >= total || rooms.size < PAGE_SIZE) break
+                    page++
+                }
+                is NetResult.NeedLogin -> return r
+                is NetResult.Rejected, is NetResult.Failed -> {
+                    if (all.isEmpty()) return r
+                    capped = true
+                    break
+                }
+                else -> break
+            }
+        }
+        val distinct = all.distinctBy { it.name }
+        if (distinct.isEmpty() && total == 0) return NetResult.Ok(Result(emptyList(), 0, false))
+        return NetResult.Ok(Result(distinct, maxOf(total, distinct.size), capped || total > distinct.size || page > MAX_PAGES))
+    }
+
+    private fun queryCampusPage(
+        semester: Semester,
+        day: Int,
+        startPeriod: Int,
+        endPeriod: Int,
+        week: Int,
+        campusId: String,
+        indexUrl: String,
+        page: Int
     ): NetResult<Result> {
         val url = ZfHttp.businessUrl(
             session.baseUrl, session.route,
@@ -113,7 +152,7 @@ class FreeRoomApi(private val session: SessionStore.Session) {
             "_search" to "false",
             "nd" to System.currentTimeMillis().toString(),
             "queryModel.showCount" to PAGE_SIZE.toString(),
-            "queryModel.currentPage" to "1",
+            "queryModel.currentPage" to page.toString(),
             "queryModel.sortName" to "cdbh",
             "queryModel.sortOrder" to "asc",
             "time" to "1"
@@ -128,6 +167,7 @@ class FreeRoomApi(private val session: SessionStore.Session) {
 
     companion object {
         const val PAGE_SIZE = 100
+        const val MAX_PAGES = 10
 
         /** 强智的节次参数：两位一节，`1-2` 节写成 `0102`。 */
         fun periodCode(start: Int, end: Int): String =
@@ -178,7 +218,8 @@ class FreeRoomApi(private val session: SessionStore.Session) {
                         name = name,
                         campus = first(o, "xqmc", "xqm", "campusName").trim(),
                         building = first(o, "jxlbmc", "jxlbm", "jxlmc", "buildingName").trim(),
-                        capacity = first(o, "zws", "cdzrs", "rnrs", "capacity").trim()
+                        capacity = first(o, "zws", "cdzrs", "rnrs", "capacity").trim(),
+                        floor = first(o, "lc", "floor", "lcbmc", "ceng", "cdlc").trim()
                     )
                 )
             }
@@ -187,6 +228,25 @@ class FreeRoomApi(private val session: SessionStore.Session) {
                 root.optInt("total", root.optInt("totalCount", rooms.size))
             ).let { if (it < rooms.size) rooms.size else it }
             return NetResult.Ok(Result(rooms.distinctBy { it.name }, total, total > rooms.size))
+        }
+
+        /** 楼层展示：优先用接口给的楼层字段；没有时从常见教室名末尾数字推断，仅供筛选参考。 */
+        fun floorOf(r: Room): String {
+            val explicit = r.floor.trim()
+            if (explicit.isNotEmpty()) {
+                if (explicit.any { it.isDigit() }) {
+                    val n = Regex("[0-9]+").find(explicit)?.value?.toIntOrNull()
+                    return if (n != null) "$n 层" else explicit
+                }
+                return explicit
+            }
+            val tail = Regex("([0-9]+)\\s*$").find(r.name)?.groupValues?.get(1) ?: return ""
+            return when {
+                tail.length == 4 && tail.startsWith("0") -> tail.take(2).toIntOrNull()?.let { "$it 层" } ?: ""
+                tail.length == 3 -> tail.take(1).toIntOrNull()?.let { "$it 层" } ?: ""
+                tail.length == 4 -> tail.take(2).toIntOrNull()?.takeIf { it in 1..20 }?.let { "$it 层" } ?: ""
+                else -> ""
+            }
         }
 
         private fun first(o: JSONObject, vararg keys: String): String {

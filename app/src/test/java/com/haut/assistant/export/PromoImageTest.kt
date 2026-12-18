@@ -27,7 +27,7 @@ class PromoImageTest {
     fun `功能清单与第二章的条目对得上`() {
         val expected = listOf(
             "课表", "桌面小组件", "一键抢课", "成绩与学分", "教务信息",
-            "全部课程", "校历", "学习统计", "上课提醒", "导出图片与 PDF", "多账号",
+            "全部课程", "校历", "数据中心", "上课提醒", "导出图片与 PDF", "多账号",
             "图书馆查书", "约座位", "预约助手", "校外也能查", "局域网传文件"
         )
         assertEquals(expected, PromoImage.features().map { it.title })

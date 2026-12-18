@@ -83,7 +83,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun StatsScreen(vm: RootViewModel) {
-    GdBackPage(vm.nav, title = "学习统计") { padding ->
+    GdBackPage(vm.nav, title = "数据中心") { padding ->
     val accountId = vm.ui.accountId
     if (accountId == 0L) {
         Box(Modifier.fillMaxSize().padding(padding)) {

@@ -461,9 +461,10 @@ fun WeekGrid(
                                                     text = c.course.name,
                                                     color = item.fg,
                                                     fontSize = item.titleSp.sp,
+                                                    lineHeight = (item.titleSp + 1.5f).sp,
                                                     fontWeight = CourseColors.titleWeight(),
-                                                    // 一屏七列时列很窄：最多两行，第三行会被截成半个字
-                                                    maxLines = if (item.placed.width < 62f) 2 else 3,
+                                                    // 尽量把“高等数学B（一）”“无机及分析化学”这类课名完整显示出来。
+                                                    maxLines = if (item.placed.width < 62f) 3 else 4,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 // 有教室就优先把教室写在卡片里；窄列上截断也比完全不显示有用。
@@ -635,7 +636,7 @@ private fun blocksOf(
     val bg = CourseColors.base(c.course.name, c.course.colorOverride, dark, night)
     val share = shares[c.key]
     val titleSp = CourseColors.titleSizeSp(c.course.name)
-        .let { if (compact) (it - 1f).coerceAtLeast(9f) else it }
+        .let { if (compact) (it - 1f).coerceAtLeast(10f) else it }
     val subSp = CourseColors.subSizeSp(c.course.name)
     Block(
         placed = p,

@@ -237,6 +237,7 @@ private val PAD = 8.dp
 /** 空态说清是「没有数据」还是「有数据但都是短课」，**不写「暂无数据」这种等于没说的话** */
 private fun emptyHint(series: StatsChart.Series): String = when (series.unit) {
     StatsChart.UNIT_GPA -> "还没有能算出绩点的学期"
+    StatsChart.UNIT_FITNESS -> "还没有录入这一项"
     else -> "这几天没有课"
 }
 

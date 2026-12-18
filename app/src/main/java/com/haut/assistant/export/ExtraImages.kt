@@ -246,7 +246,7 @@ object ExtraImages {
         now: Long = System.currentTimeMillis()
     ): Plan {
         val head = Head(
-            title = title.trim().ifEmpty { "学习统计" },
+            title = title.trim().ifEmpty { "数据中心" },
             subtitle = subtitle.trim().ifEmpty { "本机账号" },
             meta = "生成于 ${stampTime(now)}",
             footer = SOURCE_NOTE

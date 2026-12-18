@@ -1,18 +1,20 @@
 {
-  "name": "Beta 9.78.43",
-  "version": "9.78.43",
-  "label": "Beta 9.78.43",
-  "build": "606",
+  "name": "Beta 9.78.44",
+  "version": "9.78.44",
+  "label": "Beta 9.78.44",
+  "build": "607",
   "dist": {
-    "file": "dist/haut-assistant-beta-9.78.43.apk",
-    "bytes": 29366983
+    "file": "dist/haut-assistant-beta-9.78.44.apk",
+    "bytes": 29468991
   },
-  "versionName": "9.78.43-Beta",
-  "versionCode": 606,
+  "versionName": "9.78.44-Beta",
+  "versionCode": 607,
   "notes": [
-    "体测查询链路用真实小程序会话复核，Cookie 会话可直接查分",
-    "修复体测总分浮点误差，按一位小数显示",
-    "补全工大体质监测协议中的首页模块、H5 参数与 Cookie 会话说明",
+    "淘宝取件身份码与取件码支持点击看大图，登录状态可自动收起登录页",
+    "课表课程卡改为完整课程名换行显示",
+    "体测中心支持录入原始数据，自动计算 BMI 并查看折线图",
+    "狐友热门支持头像、配图与帖子详情；空教室支持分页、筛选与搜索",
+    "我的页面新增九类常用信息卡片，学习统计更名为数据中心",
     "Alpha 与 Beta 同步更新；Beta 移除自动校园跑、学习通签到与抢课"
   ]
 }

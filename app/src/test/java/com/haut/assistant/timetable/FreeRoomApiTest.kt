@@ -18,8 +18,8 @@ class FreeRoomApiTest {
     fun parseReadsWholeSchoolRoomsAndTotal() {
         val body = """
             {"code":0,"totalResult":2,"items":[
-              {"cdmc":"F0101","xqmc":"莲花街校区","jxlbmc":"第一教学楼","zws":"120"},
-              {"cdm":"F0203","xqm":"莲花街校区","jxlbm":"第二教学楼","cdzrs":60}
+              {"cdmc":"F0101","xqmc":"莲花街校区","jxlbmc":"第一教学楼","zws":"120","lc":"1"},
+              {"cdm":"F0203","xqm":"莲花街校区","jxlbm":"第二教学楼","cdzrs":60,"lc":"2"}
             ]}
         """.trimIndent()
         val r = FreeRoomApi.parse(body)
@@ -31,6 +31,8 @@ class FreeRoomApiTest {
         assertEquals("120", data.rooms[0].capacity)
         assertEquals("第二教学楼", data.rooms[1].building)
         assertEquals("60", data.rooms[1].capacity)
+        assertEquals("1", data.rooms[0].floor)
+        assertEquals("2", data.rooms[1].floor)
         assertEquals(2, data.total)
     }
 
@@ -64,6 +66,15 @@ class FreeRoomApiTest {
         val r = FreeRoomApi.parse("{\"code\":500,\"msg\":\"参数错误\"}")
         assertTrue(r is NetResult.Rejected)
         assertTrue((r as NetResult.Rejected).message.contains("参数错误"))
+    }
+
+    @Test
+    fun floorOfPrefersApiFieldAndFallsBackToRoomName() {
+        assertEquals("3 层", FreeRoomApi.floorOf(FreeRoomApi.Room("F0305", floor = "3")))
+        assertEquals("2 层", FreeRoomApi.floorOf(FreeRoomApi.Room("F0203")))
+        assertEquals("1 层", FreeRoomApi.floorOf(FreeRoomApi.Room("F0101")))
+        assertEquals("2 层", FreeRoomApi.floorOf(FreeRoomApi.Room("教室5-201")))
+        assertEquals("", FreeRoomApi.floorOf(FreeRoomApi.Room("报告厅")))
     }
 
     @Test

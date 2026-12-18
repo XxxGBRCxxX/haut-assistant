@@ -89,6 +89,9 @@ object StatsChart {
 
     const val UNIT_GPA = "绩点"
 
+    /** 体测各项数值（BMI、肺活量、秒数等）：0 是有效测量值，不能当空数据。 */
+    const val UNIT_FITNESS = "体测"
+
     /** 今天的横轴标签。单独写一天才能一眼看出曲线是从哪天往回数的 */
     const val LABEL_TODAY = "今天"
 
@@ -419,7 +422,7 @@ object StatsChart {
      */
     fun isEmptySeries(series: Series): Boolean {
         if (series.points.isEmpty()) return true
-        if (series.unit == UNIT_GPA) return false
+        if (series.unit == UNIT_GPA || series.unit == UNIT_FITNESS) return false
         return series.points.all { it.value == 0f }
     }
 
@@ -448,6 +451,7 @@ object StatsChart {
                 else "${series.points.size} 天一共 $minutes（$human）"
             }
             UNIT_GPA -> "一共 ${series.points.size} 个学期"
+            UNIT_FITNESS -> "一共 ${series.points.size} 条记录"
             else -> "一共 ${series.points.size} 项"
         }
     }

@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import android.icu.util.ChineseCalendar
 import android.provider.AlarmClock
 import android.content.Context
 import android.content.Intent
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
@@ -93,7 +95,6 @@ import com.haut.assistant.data.repo.GpaStat
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.notify.MessageFeed
 import com.haut.assistant.notify.MessageStore
-import com.haut.assistant.planner.DdlStore
 import com.haut.assistant.net.ZfHttp
 import com.haut.assistant.net.api.InfoApi
 import com.haut.assistant.net.api.InfoPages
@@ -113,9 +114,22 @@ import com.haut.assistant.xueshi.XsRule
 import com.haut.assistant.xueshi.XsStore
 import com.haut.assistant.xueshi.XsTerm
 import com.haut.assistant.core.time.TimeEngine
+import com.haut.assistant.ai.NextClass
+import com.haut.assistant.campus.CampusApi
+import com.haut.assistant.campus.CampusNewsText
+import com.haut.assistant.campusnet.CampusNetApi
+import com.haut.assistant.campusnet.CampusNetText
+import com.haut.assistant.net.api.WanxiaoApi
+import com.haut.assistant.platform.ItestApi
 import java.io.File
+import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -150,10 +164,7 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
         Prefs.setThemeMode(msgCtx, next)
         onThemeChanged()
     }
-    var brief by remember { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(accountId) {
-        brief = withContext(Dispatchers.IO) { profileBrief(msgCtx) }
-    }
+    var infoCells by remember(accountId) { mutableStateOf<Map<InfoKind, InfoCell>?>(null) }
     val act = msgCtx as? com.haut.assistant.MainActivity
     androidx.compose.runtime.LaunchedEffect(act?.openMessages) {
         if (act?.openMessages == true) {
@@ -229,6 +240,11 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
         vm.repo.timetable.observeCourses(accountId).map { it as List<Course>? }
     }
     val courses: List<Course>? by coursesFlow.collectAsState(initial = null)
+    LaunchedEffect(accountId, courses, vm.ui.week) {
+        infoCells = withContext(Dispatchers.IO) {
+            loadProfileInfo(msgCtx, courses, vm.ui.week)
+        }
+    }
 
     // 校园跑进度：只在用户已登录闪动校园时读取平台规则与记录，失败就留空不编数字
     val runCtx = LocalContext.current
@@ -391,16 +407,47 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
                 }
             }
 
-            // 信息速览：只读展示本机已有的消息与 DDL，不放快捷入口。
-            GdInfoCard {
-                Text("信息速览", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(6.dp))
-                val lines = brief
-                if (lines == null) Text("正在读取本机消息与 DDL…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else if (lines.isEmpty()) Text("本机还没有可展示的信息。快递、外卖、学习通与电费消息到达后会显示在这里。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else lines.forEach { line ->
-                    Text("· $line", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            val cells = infoCells
+            if (cells == null) {
+                Text(
+                    "正在读取宿舍水电、天气、校园网和校园动态…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val openInfo: (InfoKind) -> Unit = { kind ->
+                    when (kind) {
+                        InfoKind.WATER -> nav.push(Route.Utilities)
+                        InfoKind.WEATHER -> nav.push(Route.NewsWeather)
+                        InfoKind.NET -> nav.push(Route.CampusNet)
+                        InfoKind.XXT -> showMsgs = true
+                        InfoKind.EXPRESS -> nav.push(Route.Express)
+                        InfoKind.TAKEOUT -> nav.push(Route.Takeout)
+                        InfoKind.ITEST -> nav.push(Route.Itest)
+                        else -> Unit
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ProfileInfoTile(cells[InfoKind.WATER], Modifier.weight(1f), onClick = { openInfo(InfoKind.WATER) })
+                    ProfileInfoTile(cells[InfoKind.WEATHER], Modifier.weight(1f), onClick = { openInfo(InfoKind.WEATHER) })
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ProfileInfoTile(cells[InfoKind.NET], Modifier.weight(1f), onClick = { openInfo(InfoKind.NET) })
+                    ProfileInfoTile(cells[InfoKind.TODAY], Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(10.dp))
+                ProfileInfoTile(cells[InfoKind.NEXT], Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ProfileInfoTile(cells[InfoKind.XXT], Modifier.weight(1f), onClick = { openInfo(InfoKind.XXT) })
+                    ProfileInfoTile(cells[InfoKind.ITEST], Modifier.weight(1f), onClick = { openInfo(InfoKind.ITEST) })
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ProfileInfoTile(cells[InfoKind.EXPRESS], Modifier.weight(1f), onClick = { openInfo(InfoKind.EXPRESS) })
+                    ProfileInfoTile(cells[InfoKind.TAKEOUT], Modifier.weight(1f), onClick = { openInfo(InfoKind.TAKEOUT) })
                 }
             }
 
@@ -1371,26 +1418,225 @@ private fun ExamCountdownCard(accountId: Long, onOpen: () -> Unit) {
 }
 
 
-/** 我的页信息速览：只读消息中心与本机 DDL，不发起网络请求。 */
-private fun profileBrief(ctx: Context): List<String> {
-    val out = ArrayList<String>()
+private enum class InfoKind { WATER, WEATHER, NET, TODAY, NEXT, XXT, ITEST, EXPRESS, TAKEOUT }
+
+private data class InfoCell(val title: String, val main: String, val note: String)
+
+private suspend fun loadProfileInfo(
+    ctx: Context,
+    courses: List<Course>?,
+    week: Int
+): Map<InfoKind, InfoCell> = kotlinx.coroutines.coroutineScope {
+    val water = async { waterCell(ctx) }
+    val weather = async { weatherCell() }
+    val net = async { netCell() }
+    val itest = async { itestCell(ctx) }
+    val next = async { nextClassCell(ctx, courses, week) }
     val msgs = runCatching { MessageStore.list(ctx) }.getOrDefault(emptyList())
-    fun line(kind: MessageFeed.Kind, label: String) {
+    fun msgCell(kind: MessageFeed.Kind, title: String): InfoCell {
         val list = msgs.filter { it.kind == kind }
-        val unread = list.count { !it.read }
         val latest = list.firstOrNull()
-        if (latest == null) out.add(label + "：暂无记录")
-        else out.add(label + "：" + (if (unread > 0) "未读 $unread 条，" else "") + latest.headline)
+        if (latest == null) return InfoCell(title, "暂无消息", "点开查看全部")
+        val unread = list.count { !it.read }
+        return InfoCell(title, latest.headline.ifBlank { "有新的消息" }, if (unread > 0) "未读 $unread 条" else "最近更新")
     }
-    line(MessageFeed.Kind.XXT, "学习通通知")
-    line(MessageFeed.Kind.EXPRESS, "最新快递")
-    line(MessageFeed.Kind.TAKEOUT, "最新外卖")
-    line(MessageFeed.Kind.UTILITY, "宿舍电费")
-    val ddls = runCatching { DdlStore.list(ctx) }.getOrDefault(emptyList()).filter { !it.done }
-    val near = ddls.filter { it.dueAt != null }.minByOrNull { it.dueAt ?: Long.MAX_VALUE } ?: ddls.firstOrNull()
-    if (near == null) out.add("DDL：暂无待办")
-    else out.add("最近 DDL：" + near.title + "（" + com.haut.assistant.planner.Deadlines.dueText(near) + "）")
-    return out
+    val map = LinkedHashMap<InfoKind, InfoCell>()
+    map[InfoKind.WATER] = water.await()
+    map[InfoKind.WEATHER] = weather.await()
+    map[InfoKind.NET] = net.await()
+    map[InfoKind.TODAY] = todayCell(week)
+    map[InfoKind.NEXT] = next.await()
+    map[InfoKind.XXT] = msgCell(MessageFeed.Kind.XXT, "学习通收件箱")
+    map[InfoKind.ITEST] = itest.await()
+    map[InfoKind.EXPRESS] = msgCell(MessageFeed.Kind.EXPRESS, "最新快递")
+    map[InfoKind.TAKEOUT] = msgCell(MessageFeed.Kind.TAKEOUT, "最新外卖")
+    map
+}
+
+private fun waterCell(ctx: Context): InfoCell {
+    val sid = Prefs.wanxiaoSid(ctx)
+    val verify = Prefs.wanxiaoRoomVerify(ctx)
+    if (sid.isBlank() || verify.isBlank()) return InfoCell("宿舍水电", "去查一次", "先到水电页绑定宿舍")
+    val r = runCatching { WanxiaoApi().water(sid, verify) }.getOrElse {
+        NetResult.Failed(it.message ?: "网络不可用", it)
+    }
+    return when (r) {
+        is NetResult.Ok -> {
+            val w = r.data
+            val kwh = w.remainKwh
+            val yuan = w.remainYuan
+            if (kwh == null) InfoCell("宿舍水电", "暂无剩余电量", "点开查看详情")
+            else {
+                val price = w.pricePerKwh
+                val note = if (yuan != null) "约 " + String.format(Locale.US, "%.2f", yuan) + " 元电费" +
+                    (if (price != null) " · 单价 " + decimal(price, 2) + " 元/度" else "") else "点开查看详情"
+                InfoCell("宿舍水电", "剩余 " + decimal(kwh, 2) + " 度", note)
+            }
+        }
+        is NetResult.NeedLogin -> InfoCell("宿舍水电", "需要登录", r.hint.ifBlank { "点开查看详情" })
+        is NetResult.Rejected -> InfoCell("宿舍水电", "暂时读不到", r.message.ifBlank { "点开重试" })
+        is NetResult.Failed -> InfoCell("宿舍水电", "暂时读不到", r.message.ifBlank { "点开重试" })
+    }
+}
+
+private fun weatherCell(): InfoCell {
+    val w = runCatching {
+        CampusApi.weather(CampusNewsText.LAT_LIANHUA, CampusNewsText.LON_LIANHUA)
+    }.getOrNull()
+    if (w == null) return InfoCell("今日天气", "暂时读不到", "点开天气页")
+    if (!w.ok || w.temp == null) return InfoCell("今日天气", "暂时读不到", w.why.ifBlank { "点开天气页" })
+    val note = buildList {
+        if (w.humidity != null) add("湿度 " + decimal(w.humidity, 0) + "%")
+        if (w.wind != null) add("风 " + decimal(w.wind, 0))
+        if (w.tMin != null && w.tMax != null) add(decimal(w.tMin, 0) + "~" + decimal(w.tMax, 0) + "°")
+    }.joinToString(" · ").ifBlank { "点开查看详情" }
+    return InfoCell("今日天气", CampusNewsText.weatherText(w.code) + " " + decimal(w.temp, 1) + "°", note)
+}
+
+private fun netCell(): InfoCell {
+    val info = runCatching { CampusNetApi.info() }.getOrNull()
+        ?: return InfoCell("校园网流量", "暂时读不到", "点开查看详情")
+    if (!info.ok) return InfoCell("校园网流量", "暂时读不到", info.why.ifBlank { "点开查看详情" })
+    val used = info.sumBytes
+    return InfoCell(
+        "校园网流量",
+        if (used != null) CampusNetText.bytesText(used) else "暂时读不到",
+        if (info.online) "当前在线" else "当前未在线"
+    )
+}
+
+private fun itestCell(ctx: Context): InfoCell {
+    val api = ItestApi(ctx)
+    if (!api.hasSession()) return InfoCell("最新 iTEST 考试", "未登录", "到 ITEST 页登录后显示")
+    return when (val r = api.exams(20, 1)) {
+        is NetResult.Ok -> {
+            val next = r.data.exams.filter { !it.finished }
+                .sortedBy { it.beginAt ?: Long.MAX_VALUE }
+                .firstOrNull { it.beginAt != null } ?: r.data.exams.filter { !it.finished }.firstOrNull()
+            if (next == null) InfoCell("最新 iTEST 考试", "暂无待考", "有考试安排时会显示在这里")
+            else {
+                val time = next.beginAt?.let {
+                    SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(it))
+                } ?: "时间待定"
+                InfoCell("最新 iTEST 考试", next.name.ifBlank { "未命名考试" }, "开始 " + time)
+            }
+        }
+        is NetResult.NeedLogin -> InfoCell("最新 iTEST 考试", "需要重新登录", r.hint.ifBlank { "到 ITEST 页登录" })
+        is NetResult.Rejected -> InfoCell("最新 iTEST 考试", "暂时读不到", r.message.ifBlank { "点开重试" })
+        is NetResult.Failed -> InfoCell("最新 iTEST 考试", "暂时读不到", r.message.ifBlank { "点开重试" })
+    }
+}
+
+private fun nextClassCell(ctx: Context, courses: List<Course>?, week: Int): InfoCell {
+    if (courses.isNullOrEmpty()) return InfoCell("下一节课", "还没有课表", "导入课表后显示")
+    val rule = Prefs.loadTimeRule(ctx)
+    val slots = TimeEngine.buildSlots(16, rule)
+    val nowText = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+    val started = (1..16).filter { slots[it]?.first?.let { start -> nowText >= start } == true }.maxOrNull() ?: 0
+    val today = LocalDate.now().dayOfWeek.value
+    var lesson = NextClass.todayNext(courses, rule, week, today, started)
+    var tomorrow = false
+    if (lesson == null) {
+        val nextDay = if (today == 7) 1 else today + 1
+        val nextWeek = if (today == 7) week + 1 else week
+        lesson = NextClass.firstOn(courses, rule, nextWeek, nextDay)
+        tomorrow = lesson != null
+    }
+    val l = lesson ?: return InfoCell("下一节课", "暂无后续课程", "点开课表查看本周安排")
+    val time = l.start.ifBlank { "第" + l.startPeriod + "节" } + "-" + l.end.ifBlank { "第" + l.endPeriod + "节" }
+    val room = l.room.ifBlank { "教室未定" }
+    return InfoCell("下一节课", l.name.ifBlank { "未命名课程" }, (if (tomorrow) "明天 " else "今天 ") + time + " · " + room)
+}
+
+private fun todayCell(week: Int): InfoCell {
+    val date = LocalDate.now()
+    val names = arrayOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+    val weekday = names[(date.dayOfWeek.value - 1).coerceIn(0, 6)]
+    val parts = ArrayList<String>()
+    if (week > 0) parts.add("第 " + week + " 教学周")
+    parts.add("今年第 " + date.dayOfYear + " 天")
+    parts.add("本月第 " + date.dayOfMonth + " 天")
+    parts.add(lunarText(date))
+    return InfoCell("今日日期", "${date.monthValue} 月 ${date.dayOfMonth} 日 $weekday", parts.joinToString(" · "))
+}
+
+private fun lunarText(date: LocalDate): String {
+    return runCatching {
+        val cal = ChineseCalendar()
+        cal.timeInMillis = java.util.GregorianCalendar(
+            date.year, date.monthValue - 1, date.dayOfMonth, 12, 0
+        ).timeInMillis
+        val month = cal.get(ChineseCalendar.MONTH)
+        val day = cal.get(ChineseCalendar.DAY_OF_MONTH)
+        val leap = cal.get(ChineseCalendar.IS_LEAP_MONTH) == 1
+        val months = arrayOf("正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月")
+        val days = arrayOf(
+            "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
+            "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
+            "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"
+        )
+        "农历" + (if (leap) "闰" else "") +
+            months.getOrElse(month) { (month + 1).toString() + "月" } +
+            days.getOrElse(day - 1) { day.toString() + "日" }
+    }.getOrDefault("农历日期暂不可用")
+}
+
+private fun decimal(v: Double, digits: Int): String =
+    java.math.BigDecimal.valueOf(v).setScale(digits, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
+@Composable
+private fun ProfileInfoTile(
+    cell: InfoCell?,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Card(
+        modifier = modifier
+            .height(112.dp)
+            .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        )
+    ) {
+        Column(Modifier.fillMaxSize().padding(14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    cell?.title ?: "读取中",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (onClick != null) {
+                    Icon(
+                        Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            Text(
+                cell?.main ?: "…",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                cell?.note ?: " ",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 /** 右上角一键切换：跟随系统 → 浅色 → 深色 → 跟随系统；旧版「自动」点一下先回到浅色。 */

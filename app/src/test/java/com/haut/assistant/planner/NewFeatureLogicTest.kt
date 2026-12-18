@@ -94,6 +94,21 @@ class NewFeatureLogicTest {
     }
 
     @Test
+    fun `体测原始数据算BMI且录入总分优先`() {
+        val r = Fitness.Record(
+            bmi = 60, lung = 70, sprint = 78, sitReach = 0, jump = 68, strength = 0, endurance = 50,
+            totalScore = 51.9, heightCm = 165.3, weightKg = 85.4
+        )
+        assertEquals(31.254, r.bmiValue ?: 0.0, 0.002)
+        assertEquals("31.3", Fitness.bmiText(r))
+        assertEquals(51.9, Fitness.overall(r) ?: 0.0, 0.0001)
+        assertTrue(Fitness.line(r).contains("51.9"))
+        assertNull(Fitness.validTotal(101.0))
+        assertNull(Fitness.validTotal(-0.1))
+        assertNull(Fitness.Record(heightCm = 165.3, weightKg = 0.0).bmiValue)
+    }
+
+    @Test
     fun `消息优先级高 普通与低`() {
         assertEquals(MessageRules.Priority.HIGH, MessageRules.priority(MessageFeed.Kind.EXPRESS, "取件码 A1-5", ""))
         assertEquals(MessageRules.Priority.LOW, MessageRules.priority(MessageFeed.Kind.SYSTEM, "更新提醒", ""))

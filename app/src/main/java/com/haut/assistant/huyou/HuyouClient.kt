@@ -133,6 +133,11 @@ class HuyouClient {
         HuyouHot.circles(signedGet("/v9/category/circle/list", mapOf("category_type" to "2", "category_id" to "0")))
     }
 
+    /** 免登录读取单条帖子详情（含头像与图片）；失败回 null。 */
+    suspend fun feedDetail(feedId: String): HuyouHot.Feed? = withContext(Dispatchers.IO) {
+        HuyouHot.detail(signedGet("/v7/feeds/show", mapOf("feed_id" to feedId)))
+    }
+
     /** 免登录读取某个圈子的热门动态；失败回空表，界面照实说没读到。 */
     suspend fun hotFeeds(circleId: String, count: Int = 10): List<HuyouHot.Feed> = withContext(Dispatchers.IO) {
         val params = mapOf(

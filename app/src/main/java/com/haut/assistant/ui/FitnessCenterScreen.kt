@@ -45,14 +45,10 @@ import kotlinx.coroutines.withContext
 fun FitnessCenterScreen(vm: RootViewModel) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val last = remember { FitnessStore.load(ctx) }
     var runText by remember { mutableStateOf("正在读取跑步记录…") }
     var platformText by remember { mutableStateOf("") }
     var runProgress by remember { mutableStateOf<com.haut.assistant.run.SunRunProgress?>(null) }
     var runError by remember { mutableStateOf("") }
-    var fields by remember { mutableStateOf(List(7) { i -> listOf(last?.bmi, last?.lung, last?.sprint, last?.sitReach, last?.jump, last?.strength, last?.endurance)[i]?.toString() ?: "" }) }
-    var result by remember { mutableStateOf(last?.let { Fitness.line(it) } ?: "填完 7 项得分后点保存计算。") }
-    var message by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         val (a, b, prog, err) = withContext(Dispatchers.IO) {
@@ -112,40 +108,7 @@ fun FitnessCenterScreen(vm: RootViewModel) {
 
             TiceBlock()
 
-            GdSection("体测成绩（手动录入）")
-            Text("请按学校体测表把 7 项折算后的得分填成 0-100 的整数。权重：" + Fitness.weights.joinToString("、") { it.first + " " + it.second + "%" } + "。总分 = 各项得分 × 权重之和。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            val labels = listOf("BMI 得分", "肺活量得分", "50 米跑得分", "坐位体前屈得分", "立定跳远得分", "引体向上 / 仰卧起坐得分", "1000 米 / 800 米跑得分")
-            fields.indices.forEach { i ->
-                OutlinedTextField(
-                    value = fields[i],
-                    onValueChange = { s -> if (s.length <= 3 && s.all { it.isDigit() }) fields = fields.toMutableList().also { it[i] = s } },
-                    label = { Text(labels[i]) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(6.dp))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = {
-                    val nums = fields.map { it.trim().toIntOrNull() }
-                    if (nums.any { it == null || it !in 0..100 }) {
-                        message = "7 项都要填，且每项在 0-100 之间。"
-                        result = "还没算总分。"
-                    } else {
-                        val r = Fitness.Record(System.currentTimeMillis(), nums[0], nums[1], nums[2], nums[3], nums[4], nums[5], nums[6])
-                        FitnessStore.save(ctx, r)
-                        result = Fitness.line(r)
-                        message = "已保存到本机。"
-                    }
-                }) { Text("保存并计算") }
-            }
-            if (message.isNotBlank()) { Spacer(Modifier.height(6.dp)); Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Spacer(Modifier.height(10.dp))
-            Text(result, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
-            Text("说明：这里按常见国家学生体质健康标准权重做加权参考，不替学校认定免测、缓测或毕业结论；最终以学校体育部门公布为准。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FitnessManualBlock()
             Spacer(Modifier.height(24.dp))
         }
     }

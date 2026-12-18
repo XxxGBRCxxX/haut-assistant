@@ -269,7 +269,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.MenuBook, "全部课程", "这学期选了什么都列出来") { nav.push(Route.AllCourses) },
             Entry(Icons.Filled.EventAvailable, "查空教室", "按教务全校课表查这个时段哪些教室空着") { nav.push(Route.FreeRoom) },
             Entry(Icons.Filled.EventNote, "校历", "学校那本日历上的事") { nav.push(Route.Calendar) },
-            Entry(Icons.Filled.BarChart, "学习统计", "每天上了多久课、绩点怎么走") { nav.push(Route.Stats) },
+            Entry(Icons.Filled.BarChart, "数据中心", "课表、体测、成绩与学习进度统计") { nav.push(Route.Stats) },
             alphaOnly(Entry(Icons.Filled.Search, "抢课", "选课季狂点那几天用") { nav.push(Route.Grab) }),
             Entry(Icons.Filled.Warning, "违纪查询", "有没有记录、处理到哪一步") {
                 nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.DISCIPLINE.key))
@@ -287,7 +287,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         ),
         "日程与规划" to listOf(
             Entry(Icons.Filled.WbSunny, "今天怎么过", "今日课表、临期截止与消息合成一条时间线") { nav.push(Route.Today) },
-            Entry(Icons.Filled.Favorite, "体测中心", "看校园跑次数，手动录入体测 7 项得分并计算总分") { nav.push(Route.Fitness) }
+            Entry(Icons.Filled.Favorite, "体测中心", "录入体测成绩与原始数据，查看 BMI、总分和折线图") { nav.push(Route.Fitness) }
         ),
         "跨平台通用" to listOf(
             Entry(Icons.Filled.VpnKey, "统一登录", "一张表登多个平台：教务 / 学习通 / 闪动 / 胖乖") { nav.push(Route.UnifiedLogin) },
@@ -515,7 +515,6 @@ private fun GroupList(groups: List<Pair<String, List<Entry>>>, vm: RootViewModel
         wanxiao = Prefs.wanxiaoSid(ctx),
         pang = pang
     )
-    QuickDataWidgets(onOpenUtilities = { vm.openUtilities() })
     val order = listOf("快递物流", "学习通", "在线学习", "闪动校园", "完美校园", "胖乖生活", "学习资源", "第二课堂", "场地与预约", "图书馆", "学生事务", "日程与规划", "工大 AI", "狐友", "跨平台通用", "文件与权限")
     val ordered = groups.sortedBy { val i = order.indexOf(it.first); if (i < 0) order.size else i }
     for ((title, entries) in ordered) {

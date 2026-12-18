@@ -22,7 +22,7 @@ import java.util.Calendar
 object StatsExportText {
 
     /** 图的标题，与页面名字一致。 */
-    const val TITLE = "学习统计"
+    const val TITLE = "数据中心"
 
     /** 副标题。图是给外人看的，先自报家门：**这里不许拼姓名与学号**。 */
     const val SUBTITLE = "按本机存着的课表与成绩画出来的图，里面没有姓名、学号与身份证号"
@@ -33,10 +33,10 @@ object StatsExportText {
      * 时间戳与 `.png` 由 `ExportPages.fileName` 拼（`ExportWriter.stamp` 给的是 `20260214-1035`），
      * 同一分钟里连点两次时由 `ExtraWriter` 那边的去重逻辑加 `-2`，**这里不自己编号**。
      */
-    const val FILE_BASE = "学习统计"
+    const val FILE_BASE = "数据中心"
 
     /** 分享提示里那张图的人话名字，与「生成图片」页那一行是同一个词。 */
-    const val WHAT = "学习统计图片"
+    const val WHAT = "数据中心图片"
 
     /**
      * 页脚：这张图是怎么来的。

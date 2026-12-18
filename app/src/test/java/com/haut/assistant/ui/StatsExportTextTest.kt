@@ -93,16 +93,16 @@ class StatsExportTextTest {
     // ---------------------------------------------------------------- 图上的字
 
     @Test
-    fun 标题与文件名主干就是学习统计四个字() {
-        assertEquals("学习统计", StatsExportText.TITLE)
-        assertEquals("学习统计", StatsExportText.FILE_BASE)
-        assertEquals("学习统计图片", StatsExportText.WHAT)
+    fun 标题与文件名主干就是数据中心四个字() {
+        assertEquals("数据中心", StatsExportText.TITLE)
+        assertEquals("数据中心", StatsExportText.FILE_BASE)
+        assertEquals("数据中心图片", StatsExportText.WHAT)
     }
 
     @Test
     fun 文件名由主干加时间戳与扩展名拼出来不带多余分隔() {
         // 与「生成图片」页那一行的落盘规则一致：ExportPages 负责拼、ExtraWriter 负责同分钟去重
-        assertEquals("学习统计-20260214-1035.png", ExportPages.fileName(StatsExportText.FILE_BASE, "20260214-1035", "png"))
+        assertEquals("数据中心-20260214-1035.png", ExportPages.fileName(StatsExportText.FILE_BASE, "20260214-1035", "png"))
         assertFalse(StatsExportText.FILE_BASE.contains("-"))
         assertFalse(StatsExportText.FILE_BASE.contains("."))
     }
