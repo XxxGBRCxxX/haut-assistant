@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,8 @@ import com.haut.assistant.xxt.XxtCacheCodec
 import org.json.JSONObject
 import com.haut.assistant.net.api.XxtApi
 import com.haut.assistant.net.api.XxtSignApi
+import com.haut.assistant.net.api.ActiveInfo
+import com.haut.assistant.net.api.Kind
 import com.haut.assistant.xxt.XxtSignActivities
 import org.json.JSONArray
 import com.haut.assistant.ui.common.GdError
@@ -42,6 +45,7 @@ import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.xxt.XxtAccountStore
 import com.haut.assistant.xxt.XxtWorkText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class XxtCourseLoaded(
@@ -210,7 +214,7 @@ fun XxtCourseDetailScreen(course: XxtApi.Course, onBack: () -> Unit, onLogin: ()
                         0 -> XxtTaskBlock("作业", loaded?.works)
                         1 -> XxtTaskBlock("考试", loaded?.exams)
                         2 -> XxtPointBlock(loaded?.points)
-                        else -> XxtSignBlock(loaded?.signs)
+                        else -> XxtSignBlock(course, loaded?.signs, onLogin)
                     }
                     Spacer(Modifier.height(24.dp))
                 }
@@ -275,7 +279,66 @@ private fun XxtPointBlock(res: NetResult<XxtWorkText.PointScan>?) {
 }
 
 @Composable
-private fun XxtSignBlock(res: NetResult<List<XxtSignActivities.Act>>?) {
+private fun XxtSignBlock(course: XxtApi.Course, res: NetResult<List<XxtSignActivities.Act>>?, onLogin: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busyId by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+
+    fun startSign(x: XxtSignActivities.Act) {
+        if (busyId.isNotBlank()) return
+        busyId = x.id
+        notes = notes + (x.id to "正在读取签到要求…")
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uname = XxtAccountStore.list(ctx).firstOrNull()?.uname.orEmpty()
+                    if (uname.isBlank()) return@runCatching "没有保存学习通账号，先去登录"
+                    val session = XxtAccountStore.session(ctx, uname)
+                        ?: return@runCatching "这台设备没有 $uname 的学习通会话，重新登录一次"
+                    val api = XxtApi()
+                    api.restore(session.header)
+                    val pf = api.profile()
+                    if (pf.uid.isBlank()) return@runCatching "会话里没有 uid，无法签到"
+                    val sid = XxtSignApi(cookie = api.cookieHeader(), uid = pf.uid, fid = pf.fid.ifBlank { "0" })
+                    val infoRes = sid.activeInfo(x.id)
+                    if (infoRes !is NetResult.Ok) return@runCatching "读取要求失败：" + infoRes.message("未知错误")
+                    val info = infoRes.data
+                    val kind = ActiveInfo.detectKind(info.otherId, info.ifPhoto, info.activeSort)
+                        ?: return@runCatching "服务端要求已读取，但认不出这是哪种签到（otherId=${info.otherId} activeSort=${info.activeSort}）"
+                    val pre = sid.preSign(course.courseId, course.classId, x.id)
+                    if (pre !is NetResult.Ok) return@runCatching "预签到没通过：" + pre.message("未知错误")
+                    val reply: NetResult<*> = when (kind) {
+                        Kind.FACE -> return@runCatching "这是人脸签到，需要在学习通客户端里刷脸，本机不代签"
+                        Kind.PHOTO_UPLOAD -> return@runCatching "这是要上传照片的拍照签到，需要先拍照并上传图片"
+                        Kind.QRCODE -> {
+                            if (info.signCode.isBlank()) return@runCatching "这是二维码签到，当前要求里没有 enc；请用学习通扫码或粘贴二维码内容"
+                            sid.sign(kind = kind, activeId = x.id, enc = info.signCode, uid = pf.uid,
+                                courseId = course.courseId, classId = course.classId, name = pf.name)
+                        }
+                        Kind.CODE, Kind.GESTURE -> sid.sign(kind = kind, activeId = x.id, codeOrGesture = info.signCode,
+                            uid = pf.uid, courseId = course.courseId, classId = course.classId, name = pf.name)
+                        Kind.LOCATION_SUBMIT -> sid.sign(kind = kind, activeId = x.id,
+                            address = info.locationText, latitude = info.latitude, longitude = info.longitude,
+                            uid = pf.uid, courseId = course.courseId, classId = course.classId, name = pf.name)
+                        else -> sid.sign(kind = kind, activeId = x.id, uid = pf.uid,
+                            courseId = course.courseId, classId = course.classId, name = pf.name)
+                    }
+                    val requirement = kind.label + if (info.signCode.isNotBlank()) "（要求码已下发）" else ""
+                    when (reply) {
+                        is NetResult.Ok -> "要求：$requirement\n" + (reply.data as? com.haut.assistant.net.api.SignResult)?.human.orEmpty().ifBlank { reply.data.toString() }
+                        is NetResult.NeedLogin -> "要求：$requirement\n签到需要重新登录：" + reply.hint
+                        is NetResult.Rejected -> "要求：$requirement\n" + reply.message
+                        is NetResult.Failed -> "要求：$requirement\n签到失败：" + reply.message
+                        else -> "要求：$requirement\n" + reply.toString()
+                    }
+                }.getOrElse { "签到过程出错：" + (it.message ?: it.javaClass.simpleName) }
+            }
+            notes = notes + (x.id to result)
+            busyId = ""
+        }
+    }
+
     when (res) {
         null -> Text("还没读取签到任务。", style = MaterialTheme.typography.bodySmall)
         is NetResult.Ok -> {
@@ -293,11 +356,24 @@ private fun XxtSignBlock(res: NetResult<List<XxtSignActivities.Act>>?) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("活动 ID：${x.id}", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = { startSign(x) },
+                            enabled = busyId.isBlank(),
+                        ) { Text(if (busyId == x.id) "读取要求并签到中…" else "取签到要求并签到") }
+                        notes[x.id]?.let { line ->
+                            Spacer(Modifier.height(4.dp))
+                            Text(line, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
         }
-        is NetResult.NeedLogin -> Text(res.hint, color = MaterialTheme.colorScheme.error)
+        is NetResult.NeedLogin -> Column {
+            Text(res.hint, color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = onLogin) { Text("去登录") }
+        }
         is NetResult.Rejected -> Text(res.message, color = MaterialTheme.colorScheme.error)
         is NetResult.Failed -> Text(res.message, color = MaterialTheme.colorScheme.error)
     }

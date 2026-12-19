@@ -31,6 +31,9 @@ object Notifications {
     /** 自动预约（预约助手替你约座位 / 续约 / 到点没来就取消） */
     const val CHANNEL_BOOK = "gongda_book"
 
+    /** 考证日历：报名/准考证/考试/成绩节点的本机提醒（2026-12-19） */
+    const val CHANNEL_EXAM_CALENDAR = "gongda_exam_calendar"
+
     fun ensureChannels(ctx: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val mgr = ctx.getSystemService(NotificationManager::class.java) ?: return
@@ -89,6 +92,13 @@ object Notifications {
                 "自动预约",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply { description = "预约助手替你约座位、续约、到点没来就取消的结果" }
+        )
+        mgr.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_EXAM_CALENDAR,
+                "考证与考试提醒",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply { description = "普通话、计算机等级、教资、考研、会计、竞赛等报名/准考证/考试/成绩节点的本机提醒" }
         )
     }
 }

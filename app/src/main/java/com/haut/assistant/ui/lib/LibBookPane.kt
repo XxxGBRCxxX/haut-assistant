@@ -1389,7 +1389,7 @@ fun LibMinePane(vm: RootViewModel) {
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     com.haut.assistant.campus.XgxtPages.LIB_LIST.forEach { p ->
-                        TextButton(onClick = { vm.nav.push(Route.WebEmbed(p.key)) }) {
+                        TextButton(onClick = { vm.nav.push(Route.LibReader(p.key)) }) {
                             Text(p.title + " · " + p.note, style = MaterialTheme.typography.bodySmall)
                         }
                     }

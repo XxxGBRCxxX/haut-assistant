@@ -847,6 +847,7 @@ class RootViewModel(app: Application) : AndroidViewModel(app) {
             com.haut.assistant.OpenRoute.EXPRESS -> nav.push(Route.Express)
             com.haut.assistant.OpenRoute.TAKEOUT -> nav.push(Route.Takeout)
             com.haut.assistant.OpenRoute.ITEST -> nav.push(Route.Itest)
+            com.haut.assistant.OpenRoute.EXAM_CALENDAR -> nav.push(Route.ExamCalendar)
         }
     }
 

@@ -357,6 +357,9 @@ object OpenRoute {
     /** 直接进快递查询（2026-12-17，消息中心的「快递动了」点进来）。 */
     const val EXPRESS = "express"
 
+    /** 直接进考证日历（2026-12-19，本机提醒通知点进来）。 */
+    const val EXAM_CALENDAR = "examcalendar"
+
     /** 直接进外卖跟进（2026-12-17，消息中心的外卖通知点进来）。 */
     const val TAKEOUT = "takeout"
 

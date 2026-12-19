@@ -14,7 +14,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -533,9 +535,16 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
                     }
                 }
                 val visibleKeys = ProfileExtras.visible(cardOrder, hiddenCards)
+                if (visibleKeys.isNotEmpty()) {
+                    Text(
+                        "长按任意卡片可编辑隐藏/显示，点右上角设置可调整顺序。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (visibleKeys.isEmpty()) {
                     Text(
-                        "卡片都已隐藏，点右上角设置可以重新显示。",
+                        "卡片都已隐藏，点右上角设置或长按卡片区域可以重新显示。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -554,14 +563,16 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
                             val kind = kinds[0]
                             ProfileInfoTile(
                                 cells[kind], Modifier.fillMaxWidth(),
-                                onClick = if (kind in clickable) ({ openInfo(kind) }) else null
+                                onClick = if (kind in clickable) ({ openInfo(kind) }) else null,
+                                onLongClick = { showCardEditor = true }
                             )
                         } else {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 for (kind in kinds) {
                                     ProfileInfoTile(
                                         cells[kind], Modifier.weight(1f),
-                                        onClick = if (kind in clickable) ({ openInfo(kind) }) else null
+                                        onClick = if (kind in clickable) ({ openInfo(kind) }) else null,
+                                        onLongClick = { showCardEditor = true }
                                     )
                                 }
                             }
@@ -2075,18 +2086,28 @@ private fun ProfileCardEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(6.dp))
-                order.forEachIndexed { index, key ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = key !in hidden,
-                            onCheckedChange = { on -> onHidden(if (on) hidden - key else hidden + key) }
-                        )
-                        Text(
-                            ProfileExtras.labelOf(key), modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        TextButton(enabled = index > 0, onClick = { onOrder(ProfileExtras.move(order, key, -1)) }) { Text("↑") }
-                        TextButton(enabled = index < order.lastIndex, onClick = { onOrder(ProfileExtras.move(order, key, 1)) }) { Text("↓") }
+                val normalized = ProfileExtras.normalize(order)
+                val groups = ProfileExtras.groupOrder(normalized)
+                for ((g, keys) in groups) {
+                    Text(
+                        g.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                    )
+                    keys.forEachIndexed { index, key ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = key !in hidden,
+                                onCheckedChange = { on -> onHidden(if (on) hidden - key else hidden + key) }
+                            )
+                            Text(
+                                ProfileExtras.labelOf(key), modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            TextButton(enabled = index > 0, onClick = { onOrder(ProfileExtras.move(order, key, -1)) }) { Text("↑") }
+                            TextButton(enabled = index < keys.lastIndex, onClick = { onOrder(ProfileExtras.move(order, key, 1)) }) { Text("↓") }
+                        }
                     }
                 }
             }
@@ -2101,17 +2122,24 @@ private fun ProfileCardEditor(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProfileInfoTile(
     cell: InfoCell?,
     modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(18.dp)
     Card(
         modifier = modifier
             .height(112.dp)
-            .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null || onLongClick != null) Modifier.clip(shape).combinedClickable(
+                    onClick = { onClick?.invoke() },
+                    onLongClick = { onLongClick?.invoke() }
+                ) else Modifier
+            ),
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)

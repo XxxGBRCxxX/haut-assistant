@@ -48,6 +48,9 @@ class LibClients(private val ctx: Context) {
     /** 智慧空间（wslib，座位/空间预约） */
     val wslib = WslibApi()
 
+    /** 读者服务（libspace 读者中心，与 OPAC 共用同一套会话 Cookie） */
+    val reader = LibReaderApi(opac.http)
+
     private var loadedFor: Long = Long.MIN_VALUE
 
     /**

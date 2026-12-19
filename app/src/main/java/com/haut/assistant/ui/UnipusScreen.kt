@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +32,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.haut.assistant.campus.UnipusCourseProgress
+import com.haut.assistant.campus.UnipusProgressParse
 import com.haut.assistant.campus.UnipusShelfBook
 import com.haut.assistant.campus.UnipusShelfClass
 import com.haut.assistant.data.prefs.Prefs
@@ -37,6 +41,7 @@ import com.haut.assistant.data.prefs.SecureStore
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.platform.UnipusApi
 import com.haut.assistant.platform.UnipusAuth
+import com.haut.assistant.platform.UnipusProgressApi
 import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdInfoCard
 import com.haut.assistant.ui.common.GdSection
@@ -64,6 +69,11 @@ fun UnipusScreen(vm: RootViewModel) {
     var selected by remember { mutableStateOf(Prefs.unipusTracked(ctx)) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var progressFor by remember { mutableStateOf("") }
+    var progress by remember { mutableStateOf<UnipusCourseProgress?>(null) }
+    var progressBusy by remember { mutableStateOf(false) }
+    var progressMsg by remember { mutableStateOf("") }
+    var expandedUnits by remember { mutableStateOf(setOf<String>()) }
 
     fun loadShelf(silent: Boolean = false) {
         if (busy) return
@@ -120,6 +130,38 @@ fun UnipusScreen(vm: RootViewModel) {
         val next = if (selected.contains(k)) selected - k else selected + k
         selected = next
         Prefs.setUnipusTracked(ctx, next)
+    }
+
+    fun loadProgress(b: UnipusShelfBook) {
+        if (progressBusy) return
+        val inst = b.instance.trim()
+        if (inst.isBlank()) {
+            progressFor = ""
+            progress = null
+            progressMsg = "这本教材没有课程实例 ID，读不到任务点"
+            return
+        }
+        progressFor = inst
+        progressBusy = true
+        progress = null
+        progressMsg = "正在读取课程任务点与进度…"
+        expandedUnits = emptySet()
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { UnipusProgressApi(ctx).load(inst) }
+            when (r) {
+                is NetResult.Ok -> {
+                    progress = r.data
+                    progressMsg = if (r.data.total == 0) "课程树里没有可显示的任务点" else ""
+                }
+                is NetResult.NeedLogin -> {
+                    logged = false
+                    progressMsg = r.hint.ifBlank { "U校园登录态已失效，请重新登录" }
+                }
+                is NetResult.Rejected -> progressMsg = "任务点没读到：" + r.message
+                is NetResult.Failed -> progressMsg = "任务点没读到：" + r.message
+            }
+            progressBusy = false
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -193,7 +235,18 @@ fun UnipusScreen(vm: RootViewModel) {
                     for (b in list) {
                         GdInfoCard {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(b.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        b.name, style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedButton(
+                                        onClick = { loadProgress(b) },
+                                        enabled = !progressBusy && logged
+                                    ) {
+                                        Text(if (progressBusy && progressFor == b.instance) "读取中…" else "学习进度")
+                                    }
+                                }
                                 if (b.classes.isEmpty()) {
                                     Text("这个教材下没有返回班级", style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -215,6 +268,89 @@ fun UnipusScreen(vm: RootViewModel) {
                                                 Text(if (on) "取消追踪" else "追踪")
                                             }
                                         }
+                                    }
+                                }
+                                if (progressFor == b.instance) {
+                                    val pg = progress
+                                    if (pg != null) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            "已学任务 ${pg.done}/${pg.total} · 学习进度 ${pg.percentOneDecimal}%",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        LinearProgressIndicator(
+                                            progress = { if (pg.total <= 0) 0f else pg.done.toFloat() / pg.total },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Text(
+                                            "任务点（点单元展开，只读）",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        for (u in pg.units) {
+                                            val open = expandedUnits.contains(u.id)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        expandedUnits = if (open) expandedUnits - u.id else expandedUnits + u.id
+                                                    }
+                                                    .padding(vertical = 4.dp)
+                                            ) {
+                                                Text(if (open) "▾ " else "▸ ", style = MaterialTheme.typography.bodyMedium)
+                                                Text(
+                                                    u.title, style = MaterialTheme.typography.bodyMedium,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text(
+                                                    "${u.done}/${u.total} · ${u.percent}%",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (open) {
+                                                for (p in u.points) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.Top,
+                                                        modifier = Modifier.padding(start = 18.dp, top = 2.dp, bottom = 2.dp)
+                                                    ) {
+                                                        Text(
+                                                            if (p.done) "✓" else "○",
+                                                            color = if (p.done) MaterialTheme.colorScheme.primary
+                                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            style = MaterialTheme.typography.bodySmall
+                                                        )
+                                                        Spacer(Modifier.height(0.dp))
+                                                        Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                                                            Text(
+                                                                p.title,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = if (p.done) MaterialTheme.colorScheme.onSurface
+                                                                else MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                            val meta = buildList {
+                                                                add(UnipusProgressParse.kindText(p.kind))
+                                                                if (p.durationSeconds > 0) add("学习 ${p.durationSeconds} 秒")
+                                                                add(if (p.done) "已完成" else "未完成")
+                                                            }.joinToString(" · ")
+                                                            Text(
+                                                                meta,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else if (progressMsg.isNotBlank()) {
+                                        Text(
+                                            progressMsg,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                             }

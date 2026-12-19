@@ -76,6 +76,7 @@ import com.haut.assistant.ui.xueshi.XsScreen
 import com.haut.assistant.ui.theme.GdSpace
 import com.haut.assistant.ui.lib.LibDetailScreen
 import com.haut.assistant.ui.lib.LibHomeScreen
+import com.haut.assistant.ui.lib.LibReaderScreen
 
 /**
  * 一个一级 Tab 的静态描述。
@@ -197,7 +198,7 @@ fun Shell(vm: RootViewModel, onThemeChanged: () -> Unit) {
      * 用户 m17354 第 3 项：进了图书馆就把底部主导航收掉，位置让给它自己的子导航；
      * 出来（左上返回上级到顶）再摆回来。**只在返回键那一处用**。
      */
-    val inLib = current == Route.Lib || current is Route.LibDetail
+    val inLib = current == Route.Lib || current is Route.LibDetail || current is Route.LibReader
 
     // 这条五格主栏到底摆不摆。判据全在 mainBarVisible 一处（见那个函数的 KDoc）：
     // 二级页不摆、图书馆那一摊不摆、「更多」页不摆（它自己那条三格子导航栏要出系统栏内边距）。
@@ -714,6 +715,8 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.Takeout -> TakeoutScreen(vm)
         Route.CarrierSms -> CarrierSmsScreen(vm)
         Route.Itest -> ItestScreen(vm)
+        Route.CetScore -> CetScoreScreen(vm)
+        Route.ExamCalendar -> ExamCalendarScreen(vm)
         Route.SearchAgg -> SearchAggScreen(vm)
         Route.InfoCenter -> InfoCenterScreen(vm)
         Route.Weather -> WeatherScreen(vm)
@@ -807,6 +810,7 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.Calendar -> CalendarScreen(vm)
         Route.SchoolApps -> SchoolAppsScreen(vm)
         is Route.LibDetail -> LibDetailScreen(vm, r)
+        is Route.LibReader -> LibReaderScreen(vm, r.key)
         Route.CampusMap -> CampusMapScreen(onBack = { vm.nav.back() })
         // 学号先不在这里预填：水电与教务是两个账号体系，这一页自己记上次用的那个
         // （见 Prefs.wanxiaoSid），用户改过之后也不会被账号切换覆盖。

@@ -51,11 +51,20 @@ class ProfileExtrasTest {
     @Test fun layoutNormalizeMoveVisibleAndHidden() {
         val def = ProfileExtras.defaultOrder
         assertTrue(def.contains("LIB_RES"))
-        val ordered = ProfileExtras.move(def, "DOWNLOAD", -2)
-        assertEquals(def.indexOf("DOWNLOAD") - 2, ordered.indexOf("DOWNLOAD"))
+        val base = ProfileExtras.normalize(def)
+        val ordered = ProfileExtras.move(base, "DOWNLOAD", -2)
+        assertEquals(base.indexOf("DOWNLOAD") - 2, ordered.indexOf("DOWNLOAD"))
         val normalized = ProfileExtras.normalize(listOf("HUYOU", "UNKNOWN", "WATER", "HUYOU"))
-        assertEquals(listOf("HUYOU", "WATER"), normalized.take(2))
+        assertTrue(normalized.indexOf("WATER") < normalized.indexOf("HUYOU"))
         assertEquals(def.size, normalized.size)
+        assertEquals(
+            listOf("XXT", "ITEST", "UNIPUS", "TICE", "BMI", "DOWNLOAD"),
+            ProfileExtras.normalize(def).filter { ProfileExtras.groupOf(it).name == "STUDY" }
+        )
+        val moved = ProfileExtras.move(ProfileExtras.normalize(def), "HUYOU", -1)
+        assertEquals(ProfileExtras.normalize(def).indexOf("HUYOU") - 1, moved.indexOf("HUYOU"))
+        assertTrue(ProfileExtras.groupOf("UNIPUS") == ProfileExtras.groupOf("XXT"))
+        assertTrue(ProfileExtras.groupOf("EXAM") == ProfileExtras.groupOf("FESTIVAL"))
         assertEquals(listOf("HUYOU"), ProfileExtras.visible(normalized, setOf("WATER") + (def - setOf("HUYOU", "WATER")).toSet()))
         assertFalse(ProfileExtras.visible(def, emptySet()).contains("NOT_A_CARD"))
         assertEquals(setOf("WATER"), ProfileExtras.decodeHidden(" WATER,not ").filter { it == "WATER" }.toSet())

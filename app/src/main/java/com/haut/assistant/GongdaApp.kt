@@ -35,5 +35,7 @@ class GongdaApp : Application() {
         // 场地预约的闹钟（2026-12-08）：同上，强停/清理/升级之后 AlarmManager 里的闹钟会没，
         // 而计划表还在。这里同步重排一次（就几条，开销可忽略），排不上的留给界面再排。
         runCatching { com.haut.assistant.reserve.VenueStore.reschedule(this) }
+        // 考证日历的本机提醒（2026-12-19）：同上，每次启动按开启的事件重排一遍
+        runCatching { com.haut.assistant.exam.ExamReminder.sync(this) }
     }
 }

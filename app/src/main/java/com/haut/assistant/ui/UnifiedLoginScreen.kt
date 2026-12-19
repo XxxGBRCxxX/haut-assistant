@@ -85,7 +85,7 @@ private fun whyOf(r: NetResult<*>): String = when (r) {
  * 「没等到结果」，就会白等到 20 秒。这里改用挂起回调：成功、密码错、网络错、超时各是一条
  * 明确的路径，而且不再占用主线程空转。
  */
-private suspend fun awaitJwLogin(vm: RootViewModel, studentNo: String, password: String): Pair<Boolean, String> =
+internal suspend fun awaitJwLogin(vm: RootViewModel, studentNo: String, password: String): Pair<Boolean, String> =
     withTimeoutOrNull(60_000L) {
         suspendCancellableCoroutine { cont ->
             vm.login(studentNo.trim(), password) { ok, why ->
@@ -364,8 +364,9 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                         try {
                             val no = studentNo.trim()
                             val ph = phone.trim()
+                            val xxtUser = ph.ifBlank { no }
 
-                            // ① 先把填了的东西存起来（各平台自己的页面会用到）
+                            // 先把填了的东西存起来（各平台自己的页面会用到）
                             if (remember) {
                                 withContext(Dispatchers.IO) {
                                     runCatching {
@@ -374,10 +375,7 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                             if (jwPwd.isNotBlank()) SecureStore.putPassword(ctx, no, jwPwd)
                                             if (libPwd.isNotBlank()) SecureStore.putPassword(ctx, no + ".lib", libPwd)
                                             if (wsPwd.isNotBlank()) SecureStore.putPassword(ctx, no + ".ws", wsPwd)
-                                            if (aiPwd.isNotBlank()) {
-                                                // 独立一格，不覆盖教务密码
-                                                SecureStore.putPassword(ctx, no + ".ai", aiPwd)
-                                            }
+                                            if (aiPwd.isNotBlank()) SecureStore.putPassword(ctx, no + ".ai", aiPwd)
                                         }
                                         if (ph.isNotBlank()) {
                                             Prefs.setLoginPhone(ctx, ph)
@@ -390,247 +388,20 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                 }
                             }
 
-                            // ② 教务（要学号 + 密码）
-                            if (no.isBlank() || jwPwd.isBlank()) {
-                                say("教务：没填学号或密码，跳过。")
-                            } else {
-                                say("教务：正在登录…")
-                                val (ok, why) = awaitJwLogin(vm, no, jwPwd)
-                                say(if (ok) "教务：✅ 登录成功。" else "教务：❌ 没成功 —— " + why)
-                            }
-
-                            // ③ 学习通（要手机号/学号 + 密码），成功后把账号记进学习通账号表
-                            if (xxtPwd.isBlank() || xxtUser.isBlank()) {
-                                say("学习通：没填账号或密码，跳过。")
-                            } else {
-                                say("学习通：正在登录…")
-                                val r = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val api = XxtApi()
-                                        val lr = api.login(xxtUser, xxtPwd)
-                                        if (lr is NetResult.Ok) {
-                                            val now = System.currentTimeMillis()
-                                            XxtAccountStore.saveSession(
-                                                ctx, xxtUser,
-                                                com.haut.assistant.net.api.XxtSession.Saved(
-                                                    header = api.cookieHeader(),
-                                                    uid = lr.data.uid,
-                                                    fid = lr.data.fid,
-                                                    savedAt = now
-                                                )
-                                            )
-                                            XxtAccountStore.upsert(
-                                                ctx,
-                                                XxtAccount.Entry(
-                                                    uname = xxtUser,
-                                                    uid = lr.data.uid,
-                                                    fid = lr.data.fid,
-                                                    loginAt = now
-                                                )
-                                            )
-                                            ""
-                                        } else whyOf(lr)
-                                    }.getOrElse { it.message ?: "出错" }
-                                }
-                                say(if (r.isEmpty()) "学习通：✅ 登录成功。" else "学习通：❌ 没成功 —— " + r)
-                            }
-
-                            // ④ 闪动（要手机号 + 密码）
-                            if (ph.isBlank() || sdPwd.isBlank()) {
-                                say("闪动：没填手机号或密码，跳过。")
-                            } else {
-                                say("闪动：正在登录…")
-                                val r = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val dev = com.haut.assistant.run.DeviceId.current(ctx)
-                                        val api = com.haut.assistant.run.SdApi(deviceId = dev)
-                                        val res = com.haut.assistant.run.SdAutoLogin.run(api, ph, sdPwd)
-                                        if (res is com.haut.assistant.net.NetResult.Ok) {
-                                            Prefs.setShandongToken(ctx, res.data.token)
-                                            Prefs.setShandongSatoken(ctx, res.data.satoken)
-                                            Prefs.setShandongMobile(ctx, ph)
-                                            Prefs.setShandongDeviceId(ctx, dev)
-                                            Prefs.setShandongDeviceBook(
-                                                ctx,
-                                                com.haut.assistant.run.DeviceBook.put(
-                                                    Prefs.shandongDeviceBook(ctx), ph, dev
-                                                )
-                                            )
-                                            ""
-                                        } else whyOf(res)
-                                    }.getOrElse { it.message ?: "出错" }
-                                }
-                                say(if (r.isEmpty()) "闪动：✅ 登录成功。" else "闪动：❌ 没成功 —— " + r)
-                            }
-
-                            // ⑤ 胖乖（只认短信码）
-                            if (ph.isBlank() || pgCode.isBlank()) {
-                                say("胖乖：没填手机号或验证码，跳过。")
-                            } else {
-                                say("胖乖：正在登录…")
-                                val r = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val api = com.haut.assistant.net.api.PangguaiApi()
-                                        whyOf(api.loginByCode(ph, pgCode))
-                                    }.getOrElse { it.message ?: "出错" }
-                                }
-                                say(if (r.isEmpty()) "胖乖：✅ 登录成功。" else "胖乖：❌ 没成功 —— " + r)
-                            }
-
-                            // ⑥ 图书馆 + 智慧空间（两套密码各自独立；留空的那一份才回退到另一份）
-                            if (no.isBlank() || (libPwd.isBlank() && wsPwd.isBlank())) {
-                                say("图书馆 / 智慧空间：没填学号或密码，跳过。")
-                            } else {
-                                say("图书馆 / 智慧空间：正在登录…")
-                                val out = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        com.haut.assistant.lib.LibAutoLogin.run(
-                                            vm.lib, vm.ui.accountId, no,
-                                            libPwd.ifBlank { wsPwd },
-                                            wsPwd.ifBlank { libPwd }
-                                        )
-                                    }.getOrNull()
-                                }
-                                if (out == null) {
-                                    say("图书馆 / 智慧空间：调用出错")
-                                } else {
-                                    say("图书馆：" + libOpacLine(out.opac))
-                                    val ws = out.wslib
-                                    say(
-                                        "智慧空间：" + when (ws) {
-                                            null -> "没跑"
-                                            is NetResult.Ok -> "✅ 登录成功"
-                                            is NetResult.NeedLogin -> "❌ 没登上 —— " + ws.hint
-                                            else -> "❌ 没登上 —— " + whyOf(ws)
-                                        }
-                                    )
-                                }
-                            }
-
-                            // ⑦ ITEST（手机号 + 密码，统一认证换票后读一次概览）
-                            if (ph.isBlank() || itestPwd.isBlank()) {
-                                say("ITEST：没填手机号或密码，跳过。")
-                            } else {
-                                say("ITEST：正在登录…")
-                                val r = withContext(Dispatchers.IO) {
-                                    runCatching { itestApi.login(ph, itestPwd) }
-                                        .getOrElse { NetResult.Failed(it.message ?: "出错") }
-                                }
-                                if (r is NetResult.Ok) {
-                                    val todo = r.data.examTodo
-                                    say("ITEST：✅ 登录成功" + (if (todo != null) "（待考 " + todo + " 场）" else "（已读到概览）"))
-                                } else {
-                                    say("ITEST：❌ 没成功 —— " + whyOf(r))
-                                }
-                            }
-
-                            // ⑧ 完美校园（手机号 + 独立密码；不拿教务密码顶替）
-                            if (ph.isBlank() || (wanxiaoPwd.isBlank() && wanxiaoCode.isBlank())) {
-                                say("完美校园：没填手机号，或没填密码/验证码，跳过。")
-                            } else {
-                                val bySms = wanxiaoCode.isNotBlank()
-                                say(if (bySms) "完美校园：正在用验证码登录（新设备验证）…" else "完美校园：正在用密码登录（会挤掉官方 App 的会话）…")
-                                val r = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        if (bySms) {
-                                            val sms = com.haut.assistant.utilities.WanxiaoLogin.loginBySms(ph, wanxiaoCode)
-                                            when (sms) {
-                                                is NetResult.Ok -> NetResult.ok(com.haut.assistant.utilities.WanxiaoLogin.Session(sms.data))
-                                                else -> sms.castFailure()
-                                            }
-                                        } else {
-                                            com.haut.assistant.utilities.WanxiaoLogin.loginSession(ph, wanxiaoPwd)
-                                        }
-                                    }.getOrElse { NetResult.Failed(it.message ?: "出错") }
-                                }
-                                if (r is NetResult.Ok) {
-                                    Prefs.setWanxiaoToken(ctx, r.data.token)
-                                    Prefs.setWanxiaoPhone(ctx, ph)
-                                    Prefs.setWanxiaoIdentity(ctx, r.data.outid, r.data.openid)
-                                    say("完美校园：✅ 登录成功（可在宿舍水电页直接请求账单并缴费）")
-                                } else {
-                                    val why = whyOf(r)
-                                    val hint = if (!bySms && why.contains("验证码")) " —— 这是新设备验证，请点上方「发送验证码」后填验证码再来。" else ""
-                                    say("完美校园：❌ 没成功 —— " + why + hint)
-                                }
-                            }
-
-                            // ⑧b U校园（手机号/学号 + 独立密码，原生 USSO 登录）
-                            val upUser = ph.ifBlank { no }
-                            if (upUser.isBlank() || unipusPwd.isBlank()) {
-                                say("U校园：没填手机号/学号或密码，跳过。")
-                            } else {
-                                say("U校园：正在登录（USSO 原生密码登录）…")
-                                val r = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        com.haut.assistant.platform.UnipusAuth.login(ctx, upUser, unipusPwd)
-                                    }.getOrElse { NetResult.Failed(it.message ?: "出错") }
-                                }
-                                if (r is NetResult.Ok) {
-                                    if (remember) {
-                                        runCatching { SecureStore.putPassword(ctx, upUser + ".unipus", unipusPwd) }
-                                    }
-                                    say("U校园：✅ 登录成功（" + r.data.nickname + "），可在课程页选课")
-                                } else {
-                                    say("U校园：❌ 没成功 —— " + whyOf(r))
-                                }
-                            }
-
-                            // ⑨ 工大 AI：单独用自己那份密码登（不再借用教务的票）
-                            if (aiPwd.isBlank()) {
-                                say("工大 AI：没填密码，跳过。")
-                            } else {
-                                say("工大 AI：正在单独登录…")
-                                val r = withContext(Dispatchers.IO) {
-                                    com.haut.assistant.ai.AiLogin.login(no, aiPwd)
-                                }
-                                if (r.ok) {
-                                    Prefs.setAiConsoleToken(ctx, r.consoleToken)
-                                    Prefs.setAiWebToken(ctx, r.token)
-                                    if (r.appCode.isNotBlank()) Prefs.setAiAppCode(ctx, r.appCode)
-                                    if (remember && no.isNotBlank()) {
-                                        withContext(Dispatchers.IO) {
-                                            runCatching {
-                                                SecureStore.putPassword(ctx, no + ".ai", aiPwd)
-                                            }
-                                        }
-                                    }
-                                    say("工大 AI：✅ 登录成功（Web 票 " + r.token.length + " 字）")
-                                } else {
-                                    say("工大 AI：❌ 没成功 —— " + r.why)
-                                }
-                            }
-
-                            // ⑩ 登录完逐项对账：能打真实接口的就打，没协议的只说本机状态
-                            say("—— 检测登录状态 ——")
-                            say("教务：" + (if (vm.ui.loggedIn) "✅ 已登录" else "❌ 未登录（拉一次课表就会确认）"))
-                            say("学习通：" + (if (runCatching { xxtUser.isNotBlank() && XxtAccountStore.session(ctx, xxtUser) != null }.getOrDefault(false)) "✅ 会话还在" else "❌ 没有可用会话"))
-                            say("闪动：" + (if (Prefs.shandongToken(ctx).isNotBlank()) "✅ 已有令牌" else "❌ 没有令牌"))
-                            say("图书馆：" + (if (runCatching { vm.lib.hasWebVpnTicket() }.getOrDefault(false)) "✅ 有票据" else "❌ 没有票据"))
-                            say("智慧空间：" + (if (runCatching { vm.lib.wslib.isLoggedIn() }.getOrDefault(false)) "✅ 有令牌" else "❌ 没有令牌"))
-                            val itestNow = withContext(Dispatchers.IO) {
-                                runCatching { itestApi.summary() }
-                                    .getOrElse { NetResult.Failed(it.message ?: "出错") }
-                            }
-                            say(
-                                "ITEST：" + when (itestNow) {
-                                    is NetResult.Ok -> "✅ 在线（" + (itestNow.data.examTodo?.let { "待考 " + it + " 场" } ?: "已读到概览") + "）"
-                                    is NetResult.NeedLogin -> "❌ " + itestNow.hint
-                                    else -> "⚠️ 这次没问到 —— " + whyOf(itestNow)
-                                }
+                            lines = listOf("正在并发登录各平台…")
+                            val out = UnifiedLoginRunner.run(
+                                ctx, vm,
+                                UnifiedLoginRunner.Input(
+                                    no = no, ph = ph, jwPwd = jwPwd, xxtPwd = xxtPwd,
+                                    sdPwd = sdPwd, pgCode = pgCode, libPwd = libPwd,
+                                    wsPwd = wsPwd, itestPwd = itestPwd,
+                                    wanxiaoPwd = wanxiaoPwd, wanxiaoCode = wanxiaoCode,
+                                    unipusPwd = unipusPwd, aiPwd = aiPwd,
+                                    remember = remember, xxtUser = xxtUser
+                                ),
+                                itestApi
                             )
-                            say("完美校园：" + (if (Prefs.wanxiaoToken(ctx).isNotBlank()) "✅ 有令牌" else "❌ 没有令牌"))
-                            val aiWeb = Prefs.aiWebToken(ctx)
-                            val aiConsole = Prefs.aiConsoleToken(ctx)
-                            val code = withContext(Dispatchers.IO) { com.haut.assistant.ai.AiChat.ping(aiWeb, aiConsole) }
-                            say(
-                                "工大 AI：" + when (code) {
-                                    200 -> "✅ 票有效（profile 200）"
-                                    401 -> "❌ 票无效（profile 401）"
-                                    -1 -> "❌ 还没有票"
-                                    else -> "⚠️ 探针回 " + code
-                                }
-                            )
+                            lines = out
                         } finally {
                             busy = false
                         }
@@ -642,7 +413,7 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                     CircularProgressIndicator(Modifier.width(18.dp).height(18.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(if (busy) "正在一个个登…" else "一键登录")
+                Text(if (busy) "正在并发登录…" else "一键登录")
             }
 
             if (lines.isNotEmpty()) {

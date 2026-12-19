@@ -516,6 +516,7 @@
             android:value="82" />
 
         <receiver android:name=".notify.PickupNotifyAction" android:exported="false" />
+        <receiver android:name=".exam.ExamReminderReceiver" android:exported="false" />
     </application>
 
 </manifest>

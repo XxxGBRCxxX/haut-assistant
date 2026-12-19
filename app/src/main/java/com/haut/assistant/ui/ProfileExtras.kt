@@ -40,6 +40,15 @@ internal enum class InfoKind(val cardTitle: String) {
     }
 }
 
+/** 我的页卡片分组（相似卡片放在一起）。 */
+internal enum class InfoGroup(val label: String) {
+    STUDY("学习"),
+    SCHEDULE("日程"),
+    CAMPUS("校园"),
+    LIFE("生活"),
+    OTHER("其它")
+}
+
 /** 节日/节气的本机算法结果。 */
 data class FestivalTerm(val name: String, val date: LocalDate, val kind: String)
 
@@ -60,11 +69,29 @@ object ProfileExtras {
 
     fun labelOf(key: String): String = InfoKind.of(key)?.cardTitle ?: key
 
-    fun normalize(raw: List<String>): List<String> {
-        val out = raw.filter { InfoKind.of(it) != null }.distinct().toMutableList()
-        for (k in defaultOrder) if (k !in out) out += k
-        return out
+    internal fun groupOf(key: String): InfoGroup = when (InfoKind.of(key)) {
+        InfoKind.XXT, InfoKind.ITEST, InfoKind.UNIPUS, InfoKind.TICE,
+        InfoKind.BMI, InfoKind.DOWNLOAD -> InfoGroup.STUDY
+        InfoKind.TODAY, InfoKind.NEXT, InfoKind.EXAM, InfoKind.FESTIVAL,
+        InfoKind.CALENDAR, InfoKind.LEAVE, InfoKind.VENUE -> InfoGroup.SCHEDULE
+        InfoKind.WATER, InfoKind.NET, InfoKind.LIB_RES, InfoKind.LIB_LOAN,
+        InfoKind.WJCF -> InfoGroup.CAMPUS
+        InfoKind.WEATHER, InfoKind.EXPRESS, InfoKind.TAKEOUT, InfoKind.PANG,
+        InfoKind.HUYOU -> InfoGroup.LIFE
+        null -> InfoGroup.OTHER
     }
+
+    /** 补齐缺失卡片，然后把相似卡片归到同一组；组内保留用户调整过的先后顺序。 */
+    fun normalize(raw: List<String>): List<String> {
+        val present = raw.filter { InfoKind.of(it) != null }.distinct()
+        val full = present + defaultOrder.filter { it !in present }
+        val index = full.withIndex().associate { it.value to it.index }
+        return full.sortedWith(compareBy({ groupOf(it).ordinal }, { index[it] ?: 0 }))
+    }
+
+    internal fun groupOrder(order: List<String>): List<Pair<InfoGroup, List<String>>> =
+        InfoGroup.entries.map { g -> g to normalize(order).filter { groupOf(it) == g } }
+            .filter { it.second.isNotEmpty() }
 
     fun loadOrder(ctx: Context): List<String> {
         val raw = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY_ORDER, "").orEmpty()
@@ -92,13 +119,16 @@ object ProfileExtras {
 
     fun move(order: List<String>, key: String, delta: Int): List<String> {
         val list = normalize(order).toMutableList()
-        val i = list.indexOf(key)
-        if (i < 0) return list
-        val j = (i + delta).coerceIn(0, list.lastIndex)
-        if (i == j) return list
+        val same = list.withIndex().filter { groupOf(it.value) == groupOf(key) }.map { it.index }
+        val pos = same.indexOf(list.indexOf(key))
+        if (pos < 0) return list
+        val targetPos = (pos + delta).coerceIn(0, same.lastIndex)
+        if (targetPos == pos) return list
+        val i = same[pos]
+        val j = same[targetPos]
         val item = list.removeAt(i)
         list.add(j, item)
-        return list
+        return normalize(list)
     }
 
     // ------------------------------------------------------------------ 节日 / 节气

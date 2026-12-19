@@ -173,6 +173,9 @@ sealed interface Route {
      */
     data class WebEmbed(val key: String) : Route
 
+    /** 图书馆读者服务原生协议页（key 对应 XgxtPages.LIB_LIST 里的那一页） */
+    data class LibReader(val key: String) : Route
+
     /** 场地预约（2026-12-08）：到点提醒的计划页。入口在「更多 → 生活」。 */
     data object Reserve : Route
 
@@ -352,6 +355,12 @@ sealed interface Route {
 
     /** iTEST 只读仪表盘：原生登录、考试待办汇总，不代做、不提交。 */
     data object Itest : Route
+
+    /** 四六级成绩查询（NEEA 官方当次接口，2026-12-19）。 */
+    data object CetScore : Route
+
+    /** 考证日历：参考节点、自定义日期与本机提醒（2026-12-19）。 */
+    data object ExamCalendar : Route
 
     data object Huyou : Route
 

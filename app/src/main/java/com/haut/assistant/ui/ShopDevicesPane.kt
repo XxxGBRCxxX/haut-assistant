@@ -111,42 +111,10 @@ fun ShopDevicesPane(
 
     val totalFree = filtered.count { it.free }
 
-    // 盯单台机器（2026-12-14）：记下名字，从「使用中」变「空闲」时发一条消息。
-    // 只在进程活着时有效 —— 真正的后台盯守要协议，这里不假装有。
-    val wasFree = remember { mutableMapOf<String, Boolean>() }
-
-    // 「设备空出来了」提醒（2026-12-08）：只在进程活着时有基线，见 PangAlerts 的说明。
-    // 用全部设备（不是当前筛选/分页后的那一屏）算，翻页、切分类都不会误报。
-    val allDevices = remember(groups) { groups.values.flatten() }
-    val allFree = remember(groups) { allDevices.count { it.free } }
+    // 预约：只用 FreeWatch 记录设备，并打开官方客户端/H5 的预约入口。
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var watching by remember { mutableStateOf(WatchDesk.names(ctx)) }
-    androidx.compose.runtime.LaunchedEffect(groups) {
-        runCatching {
-            com.haut.assistant.notify.PangAlerts.onDevices(
-                ctx, shopName, allFree, allDevices.size
-            )
-        }
-    }
-
-    androidx.compose.runtime.LaunchedEffect(groups) {
-        runCatching {
-            for (d in allDevices) {
-                val key = WatchDesk.key(shopName, d.name)
-                val before = wasFree[key]
-                wasFree[key] = d.free
-                if (before == false && d.free && WatchDesk.names(ctx).contains(key)) {
-                    com.haut.assistant.notify.MessageStore.post(
-                        ctx,
-                        com.haut.assistant.notify.MessageFeed.Kind.UTILITY,
-                        "洗衣机空了",
-                        "${d.name} 刚空出来，去胖乖里约。",
-                        "pangguai"
-                    )
-                }
-            }
-        }
-    }
+    var reserveNote by remember { mutableStateOf<String?>(null) }
+    var watchId by remember { mutableStateOf(com.haut.assistant.pangguai.FreeWatch.machineId(ctx)) }
 
     Column(Modifier.fillMaxWidth()) {
         // ── 头部 ──
@@ -166,6 +134,15 @@ fun ShopDevicesPane(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        reserveNote?.let { line ->
+            Text(
+                line,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
         }
 
         Spacer(Modifier.height(10.dp))
@@ -253,24 +230,16 @@ fun ShopDevicesPane(
                             color = col,
                             maxLines = 1
                         )
-                        if (!d.free) {
-                            val key = WatchDesk.key(shopName, d.name)
+                        if (!d.free && d.reservable) {
                             TextButton(
                                 onClick = {
-                                    WatchDesk.toggle(ctx, key)
-                                    watching = WatchDesk.names(ctx)
-                                    com.haut.assistant.notify.MessageStore.post(
-                                        ctx,
-                                        com.haut.assistant.notify.MessageFeed.Kind.SYSTEM,
-                                        if (watching.contains(key)) "已盯上这台" else "不再盯这台",
-                                        d.name,
-                                        "pangguai"
-                                    )
+                                    reserveNote = openPangguaiReservation(ctx, d)
+                                    watchId = com.haut.assistant.pangguai.FreeWatch.machineId(ctx)
                                 },
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
                             ) {
                                 Text(
-                                    if (watching.contains(key)) "已预约" else "预约",
+                                    if (watchId.isNotBlank() && watchId == d.id) "查看预约" else "预约",
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }
@@ -319,6 +288,8 @@ data class TabDevice(
     val name: String,
     val state: String,
     val free: Boolean,
+    val id: String = "",
+    val reservable: Boolean = false,
 )
 
 /**

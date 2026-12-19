@@ -235,7 +235,7 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         "在线学习" to listOf(
             Entry(Icons.Filled.MenuBook, "打开 iTEST 网页", "直接跳到 iTEST 官方网页，登录后可查考试") { openAppOrWeb(ctx, "cn.unipus.itest", "https://itestcloud.unipus.cn") },
             Entry(Icons.Filled.School, "iTEST 学习", "原生登录，只读考试待办与练习概览") { nav.push(Route.Itest) },
-            Entry(Icons.Filled.School, "U校园课程追踪", "登录后只读课程列表，选择要显示在个人页的课程") { nav.push(Route.Unipus) }
+            Entry(Icons.Filled.School, "U校园课程追踪", "登录后查看课程列表、任务点与学习进度，可选择追踪课程") { nav.push(Route.Unipus) }
         ),
         "中国大学 MOOC" to listOf(
             Entry(Icons.Filled.MenuBook, "课程搜索", "输入关键词，在官方页面查课程") { nav.push(Route.Mooc) },
@@ -256,6 +256,12 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             },
             Entry(Icons.Filled.MenuBook, "刷题宝典", StudyLinks.TIKU_NOTE) {
                 nav.push(Route.Tiku)
+            },
+            Entry(Icons.Filled.DateRange, "考证日历", "普通话、计算机等级、教资、考研、会计与省级以上竞赛节点；可添加自定义日期并开本机提醒") {
+                nav.push(Route.ExamCalendar)
+            },
+            Entry(Icons.Filled.School, "四六级成绩查询", "NEEA 官方当次查询，显示当前开放阶段、官方原因与成绩") {
+                nav.push(Route.CetScore)
             }
         ),
         "第二课堂" to listOf(
