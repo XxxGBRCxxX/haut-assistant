@@ -104,10 +104,10 @@ fun TakeoutScreen(vm: RootViewModel) {
         scanning = true
         msg = ""
         scope.launch {
-            val r = withContext(Dispatchers.IO) { SmsScanner.scan(ctx) }
+            val r = withContext(Dispatchers.IO) { SmsScanner.scan(ctx, mode = SmsScanner.Mode.TAKEOUT) }
             orders = TakeoutStore.load(ctx)
             msg = if (r.error.isNotBlank()) r.error
-            else "扫了 ${r.scanned} 条短信，识别到 ${r.matched} 条取件码 / 快递 / 外卖信息。"
+            else "扫了 ${r.scanned} 条短信，识别到 ${r.matched} 条外卖配送信息。"
             scanning = false
         }
     }

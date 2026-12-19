@@ -29,8 +29,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.haut.assistant.data.HourlyCache
 import com.haut.assistant.net.NetResult
+import com.haut.assistant.xxt.XxtCacheCodec
+import org.json.JSONObject
 import com.haut.assistant.net.api.XxtApi
+import com.haut.assistant.net.api.XxtSignApi
+import com.haut.assistant.xxt.XxtSignActivities
+import org.json.JSONArray
 import com.haut.assistant.ui.common.GdError
 import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.xxt.XxtAccountStore
@@ -41,8 +47,32 @@ import kotlinx.coroutines.withContext
 private data class XxtCourseLoaded(
     val works: NetResult<List<XxtWorkText.Task>>,
     val exams: NetResult<List<XxtWorkText.Task>>,
-    val points: NetResult<XxtWorkText.PointScan>
-)
+    val points: NetResult<XxtWorkText.PointScan>,
+    val signs: NetResult<List<XxtSignActivities.Act>>
+) {
+    fun withSigns(v: NetResult<List<XxtSignActivities.Act>>) = copy(signs = v)
+}
+
+private fun encodeSigns(list: List<XxtSignActivities.Act>): JSONArray {
+    val a = JSONArray()
+    for (x in list) a.put(JSONObject().put("id", x.id).put("title", x.title)
+        .put("status", x.status).put("startMs", x.startMs).put("type", x.type)
+        .put("typeLabel", x.typeLabel))
+    return a
+}
+
+private fun decodeSigns(arr: JSONArray?): List<XxtSignActivities.Act> {
+    if (arr == null) return emptyList()
+    val out = ArrayList<XxtSignActivities.Act>()
+    for (i in 0 until arr.length()) {
+        val o = arr.optJSONObject(i) ?: continue
+        val id = o.optString("id")
+        if (id.isBlank()) continue
+        out.add(XxtSignActivities.Act(id, o.optString("title"), o.optString("status"),
+            o.optLong("startMs", 0L), o.optInt("type", 0), o.optString("typeLabel")))
+    }
+    return out
+}
 
 /** 单门课程详情：只读该课程的作业、考试与任务点，不扫描其他课程。 */
 @Composable
@@ -55,30 +85,72 @@ fun XxtCourseDetailScreen(course: XxtApi.Course, onBack: () -> Unit, onLogin: ()
     var needLogin by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf<XxtCourseLoaded?>(null) }
     var tab by remember { mutableIntStateOf(0) }
+    var cacheAt by remember { mutableStateOf(0L) }
 
     LaunchedEffect(round) {
         busy = true
         error = ""
         needLogin = false
-        val result = withContext(Dispatchers.IO) {
+        val force = round > 0
+        val out: Pair<NetResult<XxtCourseLoaded>, Long> = withContext(Dispatchers.IO) {
             val uname = runCatching { XxtAccountStore.list(ctx).firstOrNull()?.uname.orEmpty() }.getOrDefault("")
-            if (uname.isBlank()) return@withContext NetResult.NeedLogin("还没有保存过学习通账号，先去「更多 → 学习通」登录一次")
+            if (uname.isBlank()) return@withContext NetResult.NeedLogin("还没有保存过学习通账号，先去「更多 → 学习通」登录一次") to 0L
+            val key = XxtCacheCodec.detailKey(uname, course.courseId, course.classId)
+            if (!force) {
+                val cached = HourlyCache.read(ctx, key)
+                if (cached != null && cached.fresh) {
+                    val root = runCatching { JSONObject(cached.text) }.getOrNull()
+                    val w = XxtCacheCodec.decodeTasks(root?.optJSONArray("works"))
+                    val e = XxtCacheCodec.decodeTasks(root?.optJSONArray("exams"))
+                    val t = XxtCacheCodec.decodePointScan(root?.optJSONObject("points"))
+                    if (w != null && e != null && t != null) {
+                        val sg = root?.optJSONArray("signs")?.let { decodeSigns(it) }
+                            ?: return@withContext NetResult.ok(XxtCourseLoaded(NetResult.ok(w), NetResult.ok(e), NetResult.ok(t), NetResult.ok(emptyList()))) to cached.at
+                        return@withContext NetResult.ok(XxtCourseLoaded(NetResult.ok(w), NetResult.ok(e), NetResult.ok(t), NetResult.ok(sg))) to cached.at
+                    }
+                }
+            }
             val session = runCatching { XxtAccountStore.session(ctx, uname) }.getOrNull()
-                ?: return@withContext NetResult.NeedLogin("这台设备上没有 $uname 的会话，重新登录一次")
+                ?: return@withContext NetResult.NeedLogin("这台设备上没有 $uname 的会话，重新登录一次") to 0L
             val api = XxtApi()
             api.restore(session.header)
             val p = api.courseParams(course.courseId, course.classId, course.cpi)
-                ?: return@withContext NetResult.Failed("课程主页没打开，拿不到这门课的作业/考试参数")
+                ?: return@withContext NetResult.Failed("课程主页没打开，拿不到这门课的作业/考试参数") to 0L
             val w = api.workTasks(course.courseId, course.classId, p)
             val e = api.examTasks(course.courseId, course.classId, p)
             val t = api.taskPoints(course.courseId, course.classId, p)
-            NetResult.ok(XxtCourseLoaded(w, e, t))
+            val pf = api.profile()
+            val sg: NetResult<List<XxtSignActivities.Act>> = if (pf.uid.isBlank()) {
+                NetResult.NeedLogin("会话里没有 uid，无法拉签到任务，请重新登录")
+            } else {
+                val sid = XxtSignApi(cookie = api.cookieHeader(), uid = pf.uid, fid = pf.fid.ifBlank { "0" })
+                when (val sr = sid.activeList(course.courseId, course.classId)) {
+                    is NetResult.Ok -> NetResult.ok(XxtSignActivities.parse(sr.data))
+                    is NetResult.NeedLogin -> NetResult.NeedLogin(sr.hint)
+                    is NetResult.Rejected -> NetResult.Rejected(sr.code, sr.message)
+                    is NetResult.Failed -> NetResult.Failed(sr.message, sr.cause)
+                }
+            }
+            if (w is NetResult.Ok && e is NetResult.Ok && t is NetResult.Ok) {
+                runCatching {
+                    val root = JSONObject()
+                        .put("works", XxtCacheCodec.encodeTasks(w.data))
+                        .put("exams", XxtCacheCodec.encodeTasks(e.data))
+                        .put("points", XxtCacheCodec.encodePointScan(t.data))
+                        .put("signs", if (sg is NetResult.Ok) encodeSigns(sg.data) else JSONArray())
+                    HourlyCache.write(ctx, key, root.toString())
+                }
+            }
+            NetResult.ok(XxtCourseLoaded(w, e, t, sg)) to System.currentTimeMillis()
         }
+        val result = out.first
+        cacheAt = out.second
         when (result) {
             is NetResult.Ok -> {
                 val d = result.data
                 loaded = d
-                needLogin = d.works is NetResult.NeedLogin || d.exams is NetResult.NeedLogin || d.points is NetResult.NeedLogin
+                needLogin = d.works is NetResult.NeedLogin || d.exams is NetResult.NeedLogin ||
+                    d.points is NetResult.NeedLogin || d.signs is NetResult.NeedLogin
             }
             is NetResult.NeedLogin -> { needLogin = true; error = result.hint }
             is NetResult.Rejected -> error = result.message
@@ -94,14 +166,14 @@ fun XxtCourseDetailScreen(course: XxtApi.Course, onBack: () -> Unit, onLogin: ()
                     verticalArrangement = Arrangement.Center) {
                     CircularProgressIndicator()
                     Spacer(Modifier.height(12.dp))
-                    Text("正在单独读取这门课的作业、考试与任务点…", style = MaterialTheme.typography.bodyMedium)
+                    Text("正在单独读取这门课的作业、考试、任务点与签到…", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(6.dp))
                     Text("只请求这一门课，不会扫描其他课程。", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 error.isNotBlank() -> GdError(
                     message = error,
-                    retry = if (!needLogin) ({ round++ } as () -> Unit) else null,
+                    retry = if (!needLogin) { { round++ } } else null,
                     actionLabel = if (needLogin) "去登录" else null,
                     onAction = if (needLogin) onLogin else null
                 )
@@ -110,6 +182,16 @@ fun XxtCourseDetailScreen(course: XxtApi.Course, onBack: () -> Unit, onLogin: ()
                         fontWeight = FontWeight.SemiBold)
                     if (course.teacher.isNotBlank()) Text(course.teacher, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (cacheAt > 0) "1 小时缓存 · 更新于 " + HourlyCache.timeText(cacheAt) else "尚未更新",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(onClick = { round++ }) { Text("刷新本课程") }
+                    }
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = {
                         uri.openUri("https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/studentcourse" +
@@ -121,12 +203,14 @@ fun XxtCourseDetailScreen(course: XxtApi.Course, onBack: () -> Unit, onLogin: ()
                         FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("作业") })
                         FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("考试") })
                         FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text("任务点") })
+                        FilterChip(selected = tab == 3, onClick = { tab = 3 }, label = { Text("签到") })
                     }
                     Spacer(Modifier.height(8.dp))
                     when (tab) {
                         0 -> XxtTaskBlock("作业", loaded?.works)
                         1 -> XxtTaskBlock("考试", loaded?.exams)
-                        else -> XxtPointBlock(loaded?.points)
+                        2 -> XxtPointBlock(loaded?.points)
+                        else -> XxtSignBlock(loaded?.signs)
                     }
                     Spacer(Modifier.height(24.dp))
                 }
@@ -180,6 +264,35 @@ private fun XxtPointBlock(res: NetResult<XxtWorkText.PointScan>?) {
                         Text("${p.chapter} · ${p.kind} · " + when (p.passed) {
                             true -> "已完成"; false -> "未完成"; null -> "状态未知"
                         }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        is NetResult.NeedLogin -> Text(res.hint, color = MaterialTheme.colorScheme.error)
+        is NetResult.Rejected -> Text(res.message, color = MaterialTheme.colorScheme.error)
+        is NetResult.Failed -> Text(res.message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun XxtSignBlock(res: NetResult<List<XxtSignActivities.Act>>?) {
+    when (res) {
+        null -> Text("还没读取签到任务。", style = MaterialTheme.typography.bodySmall)
+        is NetResult.Ok -> {
+            val list = res.data
+            Text(XxtSignActivities.summary(list), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            for (x in list) {
+                androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(x.title, style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(4.dp))
+                        Text((if (x.startMs > 0L) com.haut.assistant.xxt.XxtSignList.timeText(x.startMs) + " · " else "") +
+                            x.typeLabel + (if (x.status.isNotBlank()) " · 状态 ${x.status}" else ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("活动 ID：${x.id}", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

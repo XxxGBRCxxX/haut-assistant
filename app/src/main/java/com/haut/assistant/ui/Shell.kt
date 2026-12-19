@@ -712,6 +712,7 @@ private fun ScreenHostInner(vm: RootViewModel, onThemeChanged: () -> Unit, route
         Route.PickupIdentity -> PickupIdentityScreen(vm)
         Route.Express -> ExpressScreen(vm)
         Route.Takeout -> TakeoutScreen(vm)
+        Route.CarrierSms -> CarrierSmsScreen(vm)
         Route.Itest -> ItestScreen(vm)
         Route.SearchAgg -> SearchAggScreen(vm)
         Route.InfoCenter -> InfoCenterScreen(vm)

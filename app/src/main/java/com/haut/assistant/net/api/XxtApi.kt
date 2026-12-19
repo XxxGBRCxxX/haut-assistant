@@ -72,6 +72,13 @@ class XxtApi {
      */
     fun profileName(): String = jar.value("uf")
 
+    /** 从已恢复的 Cookie 取签到用的 uid/fid（页面单独刷新签到时用）。 */
+    fun profile(): Profile {
+        val uid = jar.value("_uid").ifBlank { jar.value("UID") }
+        val fid = jar.value("fid")
+        return Profile(uid = uid, fid = fid, name = jar.value("uf"))
+    }
+
     /**
      * 把存下来的请求头塞回 jar（自动签到重启后用）。返回塞回去的条数，0 = 这份 header 没用。
      * 具体解析在 jar 里（那里才拿得到 store）。

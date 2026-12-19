@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haut.assistant.campus.XgxtPages
+import com.haut.assistant.data.HourlyCache
+import com.haut.assistant.xxt.XxtCacheCodec
 import com.haut.assistant.platform.FailureAction
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.net.api.XxtApi
@@ -63,20 +65,37 @@ fun XxtCourseScreen(onBack: () -> Unit, onLogin: () -> Unit) {
     var courses by remember { mutableStateOf<List<XxtApi.Course>>(emptyList()) }
     var webUrl by remember { mutableStateOf("") }
     var selectedCourse by remember { mutableStateOf<XxtApi.Course?>(null) }
+    var cacheAt by remember { mutableStateOf(0L) }
 
     LaunchedEffect(round) {
         busy = true
         error = ""
-        val res = withContext(Dispatchers.IO) {
+        val force = round > 0
+        val out: Pair<NetResult<List<XxtApi.Course>>, Long> = withContext(Dispatchers.IO) {
             val uname = runCatching { XxtAccountStore.list(ctx).firstOrNull()?.uname.orEmpty() }
                 .getOrDefault("")
-            if (uname.isBlank()) return@withContext NetResult.NeedLogin("还没有保存过学习通账号，先去「更多 → 学习通」登录一次")
+            if (uname.isBlank()) return@withContext NetResult.NeedLogin("还没有保存过学习通账号，先去「更多 → 学习通」登录一次") to 0L
+            val key = XxtCacheCodec.coursesKey(uname)
+            if (!force) {
+                val cached = HourlyCache.read(ctx, key)
+                if (cached != null && cached.fresh) {
+                    XxtCacheCodec.decodeCourses(cached.text)?.let {
+                        return@withContext NetResult.ok(it) to cached.at
+                    }
+                }
+            }
             val session = runCatching { XxtAccountStore.session(ctx, uname) }.getOrNull()
-                ?: return@withContext NetResult.NeedLogin("这台设备上没有 $uname 的会话，重新登录一次")
+                ?: return@withContext NetResult.NeedLogin("这台设备上没有 $uname 的会话，重新登录一次") to 0L
             val api = XxtApi()
             api.restore(session.header)
-            api.courses()
+            val res = api.courses()
+            if (res is NetResult.Ok) {
+                runCatching { HourlyCache.write(ctx, key, XxtCacheCodec.encodeCourses(res.data)) }
+                res to System.currentTimeMillis()
+            } else res to 0L
         }
+        val res = out.first
+        cacheAt = out.second
         failAction = FailureAction.of(res)
         when (res) {
             is NetResult.Ok -> courses = res.data
@@ -122,8 +141,8 @@ fun XxtCourseScreen(onBack: () -> Unit, onLogin: () -> Unit) {
                 }
 
                 error.isNotBlank() -> {
-                    val retry = if (failAction == FailureAction.Action.RETRY) {
-                        ({ round++ } as () -> Unit)
+                    val retry: (() -> Unit)? = if (failAction == FailureAction.Action.RETRY) {
+                        { round++ }
                     } else null
                     val login = failAction == FailureAction.Action.LOGIN
                     GdError(
@@ -153,12 +172,26 @@ fun XxtCourseScreen(onBack: () -> Unit, onLogin: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
-                        Text(
-                            "共 ${courses.size} 门。点进课程可单独查看它的作业、考试和任务点；章节进度以学校页面为准。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "共 ${courses.size} 门。点进课程可单独查看它的作业、考试和任务点；章节进度以学校页面为准。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (cacheAt > 0) {
+                                    Text(
+                                        "数据缓存 1 小时 · 更新于 " + HourlyCache.timeText(cacheAt) + " · 点刷新立即更新",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            TextButton(onClick = { round++ }) { Text("刷新") }
+                        }
                     }
                     items(courses) { c ->
                         Row(

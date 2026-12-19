@@ -53,6 +53,7 @@ import com.haut.assistant.campus.CampusNewsText
 import com.haut.assistant.campusnet.CampusNetApi
 import com.haut.assistant.campusnet.CampusNetText
 import com.haut.assistant.campusnet.TrafficMonth
+import com.haut.assistant.data.HourlyCache
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.exam.ExamCountdown
 import com.haut.assistant.exam.ExamPlan
@@ -63,6 +64,7 @@ import com.haut.assistant.ui.common.GdInfoCard
 import com.haut.assistant.ui.common.GdSection
 import com.haut.assistant.ui.theme.GdLook
 import com.haut.assistant.utilities.UtilityAlert
+import com.haut.assistant.utilities.WanxiaoCache
 import com.haut.assistant.xueshi.XsTerm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -111,7 +113,7 @@ fun DashboardScreen(vm: RootViewModel) {
     val today = java.time.LocalDate.now()
     val upcoming = ExamCountdown.upcoming(examLines, today)
 
-    fun loadAll() {
+    fun loadAll(force: Boolean = true) {
         if (busy) return
         busy = true
         scope.launch {
@@ -133,10 +135,31 @@ fun DashboardScreen(vm: RootViewModel) {
                 waterWhy = "还没记住你的宿舍：去「更多 → 校园 → 宿舍水电」查一次，之后这里就能一键查。"
             } else {
                 val api = WanxiaoApi()
-                val r = withContext(Dispatchers.IO) { api.water(sid, verify) }
-                when (r) {
-                    is NetResult.Ok -> { water = r.data; waterWhy = "" }
-                    else -> { water = null; waterWhy = "查电费没成功：" + r.message("未知原因") }
+                val key = WanxiaoCache.waterKey(sid, verify)
+                val cache = if (!force) HourlyCache.read(ctx, key) else null
+                val old = cache?.takeIf { it.fresh }?.let { WanxiaoCache.decodeWater(it.text) }
+                if (cache != null && old != null) {
+                    water = old
+                    waterWhy = "已读 1 小时缓存（" + HourlyCache.timeText(cache.at) + "）；点「一键查全部」立即更新。"
+                } else {
+                    val r = withContext(Dispatchers.IO) { api.water(sid, verify) }
+                    when (r) {
+                        is NetResult.Ok -> {
+                            water = r.data
+                            waterWhy = ""
+                            runCatching { HourlyCache.write(ctx, key, WanxiaoCache.encodeWater(r.data)) }
+                        }
+                        else -> {
+                            val stale = if (!force) HourlyCache.read(ctx, key, Long.MAX_VALUE)?.let { WanxiaoCache.decodeWater(it.text) } else null
+                            if (stale != null) {
+                                water = stale
+                                waterWhy = "这次没连上，显示上次缓存：" + r.message("未知原因")
+                            } else {
+                                water = null
+                                waterWhy = "查电费没成功：" + r.message("未知原因")
+                            }
+                        }
+                    }
                 }
             }
             // 3) 天气：莲花街（主校区）
@@ -168,7 +191,7 @@ fun DashboardScreen(vm: RootViewModel) {
     }
 
     LaunchedEffect(Unit) {
-        runCatching { loadAll() }
+        runCatching { loadAll(false) }
         loadStudy()
     }
 
@@ -184,7 +207,7 @@ fun DashboardScreen(vm: RootViewModel) {
             DashboardHero(
                 busy = busy || studyBusy,
                 at = at,
-                onRefresh = { loadAll(); loadStudy() }
+                onRefresh = { loadAll(true); loadStudy() }
             )
 
             GdSection("学习平台 · 只读", divider = false)

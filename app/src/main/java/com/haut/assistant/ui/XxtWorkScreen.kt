@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.haut.assistant.data.HourlyCache
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.net.api.Kind
@@ -55,8 +56,10 @@ import com.haut.assistant.ui.xxt.QrScanActivity
 import com.haut.assistant.xxt.QrEnc
 import com.haut.assistant.xxt.XxtAccount
 import com.haut.assistant.xxt.XxtAccountStore
+import com.haut.assistant.xxt.XxtCacheCodec
 import com.haut.assistant.xxt.XxtNoticeList
 import com.haut.assistant.xxt.XxtWorkText
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -87,6 +90,79 @@ private data class WorkLoad(
     val failures: List<String>
 )
 
+private fun encodeWorkLoad(r: WorkLoad): String? {
+    val page = (r.notice as? NetResult.Ok)?.data ?: return null
+    val root = JSONObject()
+    root.put("total", r.total)
+    root.put("opened", r.opened)
+    root.put("failures", JSONArray(r.failures))
+    root.put("notice", XxtCacheCodec.encodeNoticePage(page))
+    fun items(list: List<Triple<String, String, XxtWorkText.Task>>): JSONArray {
+        val arr = JSONArray()
+        for ((cn, cid, t) in list) {
+            arr.put(JSONObject().put("cn", cn).put("cid", cid).put("name", t.name).put("status", t.status)
+                .put("workId", t.workId).put("answerId", t.answerId).put("url", t.url))
+        }
+        return arr
+    }
+    root.put("works", items(r.works))
+    root.put("exams", items(r.exams))
+    val pts = JSONArray()
+    for ((cn, cid, p) in r.points) {
+        val o = JSONObject().put("cn", cn).put("cid", cid).put("chapter", p.chapter)
+            .put("name", p.name).put("kind", p.kind)
+        o.put("passed", p.passed ?: JSONObject.NULL)
+        pts.put(o)
+    }
+    root.put("points", pts)
+    val rows = JSONArray()
+    for (c in r.rows) {
+        rows.put(JSONObject().put("name", c.name).put("works", c.works).put("doneWorks", c.doneWorks)
+            .put("exams", c.exams).put("doneExams", c.doneExams).put("points", c.points)
+            .put("passedPoints", c.passedPoints).put("knownPoints", c.knownPoints).put("chapters", c.chapters)
+            .put("failedChapters", c.failedChapters).put("opened", c.opened))
+    }
+    root.put("rows", rows)
+    return root.toString()
+}
+
+private fun decodeWorkLoad(text: String): WorkLoad? = runCatching {
+    val root = JSONObject(text)
+    fun items(key: String): List<Triple<String, String, XxtWorkText.Task>> {
+        val arr = root.optJSONArray(key) ?: return emptyList()
+        val out = ArrayList<Triple<String, String, XxtWorkText.Task>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(Triple(o.optString("cn"), o.optString("cid"),
+                XxtWorkText.Task(o.optString("name"), o.optString("status"), o.optString("workId"),
+                    o.optString("answerId"), o.optString("url"))))
+        }
+        return out
+    }
+    val page = XxtCacheCodec.decodeNoticePage(root.optString("notice")) ?: return@runCatching null
+    val pts = ArrayList<Triple<String, String, XxtWorkText.Point>>()
+    val pa = root.optJSONArray("points")
+    if (pa != null) for (i in 0 until pa.length()) {
+        val o = pa.optJSONObject(i) ?: continue
+        val passed = if (!o.has("passed") || o.isNull("passed")) null else o.optBoolean("passed")
+        pts.add(Triple(o.optString("cn"), o.optString("cid"),
+            XxtWorkText.Point(o.optString("chapter"), o.optString("name"), o.optString("kind"), passed)))
+    }
+    val rows = ArrayList<CourseRow>()
+    val ra = root.optJSONArray("rows")
+    if (ra != null) for (i in 0 until ra.length()) {
+        val o = ra.optJSONObject(i) ?: continue
+        rows.add(CourseRow(o.optString("name"), o.optInt("works"), o.optInt("doneWorks"), o.optInt("exams"),
+            o.optInt("doneExams"), o.optInt("points"), o.optInt("passedPoints"), o.optInt("knownPoints"),
+            o.optInt("chapters"), o.optInt("failedChapters"), o.optBoolean("opened")))
+    }
+    val fails = ArrayList<String>()
+    val fa = root.optJSONArray("failures")
+    if (fa != null) for (i in 0 until fa.length()) fails.add(fa.optString(i))
+    WorkLoad(root.optInt("total"), items("works"), items("exams"), pts, rows, root.optInt("opened"),
+        NetResult.ok(page), fails)
+}.getOrNull()
+
 /**
  * **学习通：课程 / 作业 / 考试 / 任务点 / 收件箱**。
  *
@@ -114,6 +190,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
     var failures by remember { mutableStateOf<List<String>>(emptyList()) }
     var showFailures by remember { mutableStateOf(false) }
 
+    var cacheAt by remember { mutableStateOf(0L) }
     var notices by remember { mutableStateOf<List<XxtNoticeList.Notice>>(emptyList()) }
     var noticeWhy by remember { mutableStateOf("") }
     var noticeLastId by remember { mutableStateOf("") }
@@ -134,7 +211,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
         }
     }
 
-    fun loadNoticePage(reset: Boolean) {
+    fun loadNoticePage(reset: Boolean, force: Boolean = true) {
         if (noticeLoading) return
         val saved = XxtAccountStore.session(ctx, uname)
         if (saved == null || saved.header.isBlank()) {
@@ -142,6 +219,19 @@ fun XxtWorkScreen(vm: RootViewModel) {
             return
         }
         if (!reset && (noticeLastPage || noticeLastId.isBlank())) return
+        val inboxKey = XxtCacheCodec.inboxKey(uname)
+        if (reset && !force) {
+            val cached = HourlyCache.read(ctx, inboxKey)
+            val page = cached?.takeIf { it.fresh }?.let { XxtCacheCodec.decodeNoticePage(it.text) }
+            if (cached != null && page != null) {
+                notices = page.notices
+                noticeLastId = page.lastId
+                noticeLastPage = page.lastPage
+                noticeLoaded = true
+                noticeWhy = "已读取 1 小时缓存（" + HourlyCache.timeText(cached.at) + "）；点刷新收件箱立即更新。"
+                return
+            }
+        }
         val cursor = if (reset) "" else noticeLastId
         noticeLoading = true
         scope.launch {
@@ -155,6 +245,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
                         noticeLastPage = page.lastPage
                         noticeLoaded = true
                         noticeWhy = ""
+                        runCatching { HourlyCache.write(ctx, inboxKey, XxtCacheCodec.encodeNoticePage(page)) }
                     } else {
                         val before = notices.size
                         val merged = (notices + page.notices).distinctBy {
@@ -285,12 +376,38 @@ fun XxtWorkScreen(vm: RootViewModel) {
         if (text.isNotBlank()) doScanSign(text)
     }
 
-    fun load() {
+    fun load(force: Boolean = false) {
         if (busy) return
         val saved = XxtAccountStore.session(ctx, uname)
         if (saved == null || saved.header.isBlank()) {
             note = "学习通还没登录（或会话过期）：先到「更多 → 学习 → 学习通」登录一次。"
             return
+        }
+        if (!force) {
+            val cached = HourlyCache.read(ctx, XxtCacheCodec.workKey(uname))
+            if (cached != null && cached.fresh) {
+                val old = decodeWorkLoad(cached.text)
+                if (old != null) {
+                    totalCourses = old.total
+                    works = old.works
+                    exams = old.exams
+                    points = old.points
+                    rows = old.rows
+                    failures = old.failures
+                    checkedCourses = old.opened
+                    val page = (old.notice as? NetResult.Ok)?.data
+                    notices = page?.notices.orEmpty()
+                    noticeLastId = page?.lastId.orEmpty()
+                    noticeLastPage = page?.lastPage ?: true
+                    noticeLoaded = true
+                    noticeWhy = ""
+                    cacheAt = cached.at
+                    note = "已读取 1 小时缓存：课程 " + old.total + " 门，作业 " + old.works.size +
+                        " 项，考试 " + old.exams.size + " 项，任务点 " + old.points.size +
+                        " 项；点「刷新全部」立即更新。"
+                    return
+                }
+            }
         }
         busy = true
         note = "正在先扫描课程，再逐门课检查作业、考试与任务点…"
@@ -417,6 +534,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
                         noticeLastPage = nr.data.lastPage
                         noticeLoaded = true
                         noticeWhy = ""
+                        runCatching { HourlyCache.write(ctx, XxtCacheCodec.inboxKey(uname), XxtCacheCodec.encodeNoticePage(nr.data)) }
                     }
                     is NetResult.NeedLogin -> {
                         notices = emptyList()
@@ -437,6 +555,11 @@ fun XxtWorkScreen(vm: RootViewModel) {
                         noticeWhy = nr.message
                     }
                 }
+                runCatching {
+                    val wl = WorkLoad(r.total, r.works, r.exams, r.points, r.rows, r.opened, r.notice, r.failures)
+                    encodeWorkLoad(wl)?.let { HourlyCache.write(ctx, XxtCacheCodec.workKey(uname), it) }
+                }
+                cacheAt = System.currentTimeMillis()
                 noticeLoading = false
                 checkedCourses = r.opened
                 val missNote = if (r.failures.isNotEmpty()) "；有 ${r.failures.size} 项没取到" else ""
@@ -453,7 +576,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
     }
 
     // 首屏自动查一次（2026-12-14 用户要求：进页面就有，不用先点一下）
-    LaunchedEffect(Unit) { runCatching { load() } }
+    LaunchedEffect(Unit) { runCatching { load(false) } }
 
     GdBackPage(nav = vm.nav, title = "学习通课程与待办") { padding ->
         Column(
@@ -462,7 +585,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
         ) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { load() }, enabled = !busy) {
+                Button(onClick = { load(true) }, enabled = !busy) {
                     Text(if (busy) "正在取…" else "刷新全部")
                 }
                 OutlinedButton(
@@ -477,6 +600,12 @@ fun XxtWorkScreen(vm: RootViewModel) {
                 Spacer(Modifier.height(6.dp))
                 Text(note, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (cacheAt > 0) {
+                Spacer(Modifier.height(3.dp))
+                Text("1 小时缓存 · 更新于 " + HourlyCache.timeText(cacheAt) + "；点「刷新全部」立即更新。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary)
             }
             if (busy) {
                 Spacer(Modifier.height(6.dp))

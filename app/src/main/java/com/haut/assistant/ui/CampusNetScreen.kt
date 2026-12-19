@@ -47,7 +47,11 @@ fun CampusNetScreen(vm: RootViewModel) {
     val scope = rememberCoroutineScope()
     val savedNo = remember { Prefs.studentNo(ctx) }
     var user by remember { mutableStateOf(savedNo) }
-    var pass by remember { mutableStateOf(runCatching { SecureStore.passwordOf(ctx, savedNo + ".net") }.getOrDefault("")) }
+    var pass by remember {
+        mutableStateOf(runCatching {
+            SecureStore.passwordOf(ctx, savedNo + ".net").ifBlank { SecureStore.passwordOf(ctx, savedNo) }
+        }.getOrDefault(""))
+    }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("正在检查当前是否在线…") }
     var okState by remember { mutableStateOf<Boolean?>(null) }
@@ -61,7 +65,29 @@ fun CampusNetScreen(vm: RootViewModel) {
         status = pair.first.second
         netInfo = pair.second
     }
-    LaunchedEffect(Unit) { check() }
+    suspend fun loginOnce(auto: Boolean) {
+        if (busy) return
+        if (user.isBlank() || pass.isBlank()) {
+            if (okState == false && auto) status += "；已连上校园网但还没登录，填账号密码后点「一键连接」"
+            return
+        }
+        busy = true
+        status = if (auto) "检测到已连接校园网但尚未登录，正在自动登录…" else "正在向学校门户提交登录…"
+        val r = withContext(Dispatchers.IO) { SrunLogin.login(user, pass) }
+        okState = r.first
+        status = r.second
+        if (r.first) SecureStore.putPassword(ctx, user.trim() + ".net", pass)
+        netInfo = withContext(Dispatchers.IO) { CampusNetApi.info() }
+        busy = false
+    }
+
+    LaunchedEffect(Unit) {
+        check()
+        // 连着校园网 Wi-Fi 但还没认证时，有账号密码就直接代登录一次；失败仍显示认证服务器原话。
+        if (okState == false && status.contains("不在线") && user.isNotBlank() && pass.isNotBlank()) {
+            loginOnce(auto = true)
+        }
+    }
 
     GdBackPage(nav = vm.nav, title = "校园网一键连接") { pad ->
         Column(
@@ -79,20 +105,7 @@ fun CampusNetScreen(vm: RootViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = { busy = true; scope.launch { check(); busy = false } }, enabled = !busy) { Text("检查在线") }
                 Button(
-                    onClick = {
-                        busy = true
-                        status = "正在向学校门户提交登录…"
-                        scope.launch {
-                            val r = withContext(Dispatchers.IO) { SrunLogin.login(user, pass) }
-                            okState = r.first
-                            status = r.second
-                            if (r.first) {
-                                SecureStore.putPassword(ctx, user.trim() + ".net", pass)
-                            }
-                            netInfo = withContext(Dispatchers.IO) { CampusNetApi.info() }
-                            busy = false
-                        }
-                    },
+                    onClick = { scope.launch { loginOnce(auto = false) } },
                     enabled = !busy && user.isNotBlank() && pass.isNotBlank()
                 ) { Text(if (busy) "处理中…" else "一键连接") }
             }

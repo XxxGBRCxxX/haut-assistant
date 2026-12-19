@@ -14,6 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -61,6 +63,9 @@ fun InfoCenterScreen(vm: RootViewModel) {
     var round by remember { mutableIntStateOf(0) }
     var q by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf("全部") }
+    var progress by remember { mutableStateOf("") }
+    var step by remember { mutableIntStateOf(0) }
+    var total by remember { mutableIntStateOf(0) }
 
     fun decode(text: String): List<InfoEntry> = runCatching {
         val a = JSONArray(text)
@@ -78,39 +83,57 @@ fun InfoCenterScreen(vm: RootViewModel) {
 
     LaunchedEffect(round) {
         busy = true
-        note = "正在整理信息…"
+        progress = "正在检查 1 小时缓存…"
+        step = 0
+        total = 0
         val cached = withContext(Dispatchers.IO) { HourlyCache.read(ctx, "info_center_v1") }
         if (round == 0 && cached != null && cached.fresh) {
             all = decode(cached.text)
             at = cached.at
             note = "缓存于 " + HourlyCache.timeText(cached.at) + "（每小时更新一次）"
+            progress = ""
             busy = false
             return@LaunchedEffect
         }
         val got = withContext(Dispatchers.IO) {
             try {
                 val list = ArrayList<InfoEntry>()
+                val totalSteps = 6 + CampusFeedText.NOTICE_SOURCES.size
+                suspend fun mark(text: String) {
+                    withContext(Dispatchers.Main.immediate) {
+                        progress = text
+                        step += 1
+                        total = totalSteps
+                    }
+                }
+                mark("正在获取学校官网新闻…")
                 val n = CampusApi.news(CampusNewsText.URL_NEWS, 16)
                 for ((t, u) in n.first) list.add(InfoEntry("新闻", t, "学校官网", "", u))
+                mark("正在获取教务处通知…")
                 val m = CampusApi.news(CampusNewsText.URL_NOTICE, 12)
                 for ((t, u) in m.first) list.add(InfoEntry("通知", t, "教务处", "", u))
                 for (s in CampusFeedText.NOTICE_SOURCES) {
+                    mark("正在获取通知源：${s.name}…")
                     val r = CampusApi.notices(s.url, s.name, 6)
                     for (x in r.first) list.add(InfoEntry("通知", x.title, listOf(x.source, x.date).filter { it.isNotBlank() }.joinToString(" · "), "", x.url))
                 }
+                mark("正在获取宣讲会…")
                 val talk = CampusFeedText.JOB_SOURCES.getOrNull(0)
                 if (talk != null) {
                     val r = CampusApi.jobs(talk.url, 15)
                     for (x in r.first) list.add(InfoEntry("宣讲会", x.title, listOf(x.time, x.place, x.state).filter { it.isNotBlank() }.joinToString(" · "), "", x.url))
                 }
+                mark("正在获取双选会…")
                 val fair = CampusFeedText.JOB_SOURCES.getOrNull(1)
                 if (fair != null) {
                     val r = CampusApi.jobs(fair.url, 15)
                     for (x in r.first) list.add(InfoEntry("双选会", x.title, listOf(x.time, x.place, x.state).filter { it.isNotBlank() }.joinToString(" · "), "", x.url))
                 }
+                mark("正在读取本机消息…")
                 for (x in MessageStore.list(ctx)) {
                     list.add(InfoEntry("消息", x.title, x.kind.label + " · " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(x.at)), x.body, ""))
                 }
+                mark("正在加载站内索引…")
                 val idx = StudyWeb.load(ctx, StudyWeb.DOCS)
                 if (idx != null) {
                     for (d in SearchIndex.parse(idx.text)) list.add(InfoEntry("站内索引", d.t, SearchIndex.sourceLine(d), d.note, d.u))
@@ -132,6 +155,7 @@ fun InfoCenterScreen(vm: RootViewModel) {
         } else {
             note = "没有取到信息，也没有可用的旧缓存；稍后点右上角重试。"
         }
+        progress = ""
         busy = false
     }
 
@@ -165,12 +189,27 @@ fun InfoCenterScreen(vm: RootViewModel) {
                     FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k, style = MaterialTheme.typography.labelSmall) })
                 }
             }
-            Text(
-                if (busy) "正在刷新…" else note + " · 共 " + all.size + " 条，当前命中 " + rows.size + " 条",
-                modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(
+                    if (busy) (if (progress.isNotBlank()) progress else "正在刷新…")
+                    else note + " · 共 " + all.size + " 条，当前命中 " + rows.size + " 条",
+                    modifier = Modifier.weight(1f).padding(bottom = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = { if (!busy) round++ }) { Text(if (busy) "刷新中…" else "刷新") }
+            }
+            if (busy && total > 0) {
+                LinearProgressIndicator(
+                    progress = { (step.toFloat() / total.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+                )
+                Text(
+                    "进度 $step/$total",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (rows.isEmpty() && !busy) {
                 Text("没有命中。换个词，或点类型「全部」。", modifier = Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodySmall)
             }

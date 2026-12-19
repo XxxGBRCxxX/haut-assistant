@@ -10,6 +10,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +68,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -133,11 +135,11 @@ fun ExpressScreen(vm: RootViewModel) {
         scanningSms = true
         smsMsg = ""
         scope.launch {
-            val r = withContext(Dispatchers.IO) { SmsScanner.scan(ctx) }
+            val r = withContext(Dispatchers.IO) { SmsScanner.scan(ctx, mode = SmsScanner.Mode.EXPRESS) }
             history = ExpressStore.load(ctx)
             smsHits = r.hits
             smsMsg = if (r.error.isNotBlank()) r.error
-            else "扫了 ${r.scanned} 条短信，识别到 ${r.matched} 条快递 / 外卖信息。"
+            else "扫了 ${r.scanned} 条短信，识别到 ${r.matched} 条快递 / 取件码信息。"
             scanningSms = false
         }
     }
@@ -244,33 +246,7 @@ fun ExpressScreen(vm: RootViewModel) {
 
                 if (smsHits.isNotEmpty()) {
                     GdSection("识别到的短信（${smsHits.size} 条）")
-                    smsHits.forEach { hit ->
-                        GdInfoCard {
-                            Text(
-                                hit.kind.label + " · " + hit.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            if (hit.detail.isNotBlank()) {
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    hit.detail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (hit.body.isNotBlank()) {
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    hit.body,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
+                    smsHits.forEach { hit -> ExpressSmsHitCard(hit) }
                 }
 
                 if (history.isNotEmpty()) {
@@ -487,6 +463,53 @@ private fun ExpressProblemCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onRetry, enabled = !busy) { Text("再试一次") }
             }
+        }
+    }
+}
+
+@Composable
+private fun ExpressSmsHitCard(hit: SmsScanner.Hit) {
+    GdInfoCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(if (hit.kind.label == "取件码") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    if (hit.kind.label == "取件码") Icons.Filled.Inventory2 else Icons.Filled.LocalShipping,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = if (hit.kind.label == "取件码") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(hit.kind.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    hit.title.removePrefix(hit.kind.label + " · "),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (hit.detail.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(hit.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (hit.body.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                hit.body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

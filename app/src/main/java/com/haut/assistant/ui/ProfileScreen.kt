@@ -56,6 +56,8 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,6 +92,7 @@ import com.haut.assistant.data.db.AccountEntity
 import com.haut.assistant.data.model.Course
 import com.haut.assistant.data.model.InfoPage
 import com.haut.assistant.data.model.Semester
+import com.haut.assistant.data.HourlyCache
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.data.repo.GpaStat
 import com.haut.assistant.net.NetResult
@@ -120,6 +123,7 @@ import com.haut.assistant.campus.CampusNewsText
 import com.haut.assistant.campusnet.CampusNetApi
 import com.haut.assistant.campusnet.CampusNetText
 import com.haut.assistant.net.api.WanxiaoApi
+import com.haut.assistant.utilities.WanxiaoCache
 import com.haut.assistant.platform.ItestApi
 import com.haut.assistant.platform.UnipusApi
 import java.io.File
@@ -166,6 +170,9 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
         onThemeChanged()
     }
     var infoCells by remember(accountId) { mutableStateOf<Map<InfoKind, InfoCell>?>(null) }
+    var cardOrder by remember { mutableStateOf(ProfileExtras.loadOrder(msgCtx)) }
+    var hiddenCards by remember { mutableStateOf(ProfileExtras.loadHidden(msgCtx)) }
+    var showCardEditor by remember { mutableStateOf(false) }
     val act = msgCtx as? com.haut.assistant.MainActivity
     androidx.compose.runtime.LaunchedEffect(act?.openMessages) {
         if (act?.openMessages == true) {
@@ -180,6 +187,9 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
         title = "个人主页",
         onBack = null,
         actions = {
+            IconButton(onClick = { showCardEditor = true }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Settings, contentDescription = "编辑卡片布局")
+            }
             ThemeModeToggle(mode = themeMode, onToggle = { cycleTheme() })
             com.haut.assistant.ui.common.MsgBell(onOpen = { showMsgs = true })
         }
@@ -263,7 +273,7 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
             infoCells = infoCells.orEmpty() + (InfoKind.NEXT to c)
         }
         launch {
-            val c = withContext(Dispatchers.IO) { messageCell(msgCtx, MessageFeed.Kind.XXT, "学习通收件箱") }
+            val c = withContext(Dispatchers.IO) { xxtMailCell(msgCtx) }
             infoCells = infoCells.orEmpty() + (InfoKind.XXT to c)
         }
         launch {
@@ -281,6 +291,52 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
         launch {
             val c = withContext(Dispatchers.IO) { unipusCell(msgCtx) }
             infoCells = infoCells.orEmpty() + (InfoKind.UNIPUS to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { libReserveCell(vm, msgCtx) }
+            infoCells = infoCells.orEmpty() + (InfoKind.LIB_RES to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { libLoanCell(msgCtx) }
+            infoCells = infoCells.orEmpty() + (InfoKind.LIB_LOAN to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { wjcfCell(msgCtx) }
+            infoCells = infoCells.orEmpty() + (InfoKind.WJCF to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { leaveCell(msgCtx) }
+            infoCells = infoCells.orEmpty() + (InfoKind.LEAVE to c)
+        }
+        launch {
+            infoCells = infoCells.orEmpty() + (InfoKind.FESTIVAL to festivalCell())
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { venueCell(msgCtx) }
+            infoCells = infoCells.orEmpty() + (InfoKind.VENUE to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { examCell(msgCtx, accountId) }
+            infoCells = infoCells.orEmpty() + (InfoKind.EXAM to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { pangCell(msgCtx) }
+            infoCells = infoCells.orEmpty() + (InfoKind.PANG to c)
+        }
+        launch {
+            val (scoreCell, bmiCell) = withContext(Dispatchers.IO) { ticeCells(msgCtx) }
+            infoCells = infoCells.orEmpty() + (InfoKind.TICE to scoreCell) + (InfoKind.BMI to bmiCell)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { huyouCell(msgCtx) }
+            infoCells = infoCells.orEmpty() + (InfoKind.HUYOU to c)
+        }
+        launch {
+            infoCells = infoCells.orEmpty() + (InfoKind.DOWNLOAD to downloadCell())
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { calendarCell(vm, msgCtx, accountId) }
+            infoCells = infoCells.orEmpty() + (InfoKind.CALENDAR to c)
         }
     }
 
@@ -457,39 +513,61 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
                 val openInfo: (InfoKind) -> Unit = { kind ->
                     when (kind) {
                         InfoKind.WATER -> nav.push(Route.Utilities)
-                        InfoKind.WEATHER -> nav.push(Route.NewsWeather)
+                        InfoKind.WEATHER -> nav.push(Route.Weather)
                         InfoKind.NET -> nav.push(Route.CampusNet)
-                        InfoKind.XXT -> showMsgs = true
+                        InfoKind.XXT -> nav.push(Route.XxtWork)
                         InfoKind.EXPRESS -> nav.push(Route.Express)
                         InfoKind.TAKEOUT -> nav.push(Route.Takeout)
                         InfoKind.ITEST -> nav.push(Route.Itest)
                         InfoKind.UNIPUS -> nav.push(Route.Unipus)
+                        InfoKind.LIB_RES, InfoKind.LIB_LOAN -> nav.push(Route.Lib)
+                        InfoKind.WJCF -> nav.push(Route.WebEmbed("discipline"))
+                        InfoKind.LEAVE -> nav.push(Route.WebEmbed("leave"))
+                        InfoKind.VENUE -> nav.push(Route.VenueBook)
+                        InfoKind.PANG -> nav.push(Route.Pangguai)
+                        InfoKind.TICE -> nav.push(Route.Fitness)
+                        InfoKind.HUYOU -> nav.push(Route.HuyouHot)
+                        InfoKind.DOWNLOAD -> nav.push(Route.Downloader)
+                        InfoKind.CALENDAR -> nav.push(Route.Calendar)
                         else -> Unit
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ProfileInfoTile(cells[InfoKind.WATER], Modifier.weight(1f), onClick = { openInfo(InfoKind.WATER) })
-                    ProfileInfoTile(cells[InfoKind.WEATHER], Modifier.weight(1f), onClick = { openInfo(InfoKind.WEATHER) })
+                val visibleKeys = ProfileExtras.visible(cardOrder, hiddenCards)
+                if (visibleKeys.isEmpty()) {
+                    Text(
+                        "卡片都已隐藏，点右上角设置可以重新显示。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    val clickable = setOf(
+                        InfoKind.WATER, InfoKind.WEATHER, InfoKind.NET, InfoKind.XXT,
+                        InfoKind.EXPRESS, InfoKind.TAKEOUT, InfoKind.ITEST, InfoKind.UNIPUS,
+                        InfoKind.LIB_RES, InfoKind.LIB_LOAN, InfoKind.WJCF, InfoKind.LEAVE,
+                        InfoKind.VENUE, InfoKind.PANG, InfoKind.TICE, InfoKind.HUYOU,
+                        InfoKind.DOWNLOAD, InfoKind.CALENDAR
+                    )
+                    visibleKeys.chunked(2).forEachIndexed { index, rowKeys ->
+                        if (index > 0) Spacer(Modifier.height(10.dp))
+                        val kinds = rowKeys.mapNotNull { InfoKind.of(it) }
+                        if (kinds.size == 1) {
+                            val kind = kinds[0]
+                            ProfileInfoTile(
+                                cells[kind], Modifier.fillMaxWidth(),
+                                onClick = if (kind in clickable) ({ openInfo(kind) }) else null
+                            )
+                        } else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                for (kind in kinds) {
+                                    ProfileInfoTile(
+                                        cells[kind], Modifier.weight(1f),
+                                        onClick = if (kind in clickable) ({ openInfo(kind) }) else null
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ProfileInfoTile(cells[InfoKind.NET], Modifier.weight(1f), onClick = { openInfo(InfoKind.NET) })
-                    ProfileInfoTile(cells[InfoKind.TODAY], Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(10.dp))
-                ProfileInfoTile(cells[InfoKind.NEXT], Modifier.fillMaxWidth())
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ProfileInfoTile(cells[InfoKind.XXT], Modifier.weight(1f), onClick = { openInfo(InfoKind.XXT) })
-                    ProfileInfoTile(cells[InfoKind.ITEST], Modifier.weight(1f), onClick = { openInfo(InfoKind.ITEST) })
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ProfileInfoTile(cells[InfoKind.EXPRESS], Modifier.weight(1f), onClick = { openInfo(InfoKind.EXPRESS) })
-                    ProfileInfoTile(cells[InfoKind.TAKEOUT], Modifier.weight(1f), onClick = { openInfo(InfoKind.TAKEOUT) })
-                }
-                Spacer(Modifier.height(10.dp))
-                ProfileInfoTile(cells[InfoKind.UNIPUS], Modifier.fillMaxWidth(), onClick = { openInfo(InfoKind.UNIPUS) })
             }
 
             // 「全部功能」那张卡在 2026-12-10 撤掉了：底栏已经有「校园」这一格，
@@ -764,6 +842,23 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
                 }
             )
         }
+    }
+
+    if (showCardEditor) {
+        ProfileCardEditor(
+            order = cardOrder,
+            hidden = hiddenCards,
+            onOrder = { next ->
+                val fixed = ProfileExtras.normalize(next)
+                cardOrder = fixed
+                ProfileExtras.save(msgCtx, fixed, hiddenCards)
+            },
+            onHidden = { next ->
+                hiddenCards = next
+                ProfileExtras.save(msgCtx, cardOrder, next)
+            },
+            onDismiss = { showCardEditor = false }
+        )
     }
 }
 
@@ -1459,8 +1554,6 @@ private fun ExamCountdownCard(accountId: Long, onOpen: () -> Unit) {
 }
 
 
-private enum class InfoKind { WATER, WEATHER, NET, TODAY, NEXT, XXT, ITEST, EXPRESS, TAKEOUT, UNIPUS }
-
 private data class InfoCell(val title: String, val main: String, val note: String)
 
 private fun profileInfoPlaceholders(): Map<InfoKind, InfoCell> {
@@ -1474,7 +1567,20 @@ private fun profileInfoPlaceholders(): Map<InfoKind, InfoCell> {
         InfoKind.ITEST to "最新 iTEST 考试",
         InfoKind.EXPRESS to "最新快递",
         InfoKind.TAKEOUT to "最新外卖",
-        InfoKind.UNIPUS to "U校园课程"
+        InfoKind.UNIPUS to "U校园课程",
+        InfoKind.LIB_RES to "图书馆预约",
+        InfoKind.LIB_LOAN to "图书馆借阅",
+        InfoKind.WJCF to "最新违纪",
+        InfoKind.LEAVE to "最近请假",
+        InfoKind.FESTIVAL to "节日 / 节气",
+        InfoKind.VENUE to "场地提醒",
+        InfoKind.EXAM to "最近考试",
+        InfoKind.PANG to "胖乖设备",
+        InfoKind.TICE to "体测成绩",
+        InfoKind.BMI to "BMI / 身高体重",
+        InfoKind.HUYOU to "狐友今日热门",
+        InfoKind.DOWNLOAD to "下载器进度",
+        InfoKind.CALENDAR to "校历下一事件"
     )
     return titles.mapValues { (_, t) -> InfoCell(t, "读取中…", "正在读取") }
 }
@@ -1489,27 +1595,23 @@ private fun messageCell(ctx: Context, kind: MessageFeed.Kind, title: String): In
 
 private fun unipusCell(ctx: Context): InfoCell {
     val api = UnipusApi(ctx)
-    if (api.savedCookie().isBlank()) return InfoCell("U校园课程", "未登录", "点开去网页登录")
-    val rid = api.savedResourceId()
-    if (rid.isBlank()) return InfoCell("U校园课程", "未设置课程来源", "点开保存课程 ID")
+    if (api.savedCookie().isBlank()) return InfoCell("U校园课程", "未登录", "点开去登录 U校园")
     val tracked = Prefs.unipusTracked(ctx)
-    val r = runCatching { api.courses(rid) }.getOrElse {
+    val r = runCatching { api.shelf() }.getOrElse {
         NetResult.Failed(it.message ?: "网络不可用", it)
     }
     return when (r) {
         is NetResult.Ok -> {
-            val picked = r.data.filter {
-                val k = if (it.courseId > 0) "id:${it.courseId}" else "inst:${it.instance}"
-                tracked.contains(k)
+            val picked = r.data.flatMap { book ->
+                book.classes.filter { tracked.contains(it.trackKey) }.map { book to it }
             }
             if (picked.isEmpty()) InfoCell("U校园课程", "还没有追踪课程", "点开选择课程")
             else {
-                val first = picked.first()
-                val state = first.line.substringAfter(" · ", "").ifBlank { "只读课程" }
+                val (book, cls) = picked.first()
                 InfoCell(
                     "U校园课程",
-                    first.name,
-                    if (picked.size > 1) "已追踪 ${picked.size} 门 · $state" else state
+                    cls.courseName.ifBlank { book.name },
+                    if (picked.size > 1) "已追踪 ${picked.size} 门 · ${cls.line}" else cls.line.ifBlank { "已追踪" }
                 )
             }
         }
@@ -1523,26 +1625,38 @@ private fun waterCell(ctx: Context): InfoCell {
     val sid = Prefs.wanxiaoSid(ctx)
     val verify = Prefs.wanxiaoRoomVerify(ctx)
     if (sid.isBlank() || verify.isBlank()) return InfoCell("宿舍水电", "去查一次", "先到水电页绑定宿舍")
+    val key = WanxiaoCache.waterKey(sid, verify)
+    val cached = HourlyCache.read(ctx, key)
+    val fresh = cached?.takeIf { it.fresh }?.let { WanxiaoCache.decodeWater(it.text) }
+    if (cached != null && fresh != null) {
+        return waterInfo(fresh, "1小时缓存 · " + HourlyCache.timeText(cached.at))
+    }
     val r = runCatching { WanxiaoApi().water(sid, verify) }.getOrElse {
         NetResult.Failed(it.message ?: "网络不可用", it)
     }
     return when (r) {
         is NetResult.Ok -> {
-            val w = r.data
-            val kwh = w.remainKwh
-            val yuan = w.remainYuan
-            if (kwh == null) InfoCell("宿舍水电", "暂无剩余电量", "点开查看详情")
-            else {
-                val price = w.pricePerKwh
-                val note = if (yuan != null) "约 " + String.format(Locale.US, "%.2f", yuan) + " 元电费" +
-                    (if (price != null) " · 单价 " + decimal(price, 2) + " 元/度" else "") else "点开查看详情"
-                InfoCell("宿舍水电", "剩余 " + decimal(kwh, 2) + " 度", note)
-            }
+            runCatching { HourlyCache.write(ctx, key, WanxiaoCache.encodeWater(r.data)) }
+            waterInfo(r.data)
         }
         is NetResult.NeedLogin -> InfoCell("宿舍水电", "需要登录", r.hint.ifBlank { "点开查看详情" })
-        is NetResult.Rejected -> InfoCell("宿舍水电", "暂时读不到", r.message.ifBlank { "点开重试" })
-        is NetResult.Failed -> InfoCell("宿舍水电", "暂时读不到", r.message.ifBlank { "点开重试" })
+        is NetResult.Rejected -> staleWaterInfo(ctx, key) ?: InfoCell("宿舍水电", "暂时读不到", r.message.ifBlank { "点开重试" })
+        is NetResult.Failed -> staleWaterInfo(ctx, key) ?: InfoCell("宿舍水电", "暂时读不到", r.message.ifBlank { "点开重试" })
     }
+}
+
+private fun staleWaterInfo(ctx: Context, key: String): InfoCell? =
+    HourlyCache.read(ctx, key, Long.MAX_VALUE)?.let { WanxiaoCache.decodeWater(it.text) }
+        ?.let { waterInfo(it, "上次缓存") }
+
+private fun waterInfo(w: WanxiaoApi.Water, suffix: String = ""): InfoCell {
+    val kwh = w.remainKwh
+    val yuan = w.remainYuan
+    if (kwh == null) return InfoCell("宿舍水电", "暂无剩余电量", "点开查看详情")
+    val price = w.pricePerKwh
+    val base = if (yuan != null) "约 " + String.format(Locale.US, "%.2f", yuan) + " 元电费" +
+        (if (price != null) " · 单价 " + decimal(price, 2) + " 元/度" else "") else "点开查看详情"
+    return InfoCell("宿舍水电", "剩余 " + decimal(kwh, 2) + " 度", if (suffix.isBlank()) base else base + " · " + suffix)
 }
 
 private fun weatherCell(): InfoCell {
@@ -1649,6 +1763,343 @@ private fun lunarText(date: LocalDate): String {
 
 private fun decimal(v: Double, digits: Int): String =
     java.math.BigDecimal.valueOf(v).setScale(digits, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
+
+// ---------------------------------------------------------------------------
+// 我的页新增卡片的读取（数据均只读；成功结果按 1 小时缓存）
+// ---------------------------------------------------------------------------
+
+/** 把重要卡片的新状态记进消息中心（只在状态变化时写入，不重复打扰；不另发系统通知）。 */
+private fun profileHint(ctx: Context, title: String, body: String) {
+    runCatching {
+        val latest = MessageStore.list(ctx).firstOrNull {
+            it.kind == MessageFeed.Kind.SYSTEM && it.title == title
+        }
+        if (latest != null && latest.body == body) return
+        MessageStore.post(
+            ctx, MessageFeed.Kind.SYSTEM, title, body,
+            target = "", push = false
+        )
+    }
+}
+
+private fun infoCacheable(c: InfoCell): Boolean =
+    c.main !in setOf("未登录", "需要登录", "暂时读不到", "暂无预约", "暂无下载任务", "暂无考试安排", "暂无")
+
+private fun readCellCache(ctx: Context, key: String): InfoCell? {
+    val e = HourlyCache.read(ctx, key)?.takeIf { it.fresh } ?: return null
+    return runCatching {
+        val o = org.json.JSONObject(e.text)
+        InfoCell(o.optString("t"), o.optString("m"), o.optString("n"))
+    }.getOrNull()
+}
+
+private fun writeCellCache(ctx: Context, key: String, c: InfoCell) {
+    if (!infoCacheable(c)) return
+    runCatching {
+        HourlyCache.write(ctx, key, org.json.JSONObject().put("t", c.title).put("m", c.main).put("n", c.note).toString())
+    }
+}
+
+private suspend fun cachedCell(ctx: Context, key: String, load: suspend () -> InfoCell): InfoCell {
+    readCellCache(ctx, key)?.let { return it }
+    val c = load()
+    writeCellCache(ctx, key, c)
+    return c
+}
+
+private fun inboxCell(n: com.haut.assistant.xxt.XxtNoticeList.Notice?): InfoCell {
+    if (n == null) return InfoCell("学习通收件箱", "收件箱为空", "学习通没有邮件")
+    val note = listOf(n.course, n.time, if (n.read) "已读" else "未读").filter { it.isNotBlank() }.joinToString(" · ")
+    return InfoCell("学习通收件箱", n.title.ifBlank { "（无标题邮件）" }, note.ifBlank { "最新一封邮件" })
+}
+
+private fun xxtMailCell(ctx: Context): InfoCell {
+    val uname = Prefs.xxtUname(ctx).trim()
+    if (uname.isBlank()) return InfoCell("学习通收件箱", "未登录", "点开学习通登录")
+    val saved = com.haut.assistant.xxt.XxtAccountStore.session(ctx, uname)
+        ?: return InfoCell("学习通收件箱", "需要登录", "点开学习通登录")
+    val key = com.haut.assistant.xxt.XxtCacheCodec.inboxKey(uname)
+    val cached = HourlyCache.read(ctx, key)?.takeIf { it.fresh }
+        ?.let { com.haut.assistant.xxt.XxtCacheCodec.decodeNoticePage(it.text) }
+    if (cached != null) return inboxCell(cached.notices.firstOrNull())
+    val stale = HourlyCache.read(ctx, key, Long.MAX_VALUE)
+        ?.let { com.haut.assistant.xxt.XxtCacheCodec.decodeNoticePage(it.text) }
+    val r = com.haut.assistant.net.api.XxtNoticeApi.fetch(saved.header)
+    return when (r) {
+        is NetResult.Ok -> {
+            runCatching { HourlyCache.write(ctx, key, com.haut.assistant.xxt.XxtCacheCodec.encodeNoticePage(r.data)) }
+            inboxCell(r.data.notices.firstOrNull())
+        }
+        is NetResult.NeedLogin -> InfoCell("学习通收件箱", "需要重新登录", r.hint.ifBlank { "点开学习通登录" })
+        is NetResult.Rejected -> stale?.let { inboxCell(it.notices.firstOrNull()) }
+            ?: InfoCell("学习通收件箱", "暂时读不到", r.message.ifBlank { "点开学习通查看" })
+        is NetResult.Failed -> stale?.let { inboxCell(it.notices.firstOrNull()) }
+            ?: InfoCell("学习通收件箱", "暂时读不到", r.message.ifBlank { "点开学习通查看" })
+    }
+}
+
+private suspend fun libReserveCell(vm: RootViewModel, ctx: Context): InfoCell = cachedCell(ctx, "profile_lib_reservation_v1") {
+    val r1 = runCatching { vm.lib.wslib.mySeatBookings(0, 1, 10) }.getOrNull()
+    val r2 = runCatching { vm.lib.wslib.myRoomBookings() }.getOrNull()
+    fun listOf(r: NetResult<List<com.haut.assistant.lib.SeatJson.Booking>>?): List<com.haut.assistant.lib.SeatJson.Booking> =
+        when (r) {
+            is NetResult.Ok -> r.data
+            else -> emptyList()
+        }
+    val all = (listOf(r1) + listOf(r2)).distinctBy { it.id }
+    val need = r1 is NetResult.NeedLogin || r2 is NetResult.NeedLogin
+    if (all.isEmpty()) {
+        if (need) InfoCell("图书馆预约", "需要登录", "点开图书馆登录")
+        else InfoCell("图书馆预约", "暂无预约", "点开图书馆查看")
+    } else {
+        val b = all.sortedBy { it.start }.first()
+        val note = listOf(b.where, b.statusText, b.start).filter { it.isNotBlank() }.joinToString(" · ")
+        val c = InfoCell("图书馆预约", b.what.ifBlank { "已预约" }, note.ifBlank { "点开图书馆查看" })
+        profileHint(ctx, c.title, c.main + (if (c.note.isNotBlank()) " · " + c.note else ""))
+        c
+    }
+}
+
+private suspend fun libLoanCell(ctx: Context): InfoCell = cachedCell(ctx, "profile_lib_loans_v1") {
+    val loans = com.haut.assistant.lib.LibDue.decode(Prefs.libLoans(ctx))
+    if (loans.isEmpty()) {
+        InfoCell("图书馆借阅", "暂无借阅记录", "可在图书馆借阅页登记")
+    } else {
+        val l = loans.sortedBy { it.dueDate() ?: LocalDate.MAX }.first()
+        InfoCell(
+            "图书馆借阅", l.title,
+            "到期 ${l.due}" + if (loans.size > 1) " · 共 ${loans.size} 本" else " · 本机登记"
+        )
+    }
+}
+
+private fun wjcfCell(ctx: Context): InfoCell {
+    val cookie = com.haut.assistant.campus.SchoolCookieStore.read(ctx)
+    if (cookie.isBlank()) return InfoCell("最新违纪", "未登录", "登录教务后查看")
+    val r = runCatching { com.haut.assistant.campus.XgxtWjcf.load(cookie) }.getOrElse {
+        return InfoCell("最新违纪", "暂时读不到", it.message ?: "网络不可用")
+    }
+    return when (r) {
+        is com.haut.assistant.campus.XgxtWjcf.Result.Ok -> {
+            val row = r.rows.firstOrNull()
+            if (row == null) InfoCell("最新违纪", "暂无违纪记录", "学校系统返回空列表")
+            else {
+                val note = row.fields.take(3).joinToString(" · ") { it.second.ifBlank { "—" } }
+                val main = row.title.ifBlank { "有违纪记录" }
+                profileHint(ctx, "最新违纪", main + (if (note.isNotBlank()) " · " + note else ""))
+                InfoCell("最新违纪", main, note)
+            }
+        }
+        is com.haut.assistant.campus.XgxtWjcf.Result.Empty -> InfoCell("最新违纪", "暂无违纪记录", "学校系统返回空列表")
+        is com.haut.assistant.campus.XgxtWjcf.Result.NeedLogin -> InfoCell("最新违纪", "需要登录", r.why.ifBlank { "重新登录教务后查看" })
+        is com.haut.assistant.campus.XgxtWjcf.Result.Failed -> InfoCell("最新违纪", "暂时读不到", r.why.ifBlank { "点开查看" })
+    }
+}
+
+private fun leaveCell(ctx: Context): InfoCell {
+    val cookie = com.haut.assistant.campus.SchoolCookieStore.read(ctx)
+    if (cookie.isBlank()) return InfoCell("最近请假", "未登录", "登录教务后查看")
+    val r = runCatching { com.haut.assistant.campus.XgxtLeave.load(cookie) }.getOrElse {
+        return InfoCell("最近请假", "暂时读不到", it.message ?: "网络不可用")
+    }
+    return when (r) {
+        is com.haut.assistant.campus.XgxtLeave.Result.Ok -> {
+            val row = r.rows.firstOrNull()
+            if (row == null) InfoCell("最近请假", "暂无请假记录", "学校系统返回空列表")
+            else {
+                val note = row.fields.filter { it.first in setOf("请假类型", "审批状态", "开始时间") }
+                    .joinToString(" · ") { it.second.ifBlank { "—" } }
+                val c = InfoCell("最近请假", row.title.ifBlank { "请假记录" }, note.ifBlank { "点开查看" })
+                profileHint(ctx, c.title, c.main + (if (c.note.isNotBlank()) " · " + c.note else ""))
+                c
+            }
+        }
+        is com.haut.assistant.campus.XgxtLeave.Result.Empty -> InfoCell("最近请假", "暂无请假记录", "学校系统返回空列表")
+        is com.haut.assistant.campus.XgxtLeave.Result.NeedLogin -> InfoCell("最近请假", "需要登录", r.why.ifBlank { "重新登录教务后查看" })
+        is com.haut.assistant.campus.XgxtLeave.Result.Failed -> InfoCell("最近请假", "暂时读不到", r.why.ifBlank { "点开查看" })
+    }
+}
+
+private fun festivalCell(): InfoCell {
+    val today = LocalDate.now()
+    val f = ProfileExtras.nextFestivalOrTerm(today)
+        ?: return InfoCell("节日 / 节气", "暂无", "节日节气算法没有结果")
+    return InfoCell("节日 / 节气", f.name, f.kind + " · " + ProfileExtras.festivalLine(today).orEmpty())
+}
+
+private fun venueCell(ctx: Context): InfoCell {
+    val plans = com.haut.assistant.reserve.VenueStore.load(ctx).filter { it.enabled }
+    if (plans.isEmpty()) return InfoCell("场地提醒", "暂无场地提醒", "可在场地预约页设置到点提醒")
+    val p = plans.first()
+    return InfoCell("场地提醒", p.title.ifBlank { "场地预约" }, "本机到点提醒 · %02d:%02d".format(p.hour, p.minute))
+}
+
+private suspend fun examCell(ctx: Context, accountId: Long): InfoCell = cachedCell(ctx, "profile_exam_$accountId") {
+    val today = LocalDate.now()
+    val lines = Prefs.examTexts(ctx, accountId).lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val exams = lines.map { com.haut.assistant.exam.ExamCountdown.parseItem(com.haut.assistant.exam.ExamPlan.Item(key = it, text = it), today) }
+    val e = com.haut.assistant.exam.ExamCountdown.upcoming(exams, today).firstOrNull()
+    if (e == null) InfoCell("最近考试", "暂无考试安排", "可在考试中心更新")
+    else {
+        val note = com.haut.assistant.exam.ExamCountdown.lineOf(e, today) + if (e.room.isNotBlank()) " · " + e.room else ""
+        val c = InfoCell("最近考试", e.name.ifBlank { e.raw }, note.ifBlank { "点开考试中心查看" })
+        profileHint(ctx, c.title, c.main + (if (c.note.isNotBlank()) " · " + c.note else ""))
+        c
+    }
+}
+
+private suspend fun pangCell(ctx: Context): InfoCell = cachedCell(ctx, "profile_pang_v1") {
+    val token = com.haut.assistant.pangguai.FreeWatch.token(ctx)
+    val id = com.haut.assistant.pangguai.FreeWatch.machineId(ctx)
+    if (token.isBlank() || id.isBlank()) InfoCell("胖乖设备", "未绑定设备", "点开胖乖生活查看")
+    else {
+        val r = runCatching { com.haut.assistant.net.api.PangguaiApi().machineDetail(token, id) }.getOrNull()
+        when (r) {
+            is NetResult.Ok -> {
+                val st = com.haut.assistant.pangguai.FreeWatch.statusOf(r.data)
+                InfoCell(
+                    "胖乖设备", com.haut.assistant.pangguai.FreeWatch.machineName(ctx).ifBlank { "设备 $id" },
+                    when (st) { 10 -> "空闲"; null -> "状态未知"; else -> "使用中（$st）" }
+                )
+            }
+            is NetResult.NeedLogin -> InfoCell("胖乖设备", "需要登录", "点开胖乖生活登录")
+            else -> InfoCell("胖乖设备", "暂时读不到", "点开胖乖生活查看")
+        }
+    }
+}
+
+private fun ticeCells(ctx: Context): Pair<InfoCell, InfoCell> {
+    val year = LocalDate.now().year.toString()
+    val key = "profile_tice_cells_$year"
+    HourlyCache.read(ctx, key)?.takeIf { it.fresh }?.let { e ->
+        runCatching {
+            val o = org.json.JSONObject(e.text)
+            return Pair(
+                InfoCell("体测成绩", o.getString("ts"), o.getString("tn")),
+                InfoCell("BMI / 身高体重", o.getString("bm"), o.getString("bn"))
+            )
+        }
+    }
+    val bmiFail = InfoCell("BMI / 身高体重", "暂时读不到", "需要体测成绩里的身高体重")
+    val r = runCatching { com.haut.assistant.fitness.TiceApi(ctx).score(year) }.getOrElse {
+        return InfoCell("体测成绩", "暂时读不到", "点开体测中心查看") to bmiFail
+    }
+    return when (r) {
+        is NetResult.Ok -> {
+            val s = r.data
+            val total = InfoCell(
+                "体测成绩", s.totalScore.ifBlank { "成绩未公布" },
+                listOf(s.yearLabel.ifBlank { "体测" }, s.totalGrade.ifBlank { "等级未公布" }).joinToString(" · ")
+            )
+            val raw = s.items.firstOrNull { it.title.contains("身高体重") || it.title.contains("BMI", true) }?.raw.orEmpty()
+            val bmi = ProfileExtras.bmiOf(raw)
+            val bmiCell = if (bmi == null) InfoCell("BMI / 身高体重", "暂无身高体重", "体测成绩里没有可解析的身高体重") else {
+                val (cm, kg) = ProfileExtras.heightWeight(raw)!!
+                InfoCell(
+                    "BMI / 身高体重", ProfileExtras.bmiText(bmi) + " · " + ProfileExtras.bmiGrade(bmi),
+                    String.format(Locale.US, "%.1f cm / %.1f kg", cm, kg)
+                )
+            }
+            runCatching {
+                HourlyCache.write(ctx, key, org.json.JSONObject()
+                    .put("ts", total.main).put("tn", total.note)
+                    .put("bm", bmiCell.main).put("bn", bmiCell.note).toString())
+            }
+            total to bmiCell
+        }
+        is NetResult.NeedLogin -> InfoCell("体测成绩", "需要登录", r.hint.ifBlank { "点开体测中心登录" }) to bmiFail
+        is NetResult.Rejected -> InfoCell("体测成绩", "暂时读不到", r.message.ifBlank { "点开体测中心" }) to bmiFail
+        is NetResult.Failed -> InfoCell("体测成绩", "暂时读不到", r.message.ifBlank { "点开体测中心" }) to bmiFail
+    }
+}
+
+private suspend fun huyouCell(ctx: Context): InfoCell = cachedCell(ctx, "profile_huyou_v1") {
+    val feeds = runCatching { com.haut.assistant.huyou.HuyouClient().hotFeeds(com.haut.assistant.huyou.HuyouHot.HAUT_CIRCLE_ID, 10) }.getOrElse {
+        return@cachedCell InfoCell("狐友今日热门", "暂时读不到", "点开狐友热门查看")
+    }
+    val pick = feeds.shuffled().firstOrNull()
+        ?: return@cachedCell InfoCell("狐友今日热门", "暂无热门帖子", "点开狐友热门查看")
+    InfoCell(
+        "狐友今日热门", pick.content.replace('\n', ' ').take(32).ifBlank { "（无正文）" },
+        "随机一条 · " + pick.author.ifBlank { "狐友" }
+    )
+}
+
+private fun downloadCell(): InfoCell {
+    val tasks = com.haut.assistant.download.DownloadStore.tasks
+    val t = tasks.firstOrNull { it.status == com.haut.assistant.download.DownloadStore.Status.RUNNING } ?: tasks.lastOrNull()
+        ?: return InfoCell("下载器进度", "暂无下载任务", "可在下载器添加任务")
+    val state = when (t.status) {
+        com.haut.assistant.download.DownloadStore.Status.RUNNING -> "正在下载"
+        com.haut.assistant.download.DownloadStore.Status.DONE -> "已完成"
+        com.haut.assistant.download.DownloadStore.Status.FAILED -> "失败"
+        com.haut.assistant.download.DownloadStore.Status.CANCELLED -> "已取消"
+    }
+    return InfoCell("下载器进度", t.name.ifBlank { "下载任务" }, "${t.percent}% · $state")
+}
+
+private suspend fun calendarCell(vm: RootViewModel, ctx: Context, accountId: Long): InfoCell {
+    val key = "profile_calendar_$accountId"
+    readCellCache(ctx, key)?.let { return it }
+    val today = LocalDate.now().toString()
+    val events = runCatching { vm.repo.calendar.events(accountId) }.getOrNull()
+    val next = events?.filter { (it.end.ifBlank { it.start }) >= today }?.sortedBy { it.start }?.firstOrNull()
+        ?: events?.filter { it.start >= today }?.sortedBy { it.start }?.firstOrNull()
+    val c = if (next == null) InfoCell("校历下一事件", "暂无校历事件", "点开校历查看或同步")
+    else {
+        val note = listOf(next.start, next.end.takeIf { it.isNotBlank() && it != next.start }.orEmpty(), next.place)
+            .filter { it.isNotBlank() }.joinToString(" · ")
+        InfoCell("校历下一事件", next.name.ifBlank { "校历事件" }, note.ifBlank { "点开校历查看" })
+    }
+    writeCellCache(ctx, key, c)
+    return c
+}
+
+@Composable
+private fun ProfileCardEditor(
+    order: List<String>,
+    hidden: Set<String>,
+    onOrder: (List<String>) -> Unit,
+    onHidden: (Set<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑我的卡片") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    "勾选显示卡片，上移/下移调整顺序；默认全部显示。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                order.forEachIndexed { index, key ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = key !in hidden,
+                            onCheckedChange = { on -> onHidden(if (on) hidden - key else hidden + key) }
+                        )
+                        Text(
+                            ProfileExtras.labelOf(key), modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        TextButton(enabled = index > 0, onClick = { onOrder(ProfileExtras.move(order, key, -1)) }) { Text("↑") }
+                        TextButton(enabled = index < order.lastIndex, onClick = { onOrder(ProfileExtras.move(order, key, 1)) }) { Text("↓") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
+        dismissButton = {
+            TextButton(onClick = {
+                onOrder(ProfileExtras.defaultOrder)
+                onHidden(emptySet())
+            }) { Text("恢复默认") }
+        }
+    )
+}
 
 @Composable
 private fun ProfileInfoTile(

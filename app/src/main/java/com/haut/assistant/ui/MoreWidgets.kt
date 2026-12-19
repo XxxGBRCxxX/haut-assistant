@@ -26,9 +26,11 @@ import com.haut.assistant.campus.CampusApi
 import com.haut.assistant.campus.CampusNewsText
 import com.haut.assistant.campusnet.CampusNetApi
 import com.haut.assistant.campusnet.CampusNetText
+import com.haut.assistant.data.HourlyCache
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.net.api.WanxiaoApi
+import com.haut.assistant.utilities.WanxiaoCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -55,9 +57,19 @@ fun QuickDataWidgets(onOpenUtilities: () -> Unit = {}) {
         electric = if (sid.isBlank() || verify.isBlank()) {
             "去水电页查一次"
         } else {
-            when (val r = runCatching { withContext(Dispatchers.IO) { WanxiaoApi().water(sid, verify) } }.getOrNull()) {
-                is NetResult.Ok -> r.data.remainYuan?.let { "余额 " + it + " 元" } ?: "暂时读不到"
-                else -> "暂时读不到"
+            val key = WanxiaoCache.waterKey(sid, verify)
+            val cached = HourlyCache.read(ctx, key)
+            val old = cached?.let { WanxiaoCache.decodeWater(it.text) }
+            if (cached != null && cached.fresh && old != null) {
+                old.remainYuan?.let { "余额 " + it + " 元" } ?: "暂时读不到"
+            } else {
+                when (val r = runCatching { withContext(Dispatchers.IO) { WanxiaoApi().water(sid, verify) } }.getOrNull()) {
+                    is NetResult.Ok -> {
+                        runCatching { HourlyCache.write(ctx, key, WanxiaoCache.encodeWater(r.data)) }
+                        r.data.remainYuan?.let { "余额 " + it + " 元" } ?: "暂时读不到"
+                    }
+                    else -> old?.remainYuan?.let { "余额 " + it + " 元（缓存）" } ?: "暂时读不到"
+                }
             }
         }
     }

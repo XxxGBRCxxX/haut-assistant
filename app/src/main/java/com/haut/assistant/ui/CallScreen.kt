@@ -359,12 +359,13 @@ fun CallScreen(vm: RootViewModel) {
                     }
                 } else null
                 val ids = ArrayList<String>()
+                val names = ArrayList<String>()
                 val tags = ArrayList<String>()
                 if (shot != null) {
                     val id = withContext(Dispatchers.IO) {
                         AiChat.upload(ticket.token, ticket.cookie, shot.name, shot.readBytes(), ticket.console)
                     }
-                    if (id.isNotBlank()) { ids.add(id); tags.add("照片") } else tags.add("照片(上传失败)")
+                    if (id.isNotBlank()) { ids.add(id); names.add(shot.name); tags.add("照片") } else tags.add("照片(上传失败)")
                 }
                 if (screenOn) {
                     val r = withContext(Dispatchers.IO) {
@@ -376,15 +377,21 @@ fun CallScreen(vm: RootViewModel) {
                         val id = withContext(Dispatchers.IO) {
                             AiChat.upload(ticket.token, ticket.cookie, f.name, f.readBytes(), ticket.console)
                         }
-                        if (id.isNotBlank()) { ids.add(id); tags.add("屏幕") } else tags.add("屏幕(上传失败)")
+                        if (id.isNotBlank()) { ids.add(id); names.add(f.name); tags.add("屏幕") } else tags.add("屏幕(上传失败)")
                     } else tags.add("屏幕(截不到)")
                 }
                 val question = q0 + (if (tags.isEmpty()) "" else "\n（附件：" + tags.joinToString("、") + "）")
                 var result = withContext(Dispatchers.IO) {
                     AiChat.send(
-                        ticket.token, ticket.cookie,
-                        AiText.chatBody(question, conversation, mapOf("online" to "否"), ids),
-                        conversation, ids, ticket.console, "否", ticket.appCode,
+                        token = ticket.token,
+                        cookieHeader = ticket.cookie,
+                        query = question,
+                        conversationId = conversation,
+                        fileIds = ids,
+                        consoleToken = ticket.console,
+                        online = "否",
+                        appCode = ticket.appCode,
+                        fileNames = names,
                         onThought = { _, _ -> },
                         onDelta = { d -> mainHandler.post { said = said + d } }
                     )
@@ -393,9 +400,15 @@ fun CallScreen(vm: RootViewModel) {
                     ticket = ensureCallTicket(force = true)
                     if (ticket.ok) result = withContext(Dispatchers.IO) {
                         AiChat.send(
-                            ticket.token, ticket.cookie,
-                            AiText.chatBody(question, conversation, mapOf("online" to "否"), ids),
-                            conversation, ids, ticket.console, "否", ticket.appCode,
+                            token = ticket.token,
+                            cookieHeader = ticket.cookie,
+                            query = question,
+                            conversationId = conversation,
+                            fileIds = ids,
+                            consoleToken = ticket.console,
+                            online = "否",
+                            appCode = ticket.appCode,
+                            fileNames = names,
                             onThought = { _, _ -> },
                             onDelta = { d -> mainHandler.post { said = said + d } }
                         )

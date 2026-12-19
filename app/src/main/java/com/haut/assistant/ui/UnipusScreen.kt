@@ -9,14 +9,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,11 +28,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.haut.assistant.campus.UnipusCourse
+import com.haut.assistant.campus.UnipusShelfBook
+import com.haut.assistant.campus.UnipusShelfClass
 import com.haut.assistant.data.prefs.Prefs
+import com.haut.assistant.data.prefs.SecureStore
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.platform.UnipusApi
+import com.haut.assistant.platform.UnipusAuth
 import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdInfoCard
 import com.haut.assistant.ui.common.GdSection
@@ -42,59 +45,89 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** U校园只读课程列表与追踪课程选择。只读取课程元数据，不进入课程、不提交学习进度。 */
+/** U校园原生登录 + GUI 选课（账号密码走 USSO，课程列表走我的书架）。只读，不提交学习进度。 */
 @Composable
 fun UnipusScreen(vm: RootViewModel) {
     val ctx = LocalContext.current
     val nav = vm.nav
     val api = remember { UnipusApi(ctx) }
     val scope = rememberCoroutineScope()
-    var entryIds by remember { mutableStateOf(api.recentResourceIds()) }
-    var pickedId by remember { mutableStateOf(api.savedResourceId()) }
-    var courses by remember { mutableStateOf<List<UnipusCourse>?>(null) }
+    var account by remember {
+        mutableStateOf(Prefs.loginPhone(ctx).ifBlank { Prefs.studentNo(ctx) })
+    }
+    fun savedPwd(acct: String): String = runCatching {
+        if (acct.isBlank()) "" else SecureStore.passwordOf(ctx, acct.trim() + ".unipus")
+    }.getOrDefault("")
+    var password by remember { mutableStateOf(savedPwd(account)) }
+    var logged by remember { mutableStateOf(api.savedCookie().isNotBlank()) }
+    var books by remember { mutableStateOf<List<UnipusShelfBook>?>(null) }
     var selected by remember { mutableStateOf(Prefs.unipusTracked(ctx)) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
 
-    fun keyOf(c: UnipusCourse): String =
-        if (c.courseId > 0) "id:${c.courseId}" else "inst:${c.instance}"
-
-    fun refreshEntries(): String {
-        entryIds = api.recentResourceIds()
-        val saved = api.savedResourceId()
-        if (saved.isNotBlank()) pickedId = saved
-        else if (pickedId.isBlank() || pickedId !in entryIds) pickedId = entryIds.firstOrNull().orEmpty()
-        return pickedId
-    }
-
-    fun load() {
+    fun loadShelf(silent: Boolean = false) {
         if (busy) return
-        val id = refreshEntries()
-        if (!UnipusApi.looksResourceId(id)) {
-            message = "还没有网页里进入过的课程。先点「去登录网页」，进入任意一门课一次再回来，点「刷新课程入口并读取」。"
-            return
-        }
         busy = true
-        message = ""
+        if (!silent) message = "正在读取书架课程…"
         scope.launch {
-            val r = withContext(Dispatchers.IO) { api.courses(id) }
+            val r = withContext(Dispatchers.IO) { api.shelf() }
             when (r) {
                 is NetResult.Ok -> {
-                    courses = r.data
-                    if (r.data.isEmpty()) message = "平台返回了空课程列表；当前入口下没有可显示的课程。"
+                    books = r.data
+                    logged = true
+                    message = if (r.data.isEmpty()) "书架返回空列表；当前账号下没有可显示的课程。" else ""
                 }
-                else -> message = r.message("U校园课程没拉到")
+                is NetResult.NeedLogin -> {
+                    logged = false
+                    books = null
+                    message = r.hint.ifBlank { "U校园登录态已失效，请重新登录" }
+                }
+                is NetResult.Rejected -> message = "U校园书架没拉到：" + r.message
+                is NetResult.Failed -> message = "U校园书架没拉到：" + r.message
             }
             busy = false
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (refreshEntries().isNotBlank() && api.savedCookie().isNotBlank()) load()
+    fun login() {
+        if (busy) return
+        val acct = account.trim()
+        if (acct.isBlank() || password.isBlank()) {
+            message = "先填写 U校园 账号（手机号/学号）和密码。"
+            return
+        }
+        busy = true
+        message = "正在登录 U校园 统一认证…"
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { UnipusAuth.login(ctx, acct, password) }
+            when (r) {
+                is NetResult.Ok -> {
+                    runCatching { SecureStore.putPassword(ctx, acct + ".unipus", password) }
+                    logged = true
+                    message = "登录成功：" + r.data.nickname + "，正在读取课程…"
+                    busy = false
+                    loadShelf()
+                }
+                is NetResult.NeedLogin -> { message = r.hint; busy = false }
+                is NetResult.Rejected -> { message = r.message; busy = false }
+                is NetResult.Failed -> { message = r.message; busy = false }
+            }
+        }
     }
 
-    GdBackPage(nav, "U校园课程追踪") { padding: PaddingValues ->
-        PageScrollHost("U校园课程追踪") {
+    fun toggleClass(c: UnipusShelfClass) {
+        val k = c.trackKey
+        val next = if (selected.contains(k)) selected - k else selected + k
+        selected = next
+        Prefs.setUnipusTracked(ctx, next)
+    }
+
+    LaunchedEffect(Unit) {
+        if (api.savedCookie().isNotBlank()) loadShelf(true)
+    }
+
+    GdBackPage(nav, "U校园课程") { padding: PaddingValues ->
+        PageScrollHost("U校园课程") {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -104,86 +137,94 @@ fun UnipusScreen(vm: RootViewModel) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 GdInfoCard {
-                    Text("只读课程元数据", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("U校园账号登录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "在内嵌网页登录 U校园后，进入任意一门课一次，App 会自动记住课程入口，不需要手抄 ID；再回到这里用下方列表勾选要追踪的课程。这里不进入课程、不提交作业或学习进度。",
+                        "用 USSO（统一认证）直接登录，登录后从「我的书架」列出你的课程和班级；点课程即可勾选追踪。登录只保存票据和账号密码（加密），不提交作业或学习进度。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = account, onValueChange = { account = it },
+                        label = { Text("U校园账号（手机号或学号）") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = password, onValueChange = { password = it },
+                        label = { Text("U校园密码") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { login() }, enabled = !busy) {
+                            Text(if (busy) "处理中…" else if (logged) "重新登录并刷新" else "登录并读取课程")
+                        }
+                        OutlinedButton(onClick = { loadShelf() }, enabled = !busy && logged) {
+                            Text("刷新课程")
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { nav.push(Route.WebEmbed("platform-unipus")) }) {
-                            Text("去登录网页")
+                            Text("打开 U校园网页")
                         }
                     }
-                }
-
-                GdSection("课程来源（自动读取网页入口）")
-                if (entryIds.isEmpty()) {
                     Text(
-                        "还没有课程入口。先去上面的网页登录，并进入任意一门课一次。",
+                        if (logged) "登录态：已保存" else "登录态：未登录",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (logged) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                } else {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        entryIds.forEachIndexed { index, id ->
-                            FilterChip(
-                                selected = pickedId == id,
-                                onClick = { pickedId = id; api.rememberResourceId(id) },
-                                label = { Text(if (index == 0) "最近入口" else "入口 ${index + 1}") }
-                            )
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        api.rememberResourceId(pickedId)
-                        load()
-                    }, enabled = !busy && entryIds.isNotEmpty()) {
-                        Text(if (busy) "读取中…" else "刷新课程入口并读取")
-                    }
-                    OutlinedButton(onClick = {
-                        entryIds = api.recentResourceIds()
-                        pickedId = api.savedResourceId().ifBlank { entryIds.firstOrNull().orEmpty() }
-                    }, enabled = !busy) { Text("刷新入口") }
-                }
-                if (message.isNotBlank()) {
-                    Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
 
-                val list = courses
+                if (message.isNotBlank()) {
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (message.contains("成功")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                }
+
+                val list = books
                 if (list != null && list.isNotEmpty()) {
-                    GdSection("选择要追踪的课程（已选 ${selected.size} 门）")
-                    for (c in list) {
-                        val k = keyOf(c)
-                        val on = selected.contains(k)
-                        GdInfoCard(onClick = {
-                            val next = if (on) selected - k else selected + k
-                            selected = next
-                            Prefs.setUnipusTracked(ctx, next)
-                        }) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = on, onCheckedChange = {
-                                    val next = if (on) selected - k else selected + k
-                                    selected = next
-                                    Prefs.setUnipusTracked(ctx, next)
-                                })
-                                Column(Modifier.weight(1f)) {
-                                    Text(c.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                    Text(c.line.substringAfter(" · ", "").ifBlank { "状态未说明" },
-                                        style = MaterialTheme.typography.bodySmall,
+                    GdSection("我的课程（已选 ${selected.size} 门追踪）")
+                    for (b in list) {
+                        GdInfoCard {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(b.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                if (b.classes.isEmpty()) {
+                                    Text("这个教材下没有返回班级", style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    for (c in b.classes) {
+                                        val on = selected.contains(c.trackKey)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(checked = on, onCheckedChange = { toggleClass(c) })
+                                            Column(Modifier.weight(1f)) {
+                                                Text(c.courseName.ifBlank { b.name }, style = MaterialTheme.typography.bodyMedium)
+                                                Text(
+                                                    listOf(c.className, if (c.classId.isNotBlank()) "班级 ${c.classId}" else "")
+                                                        .filter { it.isNotBlank() }.joinToString(" · "),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            OutlinedButton(onClick = { toggleClass(c) }) {
+                                                Text(if (on) "取消追踪" else "追踪")
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                } else if (courses != null && list.isNullOrEmpty()) {
-                    Text("还没有课程列表：先登录并保存一个课程 Resource ID。",
+                } else if (list != null && list.isEmpty()) {
+                    Text("书架里没有课程。", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (!logged) {
+                    Text("还没有登录：填上面的账号和密码后点「登录并读取课程」。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

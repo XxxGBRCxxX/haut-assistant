@@ -123,6 +123,17 @@ class SmsReceiver : BroadcastReceiver() {
 
 /** 手动扫一遍收件箱（最近 [limit] 条），补上安装 App 前收到的短信。 */
 object SmsScanner {
+    /** 扫描范围：快递页只收快递/取件码，外卖页只收外卖，互不串页面。 */
+    enum class Mode {
+        ALL, EXPRESS, TAKEOUT;
+
+        fun accepts(kind: SmsKind): Boolean = when (this) {
+            ALL -> kind != SmsKind.UNKNOWN
+            EXPRESS -> kind == SmsKind.PICKUP || kind == SmsKind.EXPRESS
+            TAKEOUT -> kind == SmsKind.TAKEOUT
+        }
+    }
+
     /** 一条识别到的短信摘要：扫描结束后直接显示在页面下方，不只给个数。 */
     data class Hit(
         val kind: SmsKind,
@@ -166,7 +177,7 @@ object SmsScanner {
     }
 
     @SuppressLint("MissingPermission")
-    fun scan(ctx: Context, limit: Int = 200): Result {
+    fun scan(ctx: Context, limit: Int = 200, mode: Mode = Mode.ALL): Result {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
             return Result(0, 0, "还没给读取短信权限")
         }
@@ -184,6 +195,8 @@ object SmsScanner {
                     val addr = c.getString(1).orEmpty()
                     val body = c.getString(2).orEmpty()
                     val date = c.getLong(3).coerceAtLeast(1L)
+                    val parsed = SmsParser.parse(body, addr)
+                    if (!mode.accepts(parsed.kind)) continue
                     val p = SmsIngest.ingest(ctx, body, addr, date)
                     if (p.useful) {
                         matched++

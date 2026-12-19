@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Upload
@@ -220,7 +221,8 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         ),
         "闪动校园" to listOfNotNull(
             alphaOnly(Entry(Icons.Filled.BarChart, "自动校园跑", "生成轨迹、自检、直接提交") { nav.push(Route.Runs) }),
-            Entry(Icons.Filled.Leaderboard, "跑步数据", "排行榜与我的记录（只读）") { nav.push(Route.RunData) }
+            Entry(Icons.Filled.Leaderboard, "跑步数据", "排行榜与我的记录（只读）") { nav.push(Route.RunData) },
+            Entry(Icons.Filled.Favorite, "体测中心", "体测成绩、BMI、身高体重与折线图") { nav.push(Route.Fitness) }
         ),
         "完美校园" to listOf(
             Entry(Icons.Filled.Home, "宿舍水电", "余额与每天用了多少度") { nav.push(Route.Utilities) }
@@ -296,17 +298,17 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.AutoAwesome, "回到对话", "与工大 AI 打字聊、看历史会话") { nav.switchTab(Route.AiChat) },
             Entry(Icons.Filled.List, "操作审计", "AI 做过的写操作：工具、参数（已打码）、结果") { nav.push(Route.Audit) }
         ),
-        "日程与规划" to listOf(
-            Entry(Icons.Filled.Favorite, "体测中心", "录入体测成绩与原始数据，查看 BMI、总分和折线图") { nav.push(Route.Fitness) }
-        ),
         "跨平台通用" to listOf(
-            Entry(Icons.Filled.VpnKey, "统一登录", "一张表登多个平台：教务 / 学习通 / 闪动 / 胖乖") { nav.push(Route.UnifiedLogin) },
+            Entry(Icons.Filled.VpnKey, "统一登录", "一张表登多个平台：教务 / 学习通 / 闪动 / U校园 / 胖乖") { nav.push(Route.UnifiedLogin) },
             Entry(Icons.Filled.Person, "登录状态", "六个平台各自的状态、重登与记住开关") { nav.push(Route.PlatformStatus) },
-            Entry(Icons.Filled.Download, "下载器", "多线程分段下载、任务进度与系统下载记录") { nav.push(Route.Downloader) },
             Entry(Icons.Filled.Wifi, "校园网一键连接", "用已存账号登录学校深澜门户") { nav.push(Route.CampusNet) },
             Entry(Icons.Filled.Apps, "校内应用", "学校那些系统与网站") { nav.push(Route.SchoolApps) },
-            Entry(Icons.Filled.List, "校内网页", "学工、教务、场地与学习平台全部走原生页面") { nav.push(Route.SchoolWeb) },
-            Entry(Icons.Filled.QrCodeScanner, "扫一扫", "相机扫二维码/条码，识别后可复制") { nav.push(Route.QrScan) }
+            Entry(Icons.Filled.List, "校内网页", "学工、教务、场地与学习平台全部走原生页面") { nav.push(Route.SchoolWeb) }
+        ),
+        "工具" to listOf(
+            Entry(Icons.Filled.Download, "下载器", "多线程分段下载、任务进度与系统下载记录") { nav.push(Route.Downloader) },
+            Entry(Icons.Filled.QrCodeScanner, "扫一扫", "相机扫二维码/条码，识别后可复制") { nav.push(Route.QrScan) },
+            Entry(Icons.AutoMirrored.Filled.Message, "运营商短信", "只读本机短信，识别移动/联通/电信/广电的话费与流量提醒") { nav.push(Route.CarrierSms) }
         ),
         "文件与权限" to listOf(
             Entry(Icons.Filled.Lock, "全部文件权限", "系统设置引导 + 相册权限") { nav.push(Route.AllFiles) },
@@ -523,7 +525,7 @@ private fun GroupList(groups: List<Pair<String, List<Entry>>>, vm: RootViewModel
         pang = pang
     )
     val sp = remember { ctx.getSharedPreferences("more_layout", android.content.Context.MODE_PRIVATE) }
-    val defaultOrder = listOf("学习通", "在线学习", "学习资源", "第二课堂", "场地与预约", "工大 AI", "图书馆", "学生事务", "跨平台通用", "文件与权限", "闪动校园", "快递物流", "完美校园", "胖乖生活", "狐友", "日程与规划")
+    val defaultOrder = listOf("学习通", "在线学习", "学习资源", "第二课堂", "场地与预约", "工大 AI", "图书馆", "学生事务", "跨平台通用", "工具", "文件与权限", "闪动校园", "快递物流", "完美校园", "胖乖生活", "狐友")
     val savedOrder = remember { sp.getString("group_order", "").orEmpty().split(',').filter { it.isNotBlank() } }
     val orderState = remember { mutableStateListOf<String>().apply {
         val merged = ArrayList<String>()
@@ -632,13 +634,14 @@ private fun MoreFooter() {
 private const val MORE_SETTINGS_POINTER = "权限、偏好设置与主题都在设置页里。"
 
 /** 功能页的分类标签（2026-12-17）；组名到分类的映射只此一份，避免两处口径不同。 */
-private val FEATURE_CATEGORIES = listOf("全部", "学习", "校园", "生活", "体育")
+private val FEATURE_CATEGORIES = listOf("全部", "学习", "校园", "生活", "体育", "工具")
 
 private fun featureCategoryOf(group: String): String = when (group) {
     "学习通", "在线学习", "学习资源", "第二课堂", "场地与预约", "工大 AI" -> "学习"
     "图书馆", "学生事务", "跨平台通用", "文件与权限" -> "校园"
     "快递物流", "完美校园", "胖乖生活", "狐友", "日程与规划" -> "生活"
     "闪动校园" -> "体育"
+    "工具" -> "工具"
     else -> "校园"
 }
 

@@ -41,12 +41,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.haut.assistant.data.HourlyCache
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.net.api.WanxiaoApi
 import com.haut.assistant.ui.common.GdLineChart
 import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.ui.common.GdSection
+import com.haut.assistant.utilities.WanxiaoCache
 import com.haut.assistant.utilities.WanxiaoH5
 import com.haut.assistant.utilities.WanxiaoPay
 import kotlinx.coroutines.Dispatchers
@@ -103,11 +105,13 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
     var rooms by remember { mutableStateOf<List<WanxiaoApi.Room>>(emptyList()) }
     var water by remember { mutableStateOf<WanxiaoApi.Water?>(null) }
     var openVerify by remember { mutableStateOf("") }
+    var roomsCacheAt by remember { mutableStateOf(0L) }
+    var waterCacheAt by remember { mutableStateOf(0L) }
     var payRoom by remember { mutableStateOf<WanxiaoApi.Room?>(null) }
 
     fun trimSid(): String = sid.trim()
 
-    fun pullRooms() {
+    fun pullRooms(force: Boolean = true) {
         if (busy) return
         val s = trimSid()
         if (s.isBlank()) {
@@ -115,6 +119,18 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
             return
         }
         Prefs.setWanxiaoSid(ctx, s)
+        if (!force) {
+            val cached = HourlyCache.read(ctx, WanxiaoCache.roomsKey(s))
+            if (cached != null && cached.fresh) {
+                val list = WanxiaoCache.decodeRooms(cached.text)
+                if (list != null) {
+                    rooms = list
+                    roomsCacheAt = cached.at
+                    notice = "已读取本地缓存（" + HourlyCache.timeText(cached.at) + "）；点「查房间」立即刷新。"
+                    return
+                }
+            }
+        }
         busy = true
         notice = null
         water = null
@@ -124,6 +140,8 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
             when (r) {
                 is NetResult.Ok -> {
                     rooms = r.data
+                    roomsCacheAt = System.currentTimeMillis()
+                    runCatching { HourlyCache.write(ctx, WanxiaoCache.roomsKey(s), WanxiaoCache.encodeRooms(r.data)) }
                     notice = if (r.data.size == 1) {
                         "查到 1 间房，点下面那张卡看余额。"
                     } else {
@@ -131,8 +149,17 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
                     }
                 }
                 else -> {
-                    rooms = emptyList()
-                    notice = "查房间没成功：" + r.message("未知原因")
+                    val old = HourlyCache.read(ctx, WanxiaoCache.roomsKey(s), Long.MAX_VALUE)
+                    val oldList = old?.let { WanxiaoCache.decodeRooms(it.text) }
+                    if (!oldList.isNullOrEmpty() && old != null) {
+                        rooms = oldList
+                        roomsCacheAt = old.at
+                        notice = "查房间没成功：" + r.message("未知原因") + "；先显示 " + HourlyCache.timeText(old.at) + " 的缓存。"
+                    } else {
+                        rooms = emptyList()
+                        roomsCacheAt = 0L
+                        notice = "查房间没成功：" + r.message("未知原因")
+                    }
                 }
             }
             busy = false
@@ -145,16 +172,29 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (!autoPulled && sid.isNotBlank() && rooms.isEmpty()) {
             autoPulled = true
-            pullRooms()
+            pullRooms(force = false)
         }
     }
 
-    fun pullWater(room: WanxiaoApi.Room) {
+    fun pullWater(room: WanxiaoApi.Room, force: Boolean = true) {
         if (busy) return
         val s = trimSid()
         if (s.isBlank()) {
             notice = "先填学号。"
             return
+        }
+        if (!force) {
+            val cached = HourlyCache.read(ctx, WanxiaoCache.waterKey(s, room.verify))
+            if (cached != null && cached.fresh) {
+                val w = WanxiaoCache.decodeWater(cached.text)
+                if (w != null) {
+                    water = w
+                    openVerify = room.verify
+                    waterCacheAt = cached.at
+                    notice = "已读取本地缓存（" + HourlyCache.timeText(cached.at) + "）；点房间或「刷新」立即更新。"
+                    return
+                }
+            }
         }
         busy = true
         notice = null
@@ -164,6 +204,8 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
             when (r) {
                 is NetResult.Ok -> {
                     water = r.data
+                    waterCacheAt = System.currentTimeMillis()
+                    runCatching { HourlyCache.write(ctx, WanxiaoCache.waterKey(s, room.verify), WanxiaoCache.encodeWater(r.data)) }
                     notice = null
                     // **低余额提醒**（2026-11-30）：查成功了就比一次阈值；
                     // 同房间同一天只响一次，反复刷新不会反复弹。
@@ -186,8 +228,18 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
                     }
                 }
                 else -> {
-                    water = null
-                    notice = "查这间房的详情没成功：" + r.message("未知原因")
+                    val old = HourlyCache.read(ctx, WanxiaoCache.waterKey(s, room.verify), Long.MAX_VALUE)
+                    val oldWater = old?.let { WanxiaoCache.decodeWater(it.text) }
+                    if (oldWater != null && old != null) {
+                        water = oldWater
+                        openVerify = room.verify
+                        waterCacheAt = old.at
+                        notice = "查这间房的详情没成功：" + r.message("未知原因") + "；先显示 " + HourlyCache.timeText(old.at) + " 的缓存。"
+                    } else {
+                        water = null
+                        waterCacheAt = 0L
+                        notice = "查这间房的详情没成功：" + r.message("未知原因")
+                    }
                 }
             }
             busy = false
@@ -306,6 +358,12 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
 
             if (rooms.isNotEmpty()) {
                 GdSection("绑定的房间")
+                Text(
+                    "数据缓存 1 小时；点房间或「查房间」会立即向完美校园重新查询。" +
+                        (if (roomsCacheAt > 0) " 房间列表更新于 " + HourlyCache.timeText(roomsCacheAt) else ""),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 for (r in rooms) {
                     RoomRow(
                         room = r,
@@ -332,15 +390,14 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
     }
 }
 
-/** 一次下单尝试的结果（主线程显示用）。 */
-private data class PayAttempt(val placed: WanxiaoH5.Placed?, val error: String?)
-
 /**
- * 交电费：自定义金额 + 微信/支付宝；登录后直接向完美校园 H5 请求账单。
+ * 交电费：本应用负责实时查房间与用电，缴费直达官方 H5/客户端。
  *
- * 官方 H5 的下单参数（AES-128-ECB 加密）以 [WanxiaoH5] 为准：有电控 accode 与登录
- * outid 时请求 placeorder，服务端下发的二维码/支付页交给系统打开；只有 sdkurl 时
- * 说明需要官方 H5/客户端继续，界面如实提示。不展示支付密码，不伪造成功。
+ * 2026-12-19 实测：完美校园水电 `placeorder` 只认官方 App 里 H5 登录态注入的
+ * `smartWaterAndElectricityToken`；本应用用账号密码登录得到的完美校园 token 放到
+ * `Authorization` 会被服务端拒绝（“用户信息失效…jwt token校验未通过”）。因此这里不再
+ * 拿 App 登录票去请求账单，也不伪造支付结果；金额和房间仍可复制，官方 H5/客户端里
+ * 核对后完成支付。
  */
 @Composable
 private fun RechargeDialog(
@@ -350,23 +407,11 @@ private fun RechargeDialog(
     onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     var amount by remember { mutableStateOf("50") }
     var channel by remember { mutableStateOf(WanxiaoPay.Channel.WECHAT) }
-    var paying by remember { mutableStateOf(false) }
-    var payMsg by remember { mutableStateOf<String?>(null) }
-    var placed by remember { mutableStateOf<WanxiaoH5.Placed?>(null) }
     val parsed = WanxiaoPay.parseAmount(amount)
     val roomName = detail?.room?.ifBlank { room.name } ?: room.name
-    val wxToken = Prefs.wanxiaoToken(ctx)
     val wxPhone = Prefs.wanxiaoPhone(ctx)
-
-    fun openPayUrl(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { ctx.startActivity(intent) }.isFailure) {
-            Toast.makeText(ctx, "本机没有可打开这个支付链接的应用", Toast.LENGTH_SHORT).show()
-        }
-    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -376,12 +421,12 @@ private fun RechargeDialog(
                 Text(roomName, style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    if (wxToken.isNotBlank()) "完美校园已登录" + (if (wxPhone.isNotBlank()) "（$wxPhone）" else "") +
-                        "。点「登录后请求账单」向完美校园申请支付账单；能下发二维码或支付链接就直接打开，否则用官方 H5/客户端继续。"
-                    else "完美校园尚未登录：先到「统一登录」填手机号与密码（新设备先点发送验证码）。登录后才能请求账单。",
+                    (if (wxPhone.isNotBlank()) "账号：$wxPhone\n" else "") +
+                        "这里可以查实时余额和每日用电。缴费会打开完美校园官方 H5/客户端：\n" +
+                        "官方下单接口只接受完美校园 App 注入的 H5 登录态；本应用的登录票不能用来下单" +
+                        "（服务端会报“jwt token校验未通过”），所以不在本页直接请求账单。",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (wxToken.isNotBlank()) MaterialTheme.colorScheme.onSurfaceVariant
-                    else MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
                 Text("快捷金额", style = MaterialTheme.typography.labelMedium)
@@ -421,121 +466,36 @@ private fun RechargeDialog(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                if (paying) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("正在请求账单，请稍候…", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                payMsg?.let { msg ->
-                    Spacer(Modifier.height(6.dp))
-                    Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-                placed?.let { done ->
-                    val order = done.order
-                    val qr = order.qrUrl.ifBlank {
-                        if (order.payUrl.startsWith("weixin://") || order.payUrl.startsWith("https://") ||
-                            order.payUrl.startsWith("http://")
-                        ) order.payUrl else ""
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    if (qr.isNotBlank()) {
-                        val bmp = remember(qr) { com.haut.assistant.lib.QrImage.bitmap(qr, 640) }
-                        if (bmp != null) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = "支付二维码",
-                                modifier = Modifier.size(180.dp).align(Alignment.CenterHorizontally)
-                            )
-                        }
-                    }
-                    Text(
-                        when {
-                            order.payUrl.isNotBlank() -> "账单已生成，点「打开支付链接」跳到微信/支付宝或浏览器完成支付。"
-                            order.qrUrl.isNotBlank() -> "账单已生成，请扫码或点「打开支付链接」完成支付。"
-                            order.sdkUrl.isNotBlank() -> "服务端只返回了支付脚本（sdkurl），需要官方 H5/客户端继续完成。"
-                            else -> "服务端回了账单，但没有支付链接或二维码；请用官方 H5 核对订单。"
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    val jump = order.payUrl.ifBlank { order.qrUrl }
-                    if (jump.isNotBlank()) {
-                        TextButton(onClick = { openPayUrl(jump) }) { Text("打开支付链接") }
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
+                val summary = parsed?.let { WanxiaoPay.summary(roomName, it, channel) }.orEmpty()
+                TextButton(
+                    enabled = parsed != null,
+                    onClick = {
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("完美校园缴费信息", summary))
+                        Toast.makeText(ctx, "已复制房间、金额和支付方式", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("复制房间与金额") }
+                Spacer(Modifier.height(4.dp))
                 OutlinedButton(
                     onClick = {
                         val msg = WanxiaoPay.openOfficial(ctx)
                         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("没有官方 H5？打开完美校园客户端") }
+                ) { Text("打开完美校园客户端") }
             }
         },
         confirmButton = {
             Button(
-                enabled = parsed != null && !paying,
+                enabled = parsed != null,
                 onClick = {
-                    val yuan = parsed ?: return@Button
-                    val token = Prefs.wanxiaoToken(ctx)
-                    if (token.isBlank()) {
-                        payMsg = "完美校园尚未登录：先到统一登录完成登录，再来请求账单。"
-                        return@Button
-                    }
-                    if (account.isBlank()) {
-                        payMsg = "先填学号（就是完美校园里绑房间用的那个）。"
-                        return@Button
-                    }
-                    paying = true
-                    payMsg = null
-                    placed = null
-                    scope.launch {
-                        val out = withContext(Dispatchers.IO) {
-                            try {
-                                val w = detail ?: when (val wr = WanxiaoApi().water(account, room.verify)) {
-                                    is NetResult.Ok -> wr.data
-                                    else -> return@withContext PayAttempt(
-                                        null,
-                                        "查这间房的电控信息没成功：" + wr.message("未知原因")
-                                    )
-                                }
-                                val accode = w.accode.trim()
-                                if (accode.isBlank()) {
-                                    return@withContext PayAttempt(null, "这间房里没有电控 accode，暂时不能请求账单。")
-                                }
-                                val r = WanxiaoH5.placeOrder(
-                                    account = account,
-                                    outid = Prefs.wanxiaoOutid(ctx).ifBlank { account },
-                                    accode = accode,
-                                    roomverify = w.verify.ifBlank { room.verify },
-                                    cents = (yuan * 100).roundToInt(),
-                                    host = if (channel == WanxiaoPay.Channel.WECHAT) "WeChat" else "Alipay",
-                                    token = token
-                                )
-                                when (r) {
-                                    is NetResult.Ok -> PayAttempt(r.data, null)
-                                    else -> PayAttempt(null, "请求账单没成功：" + r.message("未知原因"))
-                                }
-                            } catch (e: Exception) {
-                                PayAttempt(null, "请求账单失败：" + (e.message ?: e.javaClass.simpleName))
-                            }
-                        }
-                        paying = false
-                        if (out.placed != null) {
-                            placed = out.placed
-                            val nt = out.placed.token.trim()
-                            if (nt.isNotBlank() && nt != token) Prefs.setWanxiaoToken(ctx, nt)
-                            payMsg = if (out.placed.order.empty) "服务端回了响应，但没有识别到支付链接，请用官方 H5 核对订单。" else null
-                        } else {
-                            payMsg = out.error
-                        }
+                    if (!WanxiaoPay.openInApp(ctx)) {
+                        val msg = WanxiaoPay.openOfficial(ctx)
+                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                     }
                 }
-            ) {
-                Text(if (paying) "正在请求账单…" else "登录后请求账单")
-            }
+            ) { Text("打开官方 H5 缴费") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("关闭") }

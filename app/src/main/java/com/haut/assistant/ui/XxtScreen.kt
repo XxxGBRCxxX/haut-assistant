@@ -57,7 +57,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.haut.assistant.data.HourlyCache
 import com.haut.assistant.data.prefs.Prefs
+import com.haut.assistant.xxt.XxtCacheCodec
 import com.haut.assistant.ui.Route
 import com.haut.assistant.ui.xxt.QuickPlaceBox
 import com.haut.assistant.net.NetResult
@@ -320,6 +322,7 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                         is NetResult.Ok -> {
                             courses = cr.data
                             if (cr.data.isNotEmpty()) courseIdx = 0
+                            runCatching { HourlyCache.write(ctx, XxtCacheCodec.coursesKey(u), XxtCacheCodec.encodeCourses(cr.data)) }
                         }
                         else -> notice = (notice + "\n拉课程列表没成功：" + cr.message()).trim()
                     }
@@ -340,18 +343,36 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
      *   · 会话 Cookie 没带上（换子域丢了）：重拉一次就好；
      *   · 账号下确实没课：重拉也还是空，界面要说清楚，不能让人一直点。
      */
-    fun reloadCourses() {
+    fun reloadCourses(force: Boolean = true) {
         if (busy) return
         busy = true
         notice = ""
+        val cacheUser = Prefs.xxtUname(ctx).ifBlank { uname.trim() }
         scope.launch {
-            val cr = withContext(Dispatchers.IO) { api.courses() }
+            val out: Triple<NetResult<List<XxtApi.Course>>, Long, Boolean> = withContext(Dispatchers.IO) {
+                if (!force && cacheUser.isNotBlank()) {
+                    val cached = HourlyCache.read(ctx, XxtCacheCodec.coursesKey(cacheUser))
+                    if (cached != null && cached.fresh) {
+                        XxtCacheCodec.decodeCourses(cached.text)?.let {
+                            return@withContext Triple(NetResult.ok(it), cached.at, true)
+                        }
+                    }
+                }
+                val r = api.courses()
+                if (r is NetResult.Ok && cacheUser.isNotBlank()) {
+                    runCatching { HourlyCache.write(ctx, XxtCacheCodec.coursesKey(cacheUser), XxtCacheCodec.encodeCourses(r.data)) }
+                }
+                Triple(r, System.currentTimeMillis(), false)
+            }
+            val cr = out.first
             when (cr) {
                 is NetResult.Ok -> {
                     courses = cr.data
                     if (cr.data.isNotEmpty()) {
                         if (courseIdx !in cr.data.indices) courseIdx = 0
-                        notice = "拉到 " + cr.data.size + " 门课。"
+                        notice = if (out.third) "读取本地缓存 " + cr.data.size + " 门课（" +
+                            HourlyCache.timeText(out.second) + "，1 小时内有效）"
+                        else "拉到 " + cr.data.size + " 门课。"
                     } else {
                         notice = "服务端回了空列表：这个账号下没有课程，或不是学生身份。"
                     }
@@ -366,23 +387,40 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
     LaunchedEffect(wantCourses) {
         if (wantCourses) {
             wantCourses = false
-            reloadCourses()
+            reloadCourses(force = false)
         }
     }
 
-    fun loadActs() {
+    fun loadActs(force: Boolean = false) {
         val sid = signApi()
         val course = courses.getOrNull(courseIdx)
         if (sid == null) { notice = "先登录。"; tab = 0; return }
         if (course == null) { notice = "先选一门课。"; return }
         busy = true
         notice = ""
+        val cacheUser = Prefs.xxtUname(ctx).ifBlank { uname.trim() }
         scope.launch {
-            val r = withContext(Dispatchers.IO) { sid.activeList(course.courseId, course.classId) }
+            val out: Pair<NetResult<JSONObject>, Boolean> = withContext(Dispatchers.IO) {
+                val key = XxtCacheCodec.activeKey(cacheUser, course.courseId, course.classId)
+                if (!force && cacheUser.isNotBlank()) {
+                    val cached = HourlyCache.read(ctx, key)
+                    if (cached != null && cached.fresh) {
+                        val json = runCatching { JSONObject(cached.text) }.getOrNull()
+                        if (json != null) return@withContext NetResult.ok(json) to true
+                    }
+                }
+                val r = sid.activeList(course.courseId, course.classId)
+                if (r is NetResult.Ok && cacheUser.isNotBlank()) {
+                    runCatching { HourlyCache.write(ctx, key, r.data.toString()) }
+                }
+                r to false
+            }
+            val r = out.first
             when (r) {
                 is NetResult.Ok -> {
-                    acts = parseActs(r.data, courseId = course?.courseId.orEmpty(), classId = course?.classId.orEmpty())
-                    notice = if (acts.isEmpty()) "这门课现在没有活动（或者都已经结束了）。" else "共 " + acts.size + " 条活动"
+                    acts = parseActs(r.data, courseId = course.courseId, classId = course.classId)
+                    val tail = if (out.second) "（1 小时缓存；点刷新立即更新）" else ""
+                    notice = (if (acts.isEmpty()) "这门课现在没有活动（或者都已经结束了）。" else "共 " + acts.size + " 条活动") + tail
                 }
                 else -> notice = "查活动没成功：" + r.message("未知原因")
             }
@@ -464,21 +502,39 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
      * **串行**跑：17 门课并发打过去太像机器，学习通对活动列表有风控。
      * 每门之间不 sleep —— 网络本身就有 200~800ms 的往返，够自然了。
      */
-    fun refreshAllSigns() {
+    fun refreshAllSigns(force: Boolean = true) {
         val sid = signApi()
         if (sid == null) { notice = "先登录。"; tab = 0; return }
         if (courses.isEmpty()) { notice = "还没拉到课程，先点「重新拉课程」。" ; return }
         busy = true
         notice = ""
         allSigns = emptyList()
+        val cacheUser = Prefs.xxtUname(ctx).ifBlank { uname.trim() }
         scope.launch {
             val merged = ArrayList<XxtAct>()
             var failed = 0
+            var cachedCount = 0
             val total = courses.size
             courses.forEachIndexed { i, c ->
                 notice = com.haut.assistant.xxt.XxtSignList.progressText(i + 1, total, c.name)
-                val r = withContext(Dispatchers.IO) { sid.activeList(c.courseId, c.classId) }
+                val out: Pair<NetResult<JSONObject>, Boolean> = withContext(Dispatchers.IO) {
+                    val key = XxtCacheCodec.activeKey(cacheUser, c.courseId, c.classId)
+                    if (!force && cacheUser.isNotBlank()) {
+                        val cached = HourlyCache.read(ctx, key)
+                        if (cached != null && cached.fresh) {
+                            val json = runCatching { JSONObject(cached.text) }.getOrNull()
+                            if (json != null) return@withContext NetResult.ok(json) to true
+                        }
+                    }
+                    val r = sid.activeList(c.courseId, c.classId)
+                    if (r is NetResult.Ok && cacheUser.isNotBlank()) {
+                        runCatching { HourlyCache.write(ctx, key, r.data.toString()) }
+                    }
+                    r to false
+                }
+                val r = out.first
                 if (r is NetResult.Ok) {
+                    if (out.second) cachedCount++
                     val rows = parseActs(r.data, c.name, c.courseId, c.classId).filter {
                         com.haut.assistant.xxt.XxtSignList.isSign(it.typeLabel, it.title)
                     }
@@ -487,10 +543,18 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                     failed++
                 }
             }
-            // 按开始时间降序（最新在前）；时间不明的排最后
+            // 按开始时间降序（最新在前）；时间不明的排在最后
             allSigns = com.haut.assistant.xxt.XxtSignList.sortedByTime(merged) { it.startMs }
-            notice = com.haut.assistant.xxt.XxtSignList.doneText(total - failed, allSigns.size, failed)
+            notice = com.haut.assistant.xxt.XxtSignList.doneText(total - failed, allSigns.size, failed) +
+                if (cachedCount > 0) "（$cachedCount 门来自 1 小时缓存）" else ""
             busy = false
+        }
+    }
+
+    // 进活动页先用 1 小时缓存显示；缺缓存的课程才联网，点「刷新」会强制全部重拉。
+    LaunchedEffect(tab, courses.size) {
+        if (tab == 1 && courses.isNotEmpty() && allSigns.isEmpty() && !busy) {
+            refreshAllSigns(force = false)
         }
     }
 
@@ -904,7 +968,7 @@ fun XxtScreen(nav: com.haut.assistant.ui.Nav) {
                         courseIdx = courseIdx,
                         onPickCourse = { courseIdx = it },
                         acts = acts,
-                        onLoad = { loadActs() },
+                        onLoad = { loadActs(force = true) },
                         onReloadCourses = { reloadCourses() },
                         onPick = { a ->
                             activeId = a.id

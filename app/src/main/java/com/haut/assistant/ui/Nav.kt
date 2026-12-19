@@ -343,6 +343,9 @@ sealed interface Route {
     /** 外卖跟进（2026-12-17）：美团 / 饿了么 / 京东外卖的短信状态与本机记录。 */
     data object Takeout : Route
 
+    /** 运营商短信扫描（2026-12-19）：移动 / 联通 / 电信 / 广电服务短信。 */
+    data object CarrierSms : Route
+
     /** 学信网（学籍 / 学历），官方网页内嵌。 */
     data object Chsi : Route
     data object PickupIdentity : Route

@@ -5,6 +5,9 @@ import com.haut.assistant.campus.UnipusCourse
 import com.haut.assistant.campus.UnipusCourseId
 import com.haut.assistant.campus.UnipusIdBook
 import com.haut.assistant.campus.UnipusParse
+import com.haut.assistant.campus.UnipusShelfBook
+import com.haut.assistant.campus.UnipusShelfClass
+import org.json.JSONObject
 import com.haut.assistant.campus.UnipusToken
 import com.haut.assistant.data.prefs.SecureStore
 import com.haut.assistant.net.NetResult
@@ -155,14 +158,104 @@ class UnipusApi(private val ctx: Context) {
         }
     }
 
+    /**
+     * 我的书架课程列表（2026-12-19 实测）：
+     * GET https://uai.unipus.cn/api/cmgt/course/my/bookshelf
+     * 需要 Authorization: jwt、u-app-id: 39、u-openid、u-platform: 2。
+     * value.groups.{CLASS_COURSE,PERSONAL,EXPIRED}[]，每本教材下面 classCourses 才是可进入的班级课程。
+     */
+    fun shelf(): NetResult<List<UnipusShelfBook>> {
+        val ck = savedCookie()
+        if (ck.isBlank()) return NetResult.NeedLogin("还没登录 U校园，先在统一登录或本页用账号密码登录")
+        val jwt = UnipusToken.jwtFromCookie(ck)
+        if (jwt.isBlank()) return NetResult.NeedLogin("存下的 Cookie 里没有 jwt，U校园 那边要重新登一次")
+        val openId = UnipusToken.openId(jwt)
+        if (openId.isBlank()) return NetResult.NeedLogin("登录票据里读不到 openId，重新登一次")
+        val req = Request.Builder()
+            .url(BOOKSHELF_URL)
+            .header("Authorization", jwt)
+            .header("u-app-id", APP_ID)
+            .header("u-openid", openId)
+            .header("u-platform", PLATFORM)
+            .header("Cookie", "jwt=$jwt")
+            .header("Referer", "https://uai.unipus.cn/")
+            .header("Origin", "https://uai.unipus.cn")
+            .header("Accept", "application/json, text/plain, */*")
+            .header("User-Agent", UA)
+            .get()
+            .build()
+        return runCatching {
+            http.newCall(req).execute().use { r ->
+                val text = r.body?.string().orEmpty()
+                val code = r.code
+                when {
+                    code == 401 || code == 403 -> NetResult.NeedLogin("U校园 登录态已失效，请重新登录")
+                    code !in 200..299 -> NetResult.Rejected(code, "U校园书架接口返回 HTTP $code")
+                    text.isBlank() -> NetResult.Failed("U校园书架接口回了空内容")
+                    !looksJson(text) -> NetResult.Failed("U校园书架接口回了非 JSON 内容，可能跳到了登录页")
+                    else -> {
+                        val root = JSONObject(text)
+                        if (root.optInt("code", -1) != 1) {
+                            val why = root.optString("msg").ifBlank { root.optString("message") }
+                            NetResult.Rejected(code, "U校园书架没读到：" + why.ifBlank { "code=${root.optString("code")}" })
+                        } else {
+                            val groups = root.optJSONObject("value")?.optJSONObject("groups")
+                            val out = ArrayList<UnipusShelfBook>()
+                            listOf("CLASS_COURSE", "PERSONAL", "EXPIRED").forEach { g ->
+                                val arr = groups?.optJSONArray(g) ?: return@forEach
+                                for (i in 0 until arr.length()) {
+                                    val o = arr.optJSONObject(i) ?: continue
+                                    val inst = o.optString("instanceId")
+                                    val rid = o.optString("resourceId")
+                                    val classes = ArrayList<UnipusShelfClass>()
+                                    val carr = o.optJSONArray("classCourses")
+                                    if (carr != null) for (j in 0 until carr.length()) {
+                                        val c = carr.optJSONObject(j) ?: continue
+                                        val cid = c.optLong("courseId", 0L)
+                                        val clz = c.optString("classId")
+                                        if (cid > 0 || clz.isNotBlank()) {
+                                            classes.add(
+                                                UnipusShelfClass(
+                                                    courseId = cid,
+                                                    courseName = c.optString("courseName").ifBlank { o.optString("name") },
+                                                    classId = clz,
+                                                    className = c.optString("className")
+                                                )
+                                            )
+                                        }
+                                    }
+                                    if (inst.isNotBlank() || classes.isNotEmpty()) {
+                                        out.add(
+                                            UnipusShelfBook(
+                                                resourceId = rid,
+                                                instance = inst,
+                                                name = o.optString("name").ifBlank { "(没有课程名)" },
+                                                image = o.optString("imgUrl").ifBlank { o.optString("bookCoverImage") },
+                                                classes = classes,
+                                                group = g
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                            NetResult.Ok(out)
+                        }
+                    }
+                }
+            }
+        }.getOrElse { e -> NetResult.Failed(whyOf(e), e) }
+    }
+
     companion object {
         /** 接口 host（实测 2026-12-14）；`ucontent` 是错的，见类注释。 */
         const val HOST = "ucloud.unipus.cn"
         const val URL = "https://$HOST/api/tla/courseStudy/courseList"
+        const val BOOKSHELF_URL = "https://uai.unipus.cn/api/cmgt/course/my/bookshelf"
 
         /** 只要 ID 就能拿课程元信息（实测 `code:1 SUCCESS`）。 */
         const val INFO_PREFIX = "https://$HOST/api/cmgt/course/getCourseResourceInfoById/"
 
+        const val SSO_HOST = "sso.unipus.cn"
         const val APP_ID = "39"
         const val PLATFORM = "2"
 

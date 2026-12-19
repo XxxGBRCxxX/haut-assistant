@@ -134,6 +134,7 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
     var itestPwd by remember { mutableStateOf(byPhone("itest")) }
     // 完美校园单独一份密码，账号固定用手机号。
     var wanxiaoPwd by remember { mutableStateOf(byPhone("wanxiao")) }
+    var unipusPwd by remember { mutableStateOf(byPhone("unipus").ifBlank { saved("unipus") }) }
     var wanxiaoCode by remember { mutableStateOf("") }
     var wanxiaoNote by remember { mutableStateOf("") }
     var wanxiaoSending by remember { mutableStateOf(false) }
@@ -244,6 +245,13 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = unipusPwd, onValueChange = { unipusPwd = it },
+                label = { Text("U校园密码（账号用上面的手机号/学号，原生登录）") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = wanxiaoCode, onValueChange = { wanxiaoCode = it.filter { c -> c.isDigit() }.take(8) },
@@ -283,9 +291,9 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
             OutlinedButton(
                 onClick = { vm.nav.push(Route.WebEmbed("platform-unipus")) },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (unipusSession) "U校园已登录（点此重登）" else "去 U校园网页登录（统一登录里一并带上）") }
+            ) { Text(if (unipusSession) "U校园已登录（点此打开网页）" else "去 U校园网页登录（备用）") }
             Text(
-                "U校园使用网页登录票据；在这里点一次登录后，课程追踪页会自动读取你进入过的课程入口。",
+                "U校园已接入原生 USSO 密码登录：填入上面的手机号/学号和 U校园密码，点「一键登录」会换票，课程页从「我的书架」读取课程和班级供你选择。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -547,14 +555,26 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                 }
                             }
 
-                            // ⑧b U校园：使用内嵌网页登录留下的 cookie，这里只报告状态；未登录时引导网页登录。
-                            say(
-                                if (runCatching {
-                                        com.haut.assistant.platform.UnipusApi(ctx).savedCookie().isNotBlank()
-                                    }.getOrDefault(false)
-                                ) "U校园：✅ 已有网页登录态。"
-                                else "U校园：还没有网页登录，点上方「去 U校园网页登录」一次即可。"
-                            )
+                            // ⑧b U校园（手机号/学号 + 独立密码，原生 USSO 登录）
+                            val upUser = ph.ifBlank { no }
+                            if (upUser.isBlank() || unipusPwd.isBlank()) {
+                                say("U校园：没填手机号/学号或密码，跳过。")
+                            } else {
+                                say("U校园：正在登录（USSO 原生密码登录）…")
+                                val r = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        com.haut.assistant.platform.UnipusAuth.login(ctx, upUser, unipusPwd)
+                                    }.getOrElse { NetResult.Failed(it.message ?: "出错") }
+                                }
+                                if (r is NetResult.Ok) {
+                                    if (remember) {
+                                        runCatching { SecureStore.putPassword(ctx, upUser + ".unipus", unipusPwd) }
+                                    }
+                                    say("U校园：✅ 登录成功（" + r.data.nickname + "），可在课程页选课")
+                                } else {
+                                    say("U校园：❌ 没成功 —— " + whyOf(r))
+                                }
+                            }
 
                             // ⑨ 工大 AI：单独用自己那份密码登（不再借用教务的票）
                             if (aiPwd.isBlank()) {
