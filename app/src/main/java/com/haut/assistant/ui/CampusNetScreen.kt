@@ -29,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.haut.assistant.campusnet.CampusNetApi
+import com.haut.assistant.campusnet.CampusNetText
 import com.haut.assistant.campusnet.SrunLogin
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.data.prefs.SecureStore
@@ -49,11 +51,15 @@ fun CampusNetScreen(vm: RootViewModel) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("正在检查当前是否在线…") }
     var okState by remember { mutableStateOf<Boolean?>(null) }
+    var netInfo by remember { mutableStateOf<CampusNetText.Info?>(null) }
 
     suspend fun check() {
-        val r = withContext(Dispatchers.IO) { SrunLogin.online() }
-        okState = r.first
-        status = r.second
+        val pair = withContext(Dispatchers.IO) {
+            SrunLogin.online() to CampusNetApi.info()
+        }
+        okState = pair.first.first
+        status = pair.first.second
+        netInfo = pair.second
     }
     LaunchedEffect(Unit) { check() }
 
@@ -83,11 +89,27 @@ fun CampusNetScreen(vm: RootViewModel) {
                             if (r.first) {
                                 SecureStore.putPassword(ctx, user.trim() + ".net", pass)
                             }
+                            netInfo = withContext(Dispatchers.IO) { CampusNetApi.info() }
                             busy = false
                         }
                     },
                     enabled = !busy && user.isNotBlank() && pass.isNotBlank()
                 ) { Text(if (busy) "处理中…" else "一键连接") }
+            }
+            Spacer(Modifier.height(18.dp))
+            GdSection("流量")
+            val info = netInfo
+            if (info == null) {
+                Text("正在读取校园网流量…", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (info.ok) {
+                Text(CampusNetText.summaryLine(info), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(CampusNetText.totalLine(info), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text(info.why.ifBlank { "暂时读不到校园网流量" }, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(18.dp))
             GdSection("校园网账号")

@@ -13,5 +13,7 @@
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">huachenjie.com</domain>
         <domain includeSubdomains="true">chaoxing.com</domain>
+        <!-- 学校深澜认证门户：校园网流量与一键连接都走这个内网地址。 -->
+        <domain includeSubdomains="false">172.16.154.130</domain>
     </domain-config>
 </network-security-config>

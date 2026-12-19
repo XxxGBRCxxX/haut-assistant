@@ -56,16 +56,32 @@ object XxtNoticeList {
         val content: String
     )
 
+    /** 一页收件箱结果：当前页 + 下一页游标。 */
+    data class Page(
+        val notices: List<Notice> = emptyList(),
+        val lastId: String = "",
+        val lastPage: Boolean = false
+    ) {
+        val hasMore: Boolean get() = !lastPage && lastId.isNotBlank()
+    }
+
     /** 解析整包。**认不出的条目直接跳过**，绝不拿默认值凑数。 */
-    fun parse(json: String): List<Notice> {
-        val root = runCatching { JSONObject(json) }.getOrNull() ?: return emptyList()
-        val arr = root.optJSONObject("notices")?.optJSONArray("list") ?: return emptyList()
+    fun parse(json: String): List<Notice> = parsePage(json).notices
+
+    /** 解析一页，同时保留 `lastGetId`/`lastPage` 供翻页。 */
+    fun parsePage(json: String): Page {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return Page()
+        val holder = root.optJSONObject("notices") ?: return Page()
+        val arr = holder.optJSONArray("list") ?: return Page()
         val out = ArrayList<Notice>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val title = o.optString("title").trim()
             if (title.isBlank()) continue
-            val content = o.optString("content").replace("\r\n", "\n").replace('\r', '\n').trim()
+            var content = o.optString("content")
+                .replace("\\r\\n", "\n").replace("\\r", "\n")
+                .replace("\r\n", "\n").replace('\r', '\n').trim()
+            content = content.replace("&nbsp;", " ")
             val att = attachOf(o.optString("attachment"))
             out.add(
                 Notice(
@@ -81,7 +97,19 @@ object XxtNoticeList {
                 )
             )
         }
-        return out
+        val lp = holder.opt("lastPage")
+        val lastPage = lp == true || lp?.toString()?.trim() == "1" ||
+            lp?.toString()?.trim()?.equals("true", true) == true
+        val lastId = holder.optString("lastGetId").ifBlank { holder.optString("lastId") }
+        return Page(notices = out, lastId = lastId, lastPage = lastPage)
+    }
+
+    /** JSON 不是收件箱回包（没有 notices.list）时回 null，方便 API 决定是否走旧接口兜底。 */
+    fun parsePageOrNull(json: String): Page? {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val holder = root.optJSONObject("notices") ?: return null
+        if (holder.optJSONArray("list") == null) return null
+        return parsePage(json)
     }
 
     /**

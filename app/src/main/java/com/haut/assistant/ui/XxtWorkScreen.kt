@@ -1,5 +1,9 @@
 package com.haut.assistant.ui
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +23,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -38,11 +43,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.net.NetResult
+import com.haut.assistant.net.api.Kind
+import com.haut.assistant.net.api.SignResult
 import com.haut.assistant.net.api.XxtApi
 import com.haut.assistant.net.api.XxtNoticeApi
 import com.haut.assistant.net.api.XxtSession
+import com.haut.assistant.net.api.XxtSignApi
 import com.haut.assistant.ui.common.GdBackPage
 import com.haut.assistant.ui.common.GdSection
+import com.haut.assistant.ui.xxt.QrScanActivity
+import com.haut.assistant.xxt.QrEnc
 import com.haut.assistant.xxt.XxtAccount
 import com.haut.assistant.xxt.XxtAccountStore
 import com.haut.assistant.xxt.XxtNoticeList
@@ -72,18 +82,15 @@ private data class WorkLoad(
     val points: List<Triple<String, String, XxtWorkText.Point>>,
     val rows: List<CourseRow>,
     val opened: Int,
-    val notice: NetResult<List<XxtNoticeList.Notice>>
+    val notice: NetResult<XxtNoticeList.Page>,
+    val failures: List<String>
 )
 
 /**
- * **学习通：课程 / 作业 / 考试 / 任务点（只读）**。
+ * **学习通：课程 / 作业 / 考试 / 任务点 / 收件箱**。
  *
- * 先扫描课程列表，再逐门课取课程主页参数，依次查作业、考试与章节任务点；
- * 不再调用综合成绩页，也不推算分数。
- *
- * ## 只读
- * 这一页只做 GET：不交作业、不考试、不提交任务点、不改状态。
- * 任务点扫描失败的章节会在课程行里明确标注，不把它当成已完成。
+ * 课程扫描会逐门显示进度和失败原因，不再把错误吞成空列表；
+ * 收件箱单独一页并支持「加载下一页」；顶部支持直接扫码签到。
  */
 @Composable
 fun XxtWorkScreen(vm: RootViewModel) {
@@ -99,11 +106,161 @@ fun XxtWorkScreen(vm: RootViewModel) {
     var tab by remember { mutableStateOf(0) }
     var checkedCourses by remember { mutableStateOf(0) }
     var totalCourses by remember { mutableStateOf(0) }
+
+    var progressText by remember { mutableStateOf("") }
+    var progressDone by remember { mutableStateOf(0) }
+    var progressTotal by remember { mutableStateOf(0) }
+    var failures by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showFailures by remember { mutableStateOf(false) }
+
     var notices by remember { mutableStateOf<List<XxtNoticeList.Notice>>(emptyList()) }
     var noticeWhy by remember { mutableStateOf("") }
+    var noticeLastId by remember { mutableStateOf("") }
+    var noticeLastPage by remember { mutableStateOf(true) }
+    var noticeLoaded by remember { mutableStateOf(false) }
+    var noticeLoading by remember { mutableStateOf(false) }
     var openNotice by remember { mutableStateOf("") }
 
+    var scanSignBusy by remember { mutableStateOf(false) }
+    var scanSignStatus by remember { mutableStateOf("") }
+
     val uname = Prefs.xxtUname(ctx)
+    val noticeHasMore = noticeLoaded && !noticeLastPage && noticeLastId.isNotBlank()
+
+    fun openUrl(url: String) {
+        runCatching {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
+    fun loadNoticePage(reset: Boolean) {
+        if (noticeLoading) return
+        val saved = XxtAccountStore.session(ctx, uname)
+        if (saved == null || saved.header.isBlank()) {
+            noticeWhy = "学习通还没登录（或会话过期）：先去「学习通」页登录一次。"
+            return
+        }
+        if (!reset && (noticeLastPage || noticeLastId.isBlank())) return
+        val cursor = if (reset) "" else noticeLastId
+        noticeLoading = true
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { XxtNoticeApi.fetch(saved.header, cursor) }
+            when (res) {
+                is NetResult.Ok -> {
+                    val page = res.data
+                    if (reset) {
+                        notices = page.notices
+                        noticeLastId = page.lastId
+                        noticeLastPage = page.lastPage
+                        noticeLoaded = true
+                        noticeWhy = ""
+                    } else {
+                        val before = notices.size
+                        val merged = (notices + page.notices).distinctBy {
+                            it.id.ifBlank { it.title + "|" + it.time }
+                        }
+                        notices = merged
+                        val sameCursor = page.lastId == noticeLastId
+                        noticeLastPage = page.lastPage || page.lastId.isBlank() ||
+                            (page.notices.isEmpty() && sameCursor)
+                        noticeLastId = page.lastId.ifBlank { noticeLastId }
+                        noticeWhy = when {
+                            page.notices.isNotEmpty() && merged.size == before -> "没有更多新通知了。"
+                            page.notices.isEmpty() && !noticeLastPage -> "这一页没有解析出通知，先停在这里。"
+                            else -> ""
+                        }
+                    }
+                }
+                is NetResult.NeedLogin -> {
+                    noticeWhy = res.hint.ifBlank { "学习通会话过期了，重新登录一次。" }
+                    noticeLastPage = true
+                }
+                is NetResult.Rejected -> {
+                    noticeWhy = res.message.ifBlank { "收件箱读取被拒绝。" }
+                }
+                is NetResult.Failed -> {
+                    noticeWhy = res.message.ifBlank { "收件箱读取失败。" }
+                }
+            }
+            noticeLoading = false
+        }
+    }
+
+    fun doScanSign(text: String) {
+        if (scanSignBusy) return
+        val enc = QrEnc.extract(text)
+        val activeId = QrEnc.activeIdOf(text)
+        if (activeId.isBlank() || enc.isBlank()) {
+            val missing = listOfNotNull(
+                "活动号".takeIf { activeId.isBlank() },
+                "enc".takeIf { enc.isBlank() }
+            ).joinToString("、")
+            scanSignStatus = "没认出完整的二维码签到信息（缺 $missing）：请扫学习通签到二维码，并确认里面带 id 和 enc。"
+            return
+        }
+        val saved = XxtAccountStore.session(ctx, uname)
+        if (saved == null || saved.header.isBlank()) {
+            scanSignStatus = "学习通还没登录（或会话过期）：先去「学习通」页登录一次。"
+            return
+        }
+        scanSignBusy = true
+        scanSignStatus = "扫描签到：活动 $activeId · 正在预签到…"
+        scope.launch {
+            val out: NetResult<SignResult> = withContext(Dispatchers.IO) {
+                try {
+                    val api = XxtSignApi(saved.header, saved.uid, saved.fid)
+                    val pre = api.preSign("", "", activeId)
+                    if (pre is NetResult.NeedLogin) {
+                        return@withContext NetResult.NeedLogin(pre.hint)
+                    }
+                    val preNote = if (pre is NetResult.Ok) {
+                        "预签到通过"
+                    } else {
+                        "预签到提示：" + pre.message("失败") + "，仍尝试提交"
+                    }
+                    withContext(Dispatchers.Main) {
+                        scanSignStatus = "扫描签到：活动 $activeId · $preNote · 正在提交二维码签到…"
+                    }
+                    val profileName = XxtApi().also { it.restore(saved.header) }.profileName()
+                    val sign = api.sign(
+                        kind = Kind.QRCODE,
+                        activeId = activeId,
+                        enc = enc,
+                        uid = saved.uid,
+                        name = profileName
+                    )
+                    if (sign is NetResult.Ok) {
+                        val r = sign.data
+                        val extra = if (r.note.isNotBlank() && r.note != r.human) "（${r.note}）" else ""
+                        withContext(Dispatchers.Main) {
+                            scanSignStatus = "扫描签到：活动 $activeId · $preNote · ${r.human}$extra"
+                        }
+                    } else {
+                        withContext(Dispatchers.Main) {
+                            scanSignStatus = "扫描签到未完成：活动 $activeId · $preNote · " +
+                                sign.message("提交失败")
+                        }
+                    }
+                    sign
+                } catch (e: Exception) {
+                    val err = NetResult.Failed(
+                        "扫描签到出错：" + (e.message ?: e.javaClass.simpleName),
+                        e
+                    )
+                    withContext(Dispatchers.Main) { scanSignStatus = err.message }
+                    err
+                }
+            }
+            scanSignBusy = false
+        }
+    }
+
+    val signLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val text = result.data?.getStringExtra(QrScanActivity.EXTRA_TEXT).orEmpty()
+        if (text.isNotBlank()) doScanSign(text)
+    }
 
     fun load() {
         if (busy) return
@@ -114,6 +271,17 @@ fun XxtWorkScreen(vm: RootViewModel) {
         }
         busy = true
         note = "正在先扫描课程，再逐门课检查作业、考试与任务点…"
+        progressDone = 0
+        progressTotal = 0
+        progressText = "正在读取课程列表…"
+        failures = emptyList()
+        showFailures = false
+        notices = emptyList()
+        noticeLastId = ""
+        noticeLastPage = true
+        noticeLoaded = false
+        noticeWhy = ""
+        noticeLoading = true
         scope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
@@ -128,21 +296,61 @@ fun XxtWorkScreen(vm: RootViewModel) {
                     val e = ArrayList<Triple<String, String, XxtWorkText.Task>>()
                     val pts = ArrayList<Triple<String, String, XxtWorkText.Point>>()
                     val rs = ArrayList<CourseRow>()
+                    val fail = ArrayList<String>()
                     var opened = 0
-                    // 先扫描课程，再逐门课扫描；每门课只取一次课程主页参数后复用到作业、考试和任务点。
-                    for (c in courses) {
+                    withContext(Dispatchers.Main) {
+                        progressTotal = courses.size
+                        progressText = if (courses.isEmpty()) "没有课程，正在读取收件箱…" else "共 ${courses.size} 门课程，准备扫描"
+                    }
+                    for ((index, c) in courses.withIndex()) {
+                        val label = "第 ${index + 1}/${courses.size} 门：${c.name}"
+                        withContext(Dispatchers.Main) {
+                            progressDone = index
+                            progressText = "$label · 正在打开课程主页"
+                        }
+                        // 每门课只取一次课程主页参数，复用到作业、考试和任务点。
                         val p = api.courseParams(c.courseId, c.classId)
-                        val ws = if (p != null) {
-                            opened++
-                            (api.workTasks(c.courseId, c.classId, p) as? NetResult.Ok)?.data.orEmpty()
-                        } else emptyList()
-                        val es = if (p != null) {
-                            (api.examTasks(c.courseId, c.classId, p) as? NetResult.Ok)?.data.orEmpty()
-                        } else emptyList()
-                        val scan = if (p != null) {
-                            (api.taskPoints(c.courseId, c.classId, p) as? NetResult.Ok)?.data
-                        } else null
+                        if (p == null) {
+                            fail.add("${c.name}：课程主页没打开（可能没权限、会话过期或页面改版）")
+                            rs.add(
+                                CourseRow(
+                                    name = c.name, works = 0, doneWorks = 0, exams = 0, doneExams = 0,
+                                    points = 0, passedPoints = 0, knownPoints = 0, chapters = 0,
+                                    failedChapters = 0, opened = false
+                                )
+                            )
+                            withContext(Dispatchers.Main) { progressDone = index + 1 }
+                            continue
+                        }
+                        opened++
+                        withContext(Dispatchers.Main) { progressText = "$label · 扫描作业" }
+                        val ws = when (val r = api.workTasks(c.courseId, c.classId, p)) {
+                            is NetResult.Ok -> r.data
+                            else -> {
+                                fail.add("${c.name} · 作业：" + r.message("读取失败"))
+                                emptyList()
+                            }
+                        }
+                        withContext(Dispatchers.Main) { progressText = "$label · 扫描考试" }
+                        val es = when (val r = api.examTasks(c.courseId, c.classId, p)) {
+                            is NetResult.Ok -> r.data
+                            else -> {
+                                fail.add("${c.name} · 考试：" + r.message("读取失败"))
+                                emptyList()
+                            }
+                        }
+                        withContext(Dispatchers.Main) { progressText = "$label · 扫描任务点" }
+                        val scan = when (val r = api.taskPoints(c.courseId, c.classId, p)) {
+                            is NetResult.Ok -> r.data
+                            else -> {
+                                fail.add("${c.name} · 任务点：" + r.message("读取失败"))
+                                null
+                            }
+                        }
                         val cps = scan?.points.orEmpty()
+                        if (scan != null && scan.failedChapters > 0) {
+                            fail.add("${c.name} · 任务点：有 ${scan.failedChapters} 章没拉到（共 ${scan.chapters} 章）")
+                        }
                         for (t in ws) w.add(Triple(c.name, c.courseId, t))
                         for (t in es) e.add(Triple(c.name, c.courseId, t))
                         for (pt in cps) pts.add(Triple(c.name, c.courseId, pt))
@@ -158,33 +366,65 @@ fun XxtWorkScreen(vm: RootViewModel) {
                                 knownPoints = cps.count { it.passed != null },
                                 chapters = scan?.chapters ?: 0,
                                 failedChapters = scan?.failedChapters ?: 0,
-                                opened = p != null
+                                opened = true
                             )
                         )
+                        withContext(Dispatchers.Main) { progressDone = index + 1 }
                     }
+                    withContext(Dispatchers.Main) { progressText = "正在读取收件箱第一页…" }
                     val nres = XxtNoticeApi.fetch(saved.header)
-                    WorkLoad(courses.size, w, e, pts, rs, opened, nres)
+                    WorkLoad(courses.size, w, e, pts, rs, opened, nres, fail)
                 }
             }
             val r = outcome.getOrNull()
             if (r == null) {
                 note = "扫描中断：" + (outcome.exceptionOrNull()?.message ?: "未知原因")
+                noticeLoading = false
             } else {
                 totalCourses = r.total
                 works = r.works
                 exams = r.exams
                 points = r.points
                 rows = r.rows
+                failures = r.failures
                 when (val nr = r.notice) {
-                    is NetResult.Ok -> { notices = nr.data; noticeWhy = "" }
-                    is NetResult.Failed -> { notices = emptyList(); noticeWhy = nr.message }
-                    is NetResult.Rejected -> { notices = emptyList(); noticeWhy = nr.message }
-                    else -> { notices = emptyList(); noticeWhy = "学习通会话需要重新登录一次" }
+                    is NetResult.Ok -> {
+                        notices = nr.data.notices
+                        noticeLastId = nr.data.lastId
+                        noticeLastPage = nr.data.lastPage
+                        noticeLoaded = true
+                        noticeWhy = ""
+                    }
+                    is NetResult.NeedLogin -> {
+                        notices = emptyList()
+                        noticeLastId = ""
+                        noticeLastPage = true
+                        noticeWhy = nr.hint.ifBlank { "学习通会话需要重新登录一次" }
+                    }
+                    is NetResult.Rejected -> {
+                        notices = emptyList()
+                        noticeLastId = ""
+                        noticeLastPage = true
+                        noticeWhy = nr.message
+                    }
+                    is NetResult.Failed -> {
+                        notices = emptyList()
+                        noticeLastId = ""
+                        noticeLastPage = true
+                        noticeWhy = nr.message
+                    }
                 }
+                noticeLoading = false
                 checkedCourses = r.opened
+                val missNote = if (r.failures.isNotEmpty()) "；有 ${r.failures.size} 项没取到" else ""
+                val tipNote = if (r.opened == 0 && r.total > 0) "（多半是会话过期或页面改版）" else ""
                 note = "课程 " + r.total + " 门，成功打开课程主页 " + r.opened + " 门" +
-                    if (r.opened == 0 && r.total > 0) "（多半是会话过期或页面改版）" else ""
+                    "；作业 " + r.works.size + " 项，考试 " + r.exams.size + " 项，任务点 " + r.points.size + " 项" +
+                    missNote + tipNote
             }
+            progressText = ""
+            progressDone = 0
+            progressTotal = 0
             busy = false
         }
     }
@@ -202,12 +442,75 @@ fun XxtWorkScreen(vm: RootViewModel) {
                 Button(onClick = { load() }, enabled = !busy) {
                     Text(if (busy) "正在取…" else "刷新全部")
                 }
+                OutlinedButton(
+                    onClick = { signLauncher.launch(Intent(ctx, QrScanActivity::class.java)) },
+                    enabled = !scanSignBusy
+                ) {
+                    Text(if (scanSignBusy) "签到中…" else "扫描签到")
+                }
                 if (busy) CircularProgressIndicator(Modifier.height(18.dp), strokeWidth = 2.dp)
             }
             if (note.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(note, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (busy) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (progressText.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        progressText + if (progressTotal > 0) "（$progressDone/$progressTotal）" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            if (failures.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                ) {
+                    Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "扫描问题（${failures.size}）",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { showFailures = !showFailures }) {
+                                Text(if (showFailures) "收起" else "展开")
+                            }
+                        }
+                        if (showFailures) {
+                            for (msg in failures.take(30)) {
+                                Text(
+                                    "· $msg",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                            if (failures.size > 30) {
+                                Text(
+                                    "还有 ${failures.size - 30} 项未显示",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (scanSignStatus.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    scanSignStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
 
             Spacer(Modifier.height(10.dp))
@@ -219,7 +522,8 @@ fun XxtWorkScreen(vm: RootViewModel) {
                     "课程 " + rows.size,
                     "作业 " + works.size,
                     "考试 " + exams.size,
-                    "任务点 " + points.size
+                    "任务点 " + points.size,
+                    "收件箱 " + notices.size
                 ).withIndex()) {
                     FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(label) })
                 }
@@ -262,38 +566,8 @@ fun XxtWorkScreen(vm: RootViewModel) {
                     }
                 }
                 1 -> TaskListBlock(works, "作业", "这门课没有作业")
-                2 -> Column {
-                    TaskListBlock(exams, "考试", "这门课没有考试")
-                    val examNotices = notices.filter { it.kind == "考试" }
-                    if (examNotices.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        GdSection("收件箱里的考试通知")
-                        for (n in examNotices) {
-                            Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Text(n.title, style = MaterialTheme.typography.bodyMedium)
-                                    if (n.deadline.isNotBlank()) {
-                                        Text("截止 " + n.deadline, style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.error)
-                                    }
-                                    if (n.url.isNotBlank()) {
-                                        TextButton(onClick = {
-                                            runCatching {
-                                                ctx.startActivity(
-                                                    android.content.Intent(
-                                                        android.content.Intent.ACTION_VIEW,
-                                                        android.net.Uri.parse(n.url)
-                                                    )
-                                                )
-                                            }
-                                        }) { Text("打开考试页") }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                else -> {
+                2 -> TaskListBlock(exams, "考试", "这门课没有考试")
+                3 -> {
                     GdSection("按课程看任务点")
                     if (points.isEmpty()) {
                         Text(
@@ -331,89 +605,73 @@ fun XxtWorkScreen(vm: RootViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-            }
-
-            // ── 收件箱（学习通通知中心，2026-12-13 实测接口）──
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                GdSection("收件箱")
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { if (!busy) load() }) { Text(if (busy) "取…" else "刷新") }
-            }
-            Text(
-                XxtNoticeList.summary(notices),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (noticeWhy.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(noticeWhy, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error)
-            }
-            for (n in notices.take(8)) {
-                val open = openNotice == n.id
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                    onClick = {
-                        openNotice = if (open) "" else n.id
-                        if (open && n.url.isNotBlank()) {
-                            runCatching {
-                                ctx.startActivity(
-                                    android.content.Intent(
-                                        android.content.Intent.ACTION_VIEW,
-                                        android.net.Uri.parse(n.url)
-                                    )
-                                )
-                            }
-                        }
-                    }
-                ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val badgeColor = when (n.kind) {
-                                "考试" -> MaterialTheme.colorScheme.error
-                                "作业" -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                else -> {
+                    GdSection("收件箱")
+                    Text(
+                        if (notices.isEmpty()) "已加载 ${notices.size} 条" else XxtNoticeList.summary(notices),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            onClick = { loadNoticePage(true) },
+                            enabled = !noticeLoading
+                        ) {
                             Text(
-                                n.kind,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = badgeColor
+                                if (noticeLoading) "读取中…"
+                                else if (!noticeLoaded) "读取收件箱" else "刷新收件箱"
                             )
-                            if (!n.read) {
-                                Spacer(Modifier.width(6.dp))
-                                Text("未读", style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary)
-                            }
-                            Spacer(Modifier.weight(1f))
-                            Text(n.time, style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Spacer(Modifier.height(3.dp))
-                        Text(n.title, style = MaterialTheme.typography.bodyMedium)
-                        if (n.deadline.isNotBlank()) {
-                            Text("截止 " + n.deadline, style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error)
-                        }
-                        if (open) {
-                            Spacer(Modifier.height(6.dp))
-                            if (n.content.isNotBlank()) {
-                                Text(n.content, style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (n.url.isNotBlank()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text("点这一行走浏览器打开", style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary)
-                            }
                         }
                     }
+                    if (noticeWhy.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(noticeWhy, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                    if (notices.isEmpty() && !noticeLoading) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            if (noticeLoaded && noticeWhy.isBlank()) "收件箱目前是空的。" else "还没有收件箱数据。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    for (n in notices) {
+                        val open = openNotice == n.id
+                        NoticeCard(
+                            n = n,
+                            open = open,
+                            onToggle = {
+                                openNotice = if (open) "" else n.id
+                                if (open && n.url.isNotBlank()) openUrl(n.url)
+                            }
+                        )
+                    }
+                    if (noticeLoading) {
+                        Spacer(Modifier.height(4.dp))
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    if (noticeHasMore) {
+                        OutlinedButton(
+                            onClick = { loadNoticePage(false) },
+                            enabled = !noticeLoading
+                        ) {
+                            Text(if (noticeLoading) "加载中…" else "加载下一页（已有 ${notices.size} 条）")
+                        }
+                    } else if (notices.isNotEmpty() && noticeLoaded) {
+                        Text(
+                            "已经到底了，共 ${notices.size} 条",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "收件箱按服务器给的页码游标翻页；加载下一页只追加新通知，不重复显示。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-            }
-            if (notices.size > 8) {
-                Text("只列了最新 8 条（共 " + notices.size + " 条）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             // ── 考勤（本机签到日志）2026-11-30 ──
@@ -466,12 +724,62 @@ fun XxtWorkScreen(vm: RootViewModel) {
             Spacer(Modifier.height(10.dp))
             Text(
                 "作业与考试列表按学习通给的顺序列出，状态原样照抄（未交 / 未完成 / 待批阅 / 已完成）。" +
-                    "任务点按课程逐章只读扫描，不提交、不修改学习进度；状态未识别会照实标注。" +
-                    "作业详情页里没有截止时间字段（实测），所以提醒只说「有几项没交」，不编还剩几天。",
+                    "课程扫描会逐门显示当前步骤和失败原因；任务点只读扫描，不提交、不修改学习进度。" +
+                    "收件箱支持分页加载；扫描签到只提交你刚扫到的二维码。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** 收件箱通知卡片。 */
+@Composable
+private fun NoticeCard(
+    n: XxtNoticeList.Notice,
+    open: Boolean,
+    onToggle: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        onClick = onToggle
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val badgeColor = when (n.kind) {
+                    "考试" -> MaterialTheme.colorScheme.error
+                    "作业" -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Text(n.kind, style = MaterialTheme.typography.labelSmall, color = badgeColor)
+                if (!n.read) {
+                    Spacer(Modifier.width(6.dp))
+                    Text("未读", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(Modifier.weight(1f))
+                Text(n.time, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(n.title, style = MaterialTheme.typography.bodyMedium)
+            if (n.deadline.isNotBlank()) {
+                Text("截止 " + n.deadline, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
+            if (open) {
+                Spacer(Modifier.height(6.dp))
+                if (n.content.isNotBlank()) {
+                    Text(n.content, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (n.url.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("点这一行走浏览器打开", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+            }
         }
     }
 }
@@ -484,8 +792,11 @@ private fun TaskListBlock(
     emptyText: String
 ) {
     if (items.isEmpty()) {
-        Text("还没有数据，点上面的按钮取一次。", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (emptyText.isNotBlank()) "$emptyText（也可能扫描时没取到，见上方「扫描问题」）" else "还没有数据，点上面的按钮取一次。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         return
     }
     val byCourse = items.groupBy { it.first }

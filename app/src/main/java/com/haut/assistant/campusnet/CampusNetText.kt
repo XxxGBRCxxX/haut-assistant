@@ -55,7 +55,11 @@ object CampusNetText {
     ) {
         /** 在线判据：有 online_ip 且不是 0.0.0.0。**不看 error 字段** —— 未登录时它也回 ok。 */
         val online: Boolean get() = onlineIp.isNotBlank() && onlineIp != "0.0.0.0"
-        val ok: Boolean get() = why.isBlank() && username.isNotBlank()
+        // 新回包不再保证带 user_name；只要读到在线地址或流量字段就说明数据有效。
+        val ok: Boolean get() = why.isBlank() && (
+            username.isNotBlank() || online || sumBytes != null || allBytes != null ||
+                bytesIn != null || bytesOut != null
+            )
     }
 
     /** 查询地址（JSONP，带一个随机 callback 名）。 */

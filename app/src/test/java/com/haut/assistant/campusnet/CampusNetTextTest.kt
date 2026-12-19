@@ -89,6 +89,19 @@ class CampusNetTextTest {
     }
 
     @Test
+    fun `没有用户名字段但读到在线地址和流量也算有效`() {
+        // 新 JSONP 回包不再带 user_name；在线地址与流量存在时不能判成读取失败。
+        val i = CampusNetText.Info(
+            onlineIp = "172.33.9.96", bytesIn = 3959726620, bytesOut = 1307273408,
+            allBytes = 4441564197L, sumBytes = 347843064086, sumSeconds = 868000
+        )
+        assertTrue(i.ok)
+        assertTrue(CampusNetText.summaryLine(i).contains("在线"))
+        assertTrue(CampusNetText.totalLine(i).contains("累计"))
+        assertTrue(CampusNetText.totalLine(i).contains("GB"))
+    }
+
+    @Test
     fun `摘要那行写清本次上下行`() {
         val i = CampusNetText.Info(
             username = "261070100000", onlineIp = "172.33.9.96",

@@ -64,6 +64,30 @@ class SunRunProgressTest {
         assertTrue(p.finished)
     }
 
+    @Test fun summaryTakesLargerNestedOrTopLevelValue() {
+        val root = JSONObject()
+            .put("studentDoneRuleInfo", JSONObject().put("doneTargetTimes", 0))
+            .put("doneTargetTimes", 4)
+        assertEquals(4, SunRunProgress.parse(root, JSONArray()).done)
+    }
+
+    @Test fun zeroSummaryFallsBackToValidRecords() {
+        val root = JSONObject()
+            .put("studentDoneRuleInfo", JSONObject().put("doneTargetTimes", 0))
+            .put("doneTargetTimes", 0)
+        val records = JSONArray().put(rec(1, "2.1", "a")).put(rec(1, "2.0", "b"))
+        assertEquals(2, SunRunProgress.parse(root, records).done)
+    }
+
+    @Test fun readsNumericDistanceAndStringStatus() {
+        val o = JSONObject()
+            .put("runRecordCode", "a")
+            .put("sunRunRecordStatus", "1")
+            .put("validDistance", 2.1)
+        val p = SunRunProgress.parse(JSONObject(), JSONArray().put(o))
+        assertEquals(1, p.done)
+    }
+
     @Test fun recordsOfReadsBothListShapes() {
         val list = JSONArray().put(rec(1, "2.0", "a"))
         val direct = JSONObject().put("data", list)

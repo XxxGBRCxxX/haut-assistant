@@ -21,8 +21,8 @@ object SunRunLoader {
             is NetResult.NeedLogin -> return Loaded(null, "闪动校园登录已失效，重新登录后显示校园跑进度。")
             else -> return Loaded(null, "校园跑进度这次没拉到，稍后再试。")
         }
-        val doneInfo = root.optJSONObject("studentDoneRuleInfo")
-        val hasSummary = doneInfo?.has("doneTargetTimes") == true || root.has("doneTargetTimes")
+        val summary = SunRunProgress.summaryDone(root)
+        val hasSummary = summary != null && summary > 0
         val all = JSONArray()
         if (!hasSummary) {
             val seen = HashSet<String>()

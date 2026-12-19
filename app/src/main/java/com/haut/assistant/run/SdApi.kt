@@ -750,14 +750,38 @@ class SdApi(
             set(java.util.Calendar.SECOND, 0)
             set(java.util.Calendar.MILLISECOND, 0)
         }.timeInMillis
+        fun longOf(o: JSONObject, key: String): Long? {
+            if (!o.has(key) || o.isNull(key)) return null
+            return when (val v = o.opt(key)) {
+                is Number -> v.toLong()
+                is String -> v.trim().toLongOrNull()
+                else -> null
+            }
+        }
+        fun doubleOf(o: JSONObject, key: String): Double? {
+            if (!o.has(key) || o.isNull(key)) return null
+            return when (val v = o.opt(key)) {
+                is Number -> v.toDouble()
+                is String -> v.trim().toDoubleOrNull()
+                else -> null
+            }
+        }
         for (i in 0 until list.length()) {
             val o = list.optJSONObject(i) ?: continue
-            val st = o.optString("startTime").toLongOrNull() ?: continue
+            var st = longOf(o, "startTime") ?: continue
+            // 有些学校回秒级时间戳，有些回毫秒；秒级换算成毫秒再比今天。
+            if (st in 1L..99_999_999_999L) st *= 1000L
             if (st < todayStart || st > cal.timeInMillis) continue
-            val status = o.optInt("sunRunRecordStatus", 0)
-            val valid = o.optInt("validDistance", o.optInt("distance", 0))
-            if (status == 1 && valid > 0) {
-                return NetResult.ok(true to (valid.toString() + " 米，记录号 " + o.optString("runRecordCode")))
+            val status = when (val v = o.opt("sunRunRecordStatus")) {
+                is Number -> v.toInt()
+                is String -> v.trim().toIntOrNull()
+                else -> null
+            } ?: 0
+            val valid = doubleOf(o, "validDistance") ?: doubleOf(o, "distance") ?: 0.0
+            if (status == 1 && valid > 0.0) {
+                val meters = if (valid % 1.0 == 0.0) valid.toLong().toString()
+                else String.format(Locale.ROOT, "%.1f", valid)
+                return NetResult.ok(true to (meters + " 米，记录号 " + o.optString("runRecordCode")))
             }
         }
         return NetResult.ok(false to "")

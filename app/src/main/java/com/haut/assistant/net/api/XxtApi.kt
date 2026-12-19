@@ -559,17 +559,47 @@ class XxtApi {
             "&clazzid=" + classId + "&vc=1&ismooc2=1"
         val (html, why) = getHtml(url)
         if (html == null) {
-            android.util.Log.d(TAG, "课程主页没打开：" + why)
+            android.util.Log.d(TAG, "课程主页没打开：$why")
             return null
         }
-        val p = XxtWorkText.parseCourseParams(html)
+        var p = XxtWorkText.parseCourseParams(html)
+        if (p.courseId.isBlank() || p.classId.isBlank()) {
+            p = p.copy(
+                courseId = p.courseId.ifBlank { courseId },
+                classId = p.classId.ifBlank { classId }
+            )
+        }
+        // 新版 mooc2 课程页会单独下发 time/stuenc/enc；主页缺字段时再补一次，不能拿空 enc 硬拼。
+        if (p.workEnc.isBlank() || p.examEnc.isBlank() || p.t.isBlank() || p.stuenc.isBlank()) {
+            val fallback = "https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/stu?courseid=" + courseId +
+                "&clazzid=" + classId + "&cpi=" + p.cpi.ifBlank { "0" } +
+                "&enc=" + p.stuenc.ifBlank { p.enc } + "&t=" + p.t + "&pageHeader=1"
+            val (html2, why2) = getHtml(fallback, referer = "https://mooc2-ans.chaoxing.com/")
+            if (html2 != null) {
+                val q = XxtWorkText.parseCourseParams(html2)
+                p = p.copy(
+                    cpi = p.cpi.ifBlank { q.cpi },
+                    workEnc = p.workEnc.ifBlank { q.workEnc },
+                    examEnc = p.examEnc.ifBlank { q.examEnc },
+                    workUrl = p.workUrl.ifBlank { q.workUrl },
+                    examUrl = p.examUrl.ifBlank { q.examUrl },
+                    t = p.t.ifBlank { q.t },
+                    stuenc = p.stuenc.ifBlank { q.stuenc },
+                    enc = p.enc.ifBlank { q.enc }
+                )
+            } else {
+                android.util.Log.d(TAG, "mooc2 课程页兜底没拿到：$why2")
+            }
+        }
         android.util.Log.d(TAG, "课程主页参数 cid=" + p.courseId + " clid=" + p.classId +
             " workEnc=" + (if (p.workEnc.isBlank()) "无" else "有") +
-            " examEnc=" + (if (p.examEnc.isBlank()) "无" else "有"))
+            " examEnc=" + (if (p.examEnc.isBlank()) "无" else "有") +
+            " t=" + (if (p.t.isBlank()) "无" else "有") +
+            " stuenc=" + (if (p.stuenc.isBlank()) "无" else "有"))
         return if (p.usable) p else null
     }
 
-    /** 一门课的作业列表（按状态分好组交给界面）。可传入复用的课程主页参数，少打一次课程主页。 */
+    /** 一门课的作业列表；先用课程页给的旧入口，解析不到再用 mooc2 新版入口。 */
     fun workTasks(
         courseId: String,
         classId: String,
@@ -577,14 +607,26 @@ class XxtApi {
     ): NetResult<List<XxtWorkText.Task>> {
         val p = params ?: courseParams(courseId, classId)
             ?: return NetResult.Failed("这门课的课程主页没打开（可能没权限或会话过期）")
-        val url = XxtWorkText.workListUrl(p)
-        if (url.isBlank()) return NetResult.Failed("这门课没给 workEnc，作业列表打不开")
-        val (html, why) = getHtml(url)
-        if (html == null) return NetResult.Failed("作业列表没拉到：" + why)
-        return NetResult.ok(XxtWorkText.parseList(html))
+        val urls = XxtWorkText.workListUrls(p)
+        if (urls.isEmpty()) return NetResult.Failed("这门课没给作业 enc/t，作业列表打不开")
+        val reasons = ArrayList<String>()
+        var opened = false
+        for (url in urls) {
+            val (html, why) = getHtml(url)
+            if (html == null) {
+                if (!why.isNullOrBlank()) reasons + why
+                continue
+            }
+            opened = true
+            val list = XxtWorkText.parseList(html)
+            if (list.isNotEmpty()) return NetResult.ok(list)
+            android.util.Log.d(TAG, "作业页没解析出条目（${html.length} 字节），换下一个入口")
+        }
+        if (opened) return NetResult.ok(emptyList())
+        return NetResult.Failed("作业列表没拉到：" + reasons.joinToString("；").ifBlank { "页面结构没认出来" })
     }
 
-    /** 一门课的考试列表。 */
+    /** 一门课的考试列表；先用课程页给的旧入口，解析不到再用 mooc2 新版入口。 */
     fun examTasks(
         courseId: String,
         classId: String,
@@ -592,19 +634,30 @@ class XxtApi {
     ): NetResult<List<XxtWorkText.Task>> {
         val p = params ?: courseParams(courseId, classId)
             ?: return NetResult.Failed("这门课的课程主页没打开（可能没权限或会话过期）")
-        val url = XxtWorkText.examListUrl(p)
-        if (url.isBlank()) return NetResult.Failed("这门课没给 examEnc，考试列表打不开")
-        val (html, why) = getHtml(url)
-        if (html == null) return NetResult.Failed("考试列表没拉到：" + why)
-        return NetResult.ok(XxtWorkText.parseList(html))
+        val urls = XxtWorkText.examListUrls(p)
+        if (urls.isEmpty()) return NetResult.Failed("这门课没给考试 enc/t，考试列表打不开")
+        val reasons = ArrayList<String>()
+        var opened = false
+        for (url in urls) {
+            val (html, why) = getHtml(url)
+            if (html == null) {
+                if (!why.isNullOrBlank()) reasons + why
+                continue
+            }
+            opened = true
+            val list = XxtWorkText.parseList(html)
+            if (list.isNotEmpty()) return NetResult.ok(list)
+            android.util.Log.d(TAG, "考试页没解析出条目（${html.length} 字节），换下一个入口")
+        }
+        if (opened) return NetResult.ok(emptyList())
+        return NetResult.Failed("考试列表没拉到：" + reasons.joinToString("；").ifBlank { "页面结构没认出来" })
     }
 
     /**
      * 扫描一门课的章节任务点（只读 GET，不提交、不改状态）。
      *
-     * 流程沿用学习通网页端：课程主页/章节页抠 `chapterId`，再逐章节请求
-     * `knowledge/cards` 的 JSON。章节多时逐章串行，失败的章节如实计数；
-     * 最多扫 40 章，避免一门课打上百个请求。
+     * 章节 id 依次从课程主页、新版章节树接口、学生课程页里取；拿到就停。
+     * 每章请求 `knowledge/cards` 带 `mooc2=1`，失败的章节如实计数。最多扫 40 章。
      */
     fun taskPoints(
         courseId: String,
@@ -614,30 +667,38 @@ class XxtApi {
         val p = params ?: courseParams(courseId, classId)
             ?: return NetResult.Failed("这门课的课程主页没打开（可能没权限或会话过期）")
         val cpi = p.cpi.ifBlank { "0" }
-        val homeUrl = "https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=" + courseId +
-            "&clazzid=" + classId + "&vc=1&ismooc2=1"
-        val (home, homeWhy) = getHtml(homeUrl)
-        if (home == null) return NetResult.Failed("章节页没拉到：" + homeWhy)
-        var ids = XxtWorkText.parseChapterIds(home)
-        if (ids.isEmpty()) {
-            val chapterUrl = "https://mooc1.chaoxing.com/mycourse/studentcourse?courseid=" + courseId +
-                "&clazzid=" + classId + "&vc=1&cpi=" + cpi
-            val (chapterHtml, _) = getHtml(chapterUrl)
-            if (chapterHtml != null) ids = XxtWorkText.parseChapterIds(chapterHtml)
+        val chapterTree = "https://mooc1.chaoxing.com/mooc-ans/mycourse/studentstudycourselist" +
+            "?courseId=$courseId&chapterId=&clazzid=$classId&cpi=$cpi&mooc2=1&isMicroCourse=false"
+        val urls = listOf(
+            "https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=$courseId&clazzid=$classId&vc=1&ismooc2=1",
+            chapterTree,
+            "https://mooc1.chaoxing.com/mycourse/studentcourse?courseid=$courseId&clazzid=$classId&vc=1&cpi=$cpi"
+        )
+        val reasons = ArrayList<String>()
+        var ids = emptyList<String>()
+        for (url in urls) {
+            val (html, why) = getHtml(url, referer = "https://mooc1.chaoxing.com/")
+            if (html == null) {
+                if (!why.isNullOrBlank()) reasons + why
+                continue
+            }
+            ids = XxtWorkText.parseChapterIds(html)
+            if (ids.isNotEmpty()) break
         }
         ids = ids.take(40)
         if (ids.isEmpty()) {
-            return NetResult.ok(XxtWorkText.PointScan(failedChapters = 1))
+            val why = reasons.joinToString("；").ifBlank { "课程页面里没有章节 id" }
+            return NetResult.Failed("任务点章节没找到：$why")
         }
         val points = ArrayList<XxtWorkText.Point>()
         var failed = 0
         for ((index, kid) in ids.withIndex()) {
             val url = "https://mooc1.chaoxing.com/mooc-ans/knowledge/cards?clazzid=" + classId +
-                "&courseid=" + courseId + "&knowledgeid=" + kid + "&num=0&ut=s&cpi=" + cpi
+                "&courseid=" + courseId + "&knowledgeid=" + kid + "&num=0&ut=s&cpi=" + cpi + "&mooc2=1"
             val (body, why) = getHtml(url)
             if (body == null) {
                 failed++
-                android.util.Log.d(TAG, "任务点章节 " + kid + " 没拉到：" + why)
+                android.util.Log.d(TAG, "任务点章节 $kid 没拉到：$why")
                 continue
             }
             points.addAll(XxtWorkText.parsePointCards(body, "第 " + (index + 1) + " 章"))
