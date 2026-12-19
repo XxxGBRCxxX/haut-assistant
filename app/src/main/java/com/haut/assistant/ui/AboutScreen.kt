@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haut.assistant.BuildConfig
 import com.haut.assistant.export.PromoImage
@@ -112,24 +113,43 @@ fun AboutScreen(vm: RootViewModel) {
                 // 两页共用一份，改一处两页一起改。段落样式由 Paragraph 沿用本节原来的写法。
                 Paragraph(DISCLAIMER_TEXT)
 
-                // ---------------------------------------------------- 能做什么
-                // 这一节与 README「需求条目 → 落点」那张表、以及介绍图（export/PromoImage.kt）
-                // 的功能格子对齐：只写真的做了的，表上没有的一条都不写。介绍图现在是十六格（近几版才长齐），
-                // 关于页在它后面补了图书馆这条线（见 AboutText.kt 的 [FEATURES]）。
-                GdSection("能做什么")
-                for (line in FEATURES) {
+                // ---------------------------------------------------- 软件功能（按板块）
+                // 前十六条与介绍图一一对应；这里只做分类展示，不改 AboutText 里的原始顺序。
+                GdSection("软件功能")
+                for ((group, items) in groupedFeatures()) {
+                    Text(
+                        group,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                    )
+                    for (line in items) {
+                        Bullet(line)
+                    }
+                }
+
+                // ---------------------------------------------------- 参考项目
+                GdSection("参考项目")
+                Paragraph("协议与界面的公开资料只用于理解接口和字段，应用不代替学校作任何结论。")
+                for (line in REFERENCE_PROJECTS) {
                     Bullet(line)
                 }
 
-                // ---------------------------------------------------- 最近更新
-                // 倒序：最新的版本在最上面。版本头由 AboutText.kt 的 updateTitle 把 BuildConfig 的
-                // 版本名拼进来 —— 这一页与更多页都不手抄版本号（单测盯着这件事）。
-                // 这里只写已经在工程里落了地的功能；还没验到的部分在「已知限制」里说。
-                GdSection("最近更新")
-                Paragraph(updateTitle(BuildConfig.VERSION_NAME))
-                for (line in UPDATE_LOG) {
-                    Bullet(line)
+                // ---------------------------------------------------- 各版本更新日志
+                GdSection("各版本更新日志")
+                for ((version, items) in VERSION_LOGS) {
+                    Text(
+                        version,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                    )
+                    for (line in items) {
+                        Bullet(line)
+                    }
                 }
+                Spacer(Modifier.height(6.dp))
+                Paragraph("更早的更新记录保留在 README 与 docs 文档里。")
 
                 // ---------------------------------------------------- 数据来源
                 GdSection("数据来源")
@@ -297,6 +317,8 @@ private val OPEN_SOURCE_LIBS = listOf(
     "Coil",
     "jsoup"
 )
+
+
 
 // 「能做什么」那一大串（现在是 26 条，前 16 条与介绍图一一对应）与那段分享话术原来写在这里，现在搬去了 `AboutText.kt`，
 // 与更多页共用一份（理由见那个文件顶部的说明，验收线是

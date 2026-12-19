@@ -50,9 +50,12 @@ fun SchoolWebScreen(vm: RootViewModel) {
     val nav = vm.nav
     val groups = listOf(
         "学工系统" to XgxtPages.XGXT_LIST,
+        "学工个人档案" to XgxtPages.PERSONAL_LIST,
+        "校园门户" to XgxtPages.PORTAL_LIST,
+        "图书馆读者" to XgxtPages.LIB_LIST,
         "教务系统" to XgxtPages.JW_LIST,
-        // U校园已按用户要求移除，不再给入口
-        "学习平台" to XgxtPages.PLATFORM_LIST.filterNot { it.key.contains("unipus", true) || it.title.contains("U校园", true) || it.key.contains("xuetang", true) },
+        // U校园只读追踪需要网页登录态，恢复其内嵌登录入口；学堂在线保持不展示。
+        "学习平台" to XgxtPages.PLATFORM_LIST.filterNot { it.key.contains("xuetang", true) || it.title.contains("学堂在线", true) },
         "超星 · 场地" to listOf(XgxtPages.SPORTS)
     )
 
@@ -125,7 +128,12 @@ private fun routeFor(page: XgxtPages.Page): Route = when (page.key) {
     "jw-info" -> Route.ProfileDetail
     "jw-choose" -> Route.AllCourses
     "jw-score" -> Route.Grades
-    "jw-msg", "jw-plan", "jw-warn", "jw-grad", "jw-exam", "jw-rank", "jw-book" ->
+    "jw-exam" -> Route.InfoDetail(
+        key = com.haut.assistant.net.api.InfoPages.EXAM_KEY,
+        title = page.title,
+        path = com.haut.assistant.net.api.InfoPages.examPath()
+    )
+    "jw-msg", "jw-plan", "jw-warn", "jw-grad", "jw-rank", "jw-book" ->
         Route.InfoDetail(
             key = page.key,
             title = page.title,

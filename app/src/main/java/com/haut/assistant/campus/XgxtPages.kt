@@ -128,6 +128,101 @@ object XgxtPages {
         note = "查看自己的荣誉称号申请与可申报项目；申报、撤回请到学校官方系统办理。"
     )
 
+    // ---------------------------------------------------------------- 学工个人档案（只读）
+
+    /** 学工「我的信息」：个人基本档案。 */
+    val PERSONAL_BASIC = Page(
+        key = "sg-jbxx",
+        title = "我的信息",
+        url = "https://xgxt.haut.edu.cn/xsxt/sys/jbxxapp/*default/index.do#/wdxx",
+        note = "学工系统里的个人基本信息；只读查看，修改请到学校官方系统。"
+    )
+
+    /** 学工「个人画像」。 */
+    val PERSONAL_HONOR = Page(
+        key = "sg-grhx",
+        title = "个人画像",
+        url = "https://xgxt.haut.edu.cn/xsxt/sys/grhxapp/*default/index.do#/grhxx",
+        note = "个人画像与成长记录；只读查看，以学校页面为准。"
+    )
+
+    /** 学工「工作证明 / 事项证明」。 */
+    val PERSONAL_WORK = Page(
+        key = "sg-gzzm",
+        title = "工作证明",
+        url = "https://xgxt.haut.edu.cn/xsxt/sys/xggzptapp/*default/index.do?min=1#/gzzm",
+        note = "学生工作相关证明与记录；只读查看，开具请到学校官方系统。"
+    )
+
+    // ---------------------------------------------------------------- 校园门户与信息公开
+
+    val PORTAL = Page(
+        key = "portal-home",
+        title = "校园门户",
+        url = "https://portal.haut.edu.cn/portal-pc/index.html",
+        note = "学校统一门户首页；各系统入口以学校页面为准。"
+    )
+
+    val XXGK = Page(
+        key = "xxgk",
+        title = "信息公开",
+        url = "https://xzbgs.haut.edu.cn/xxgk.htm",
+        note = "校长办公室信息公开栏目；公开网页，只读查看。",
+        readOnly = true,
+        needJwCookie = false,
+        sendXxtCookie = false
+    )
+
+    // ---------------------------------------------------------------- 图书馆读者中心（libspace）
+
+    val LIB_HOME = Page(
+        key = "lib-reader-home",
+        title = "读者首页",
+        url = "https://libspace.haut.edu.cn/space/reader/readerHome",
+        note = "图书馆读者中心首页；只读查看，续借、预约等以学校页面为准。",
+        sendXxtCookie = false
+    )
+
+    val LIB_CERT = Page(
+        key = "lib-reader-cert",
+        title = "读者证书",
+        url = "https://libspace.haut.edu.cn/space/reader/certificateInfo",
+        note = "读者证书与身份信息；只读查看。",
+        sendXxtCookie = false
+    )
+
+    val LIB_LEND = Page(
+        key = "lib-reader-lend",
+        title = "借阅列表",
+        url = "https://libspace.haut.edu.cn/space/reader/lendList",
+        note = "当前借阅的书与应还日期；只读查看。",
+        sendXxtCookie = false
+    )
+
+    val LIB_EXPIRING = Page(
+        key = "lib-reader-expiring",
+        title = "即将到期",
+        url = "https://libspace.haut.edu.cn/space/reader/expiring",
+        note = "即将到期的借阅；只读查看。",
+        sendXxtCookie = false
+    )
+
+    val LIB_HIST = Page(
+        key = "lib-reader-hist",
+        title = "借阅历史",
+        url = "https://libspace.haut.edu.cn/space/reader/histList",
+        note = "历年借阅记录；只读查看。",
+        sendXxtCookie = false
+    )
+
+    val LIB_VIOLATION = Page(
+        key = "lib-reader-violation",
+        title = "违规记录",
+        url = "https://libspace.haut.edu.cn/space/reader/violation",
+        note = "图书馆违规记录；只读查看，申诉以学校页面为准。",
+        sendXxtCookie = false
+    )
+
     // ---------------------------------------------------------------- 教务系统（jwglxt）
     //
     // 这八页都是教务自己的前端页：地址里的 `gnmkdm` 是功能模块码，**换掉就报无权限**，
@@ -225,11 +320,32 @@ object XgxtPages {
         sendXxtCookie = false
     )
 
-    /** 学习平台那两页；U校园已按用户要求移除。 */
-    val PLATFORM_LIST: List<Page> = listOf(ITEST)
+    val UNIPUS = Page(
+        key = "platform-unipus",
+        title = "U校园",
+        url = "https://u.unipus.cn/",
+        note = "U校园只读追踪：在这里登录一次，再回课程追踪页保存 Resource ID 读取课程列表。",
+        readOnly = true,
+        needJwCookie = false,
+        inAppHosts = PageHosts.UNIPUS,
+        credKey = "unipus",
+        sendXxtCookie = false
+    )
+
+    /** 学习平台：ITEST 与 U校园（只读追踪需要其网页登录态）。 */
+    val PLATFORM_LIST: List<Page> = listOf(ITEST, UNIPUS)
 
     /** 学工系统那几页（同一套 CAS，同一个 Cookie）。 */
     val XGXT_LIST: List<Page> = listOf(LEAVE, HOLIDAY, DISCIPLINE, HONOR)
+
+    /** 学工个人档案（只读网页）。 */
+    val PERSONAL_LIST: List<Page> = listOf(PERSONAL_BASIC, PERSONAL_HONOR, PERSONAL_WORK)
+
+    /** 校园门户与信息公开。 */
+    val PORTAL_LIST: List<Page> = listOf(PORTAL, XXGK)
+
+    /** 图书馆读者中心（libspace）。 */
+    val LIB_LIST: List<Page> = listOf(LIB_HOME, LIB_CERT, LIB_LEND, LIB_EXPIRING, LIB_HIST, LIB_VIOLATION)
 
     /** 教务系统那几页（`gnmkdm` 一起照抄，改了就无权限）。 */
     val JW_LIST: List<Page> = listOf(
@@ -244,5 +360,6 @@ object XgxtPages {
     fun hasNativeView(key: String): Boolean = XGXT_LIST.any { it.key == key }
 
     /** 全部内嵌页，顺序就是「更多」页里的摆放顺序。 */
-    val ALL: List<Page> = XGXT_LIST + JW_LIST + listOf(SPORTS) + PLATFORM_LIST
+    val ALL: List<Page> = XGXT_LIST + JW_LIST + listOf(SPORTS) + PLATFORM_LIST +
+        PERSONAL_LIST + PORTAL_LIST + LIB_LIST
 }

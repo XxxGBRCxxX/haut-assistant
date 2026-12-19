@@ -192,9 +192,10 @@ class AboutTextTest {
         val copied = Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
             .findAll(UPDATE_LOG.joinToString("\n")).map { it.value }.toList()
         assertEquals("最近更新里不该出现手抄的版本号", emptyList<String>(), copied)
+        val history = stripComments(source("src/main/java/com/haut/assistant/ui/AboutHistory.kt"))
         assertTrue(
             "版本头没从 BuildConfig 拼",
-            aboutCode().contains("updateTitle(BuildConfig.VERSION_NAME)")
+            history.contains("updateTitle(BuildConfig.VERSION_NAME)")
         )
     }
 
@@ -221,12 +222,12 @@ class AboutTextTest {
     fun `最近更新块摆在能做什么之后数据来源之前`() {
         // 顺序是这一批点名的：最新一版的东西紧挨着「能做什么」，比数据来源那一节靠前。
         val src = aboutCode()
-        val features = src.indexOf("能做什么")
-        val updates = src.indexOf("最近更新")
+        val features = src.indexOf("软件功能")
+        val updates = src.indexOf("各版本更新日志")
         val from = src.indexOf("数据来源")
-        assertTrue("最近更新没写进关于页", updates > 0)
-        assertTrue("最近更新该排在能做什么之后", updates > features)
-        assertTrue("最近更新该排在数据来源之前", updates < from)
+        assertTrue("版本日志没写进关于页", updates > 0)
+        assertTrue("版本日志该排在软件功能之后", updates > features)
+        assertTrue("版本日志该排在数据来源之前", updates < from)
     }
 
     // ------------------------------------------------------------ 版本与门槛
@@ -323,7 +324,8 @@ class AboutTextTest {
         // 豁免只给这一个 Route，别的一律照旧。
         // `Route.WebEmbed(key)` 是**同一页的三个不同网页**（请假 / 违纪 / 场地预约），
         // 参数不同就是不同去处，不算「两个入口指向同一页」。按整串（含 key）比。
-        val sharedByUser = setOf("Route.AiChat")
+        // 更多页「在线学习」里的 U 校园入口与页面顶部课程追踪条都打开同一页，按用户要求两处保留。
+        val sharedByUser = setOf("Route.AiChat", "Route.Unipus")
         val routes = routesIn(settingsSource(), moreSource())
         val dup = routes.groupingBy { it }.eachCount()
             .filter { it.value > 1 && it.key !in movedToMore && it.key !in sharedByUser }

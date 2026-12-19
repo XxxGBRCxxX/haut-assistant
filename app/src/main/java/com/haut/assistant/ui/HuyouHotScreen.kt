@@ -24,7 +24,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +71,9 @@ fun HuyouHotScreen(vm: RootViewModel) {
     var detailLoading by remember { mutableStateOf(false) }
     var detailNote by remember { mutableStateOf("") }
     var previewImage by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var byHeat by remember { mutableStateOf(true) }
+    var visibleCount by remember { mutableStateOf(10) }
 
     fun loadAll() {
         loading = true
@@ -76,8 +81,23 @@ fun HuyouHotScreen(vm: RootViewModel) {
         scope.launch {
             val list = client.hotFeeds(HuyouHot.HAUT_CIRCLE_ID, 20)
             feeds = list
+            visibleCount = 10
             loading = false
             note = if (list.isEmpty()) "没读到河南工业大学的热门动态，稍后点刷新再看看。" else "河南工业大学 · ${list.size} 条热门"
+        }
+    }
+
+    fun loadMoreFromApi() {
+        if (loading) return
+        loading = true
+        scope.launch {
+            val list = client.hotFeeds(HuyouHot.HAUT_CIRCLE_ID, 60)
+            val merged = (feeds + list).distinctBy { it.id }
+            val added = merged.size - feeds.size
+            feeds = merged
+            visibleCount = minOf(merged.size, visibleCount + 10)
+            loading = false
+            note = if (added > 0) "已取到 ${merged.size} 条，继续看下一页" else "接口这次没有返回更多动态，已显示 ${merged.size} 条"
         }
     }
 
@@ -96,6 +116,13 @@ fun HuyouHotScreen(vm: RootViewModel) {
 
     LaunchedEffect(Unit) { loadAll() }
 
+    val ordered = remember(feeds, query, byHeat) {
+        val q = query.trim()
+        feeds.filter { q.isEmpty() || it.content.contains(q, true) || it.author.contains(q, true) }
+            .sortedWith(if (byHeat) compareByDescending<HuyouHot.Feed> { it.exposure + it.comments * 3L + it.reposts * 2L }
+                .thenByDescending { it.timeMs } else compareByDescending { it.timeMs })
+    }
+
     GdBackPage(nav = vm.nav, title = "狐友今日热门") { pad ->
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
@@ -111,6 +138,20 @@ fun HuyouHotScreen(vm: RootViewModel) {
                     }
                 }
             }
+            item {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("搜索正文或作者") }, placeholder = { Text("例如：食堂、选课、军训") }
+                )
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(selected = byHeat, onClick = { byHeat = true; visibleCount = 10 }, label = { Text("按热度") })
+                    FilterChip(selected = !byHeat, onClick = { byHeat = false; visibleCount = 10 }, label = { Text("按时间") })
+                    Text("已加载 ${feeds.size} 条", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                }
+            }
             if (feeds.isEmpty() && !loading) {
                 item {
                     Text("这里只显示河南工业大学圈子的公开动态。",
@@ -118,7 +159,11 @@ fun HuyouHotScreen(vm: RootViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            itemsIndexed(feeds, key = { _, f -> f.id }) { index, f ->
+            if (feeds.isNotEmpty() && ordered.isEmpty()) {
+                item { Text("没有匹配“${query.trim()}”的动态，换个词试试。", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            itemsIndexed(ordered.take(visibleCount), key = { _, f -> f.id }) { index, f ->
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable { openDetail(f) },
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
@@ -145,6 +190,19 @@ fun HuyouHotScreen(vm: RootViewModel) {
                         Text("浏览 ${f.exposure} · 评论 ${f.comments} · 转发 ${f.reposts} · ${timeText(f.timeMs)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (ordered.size > visibleCount) {
+                item {
+                    OutlinedButton(onClick = { visibleCount += 10 }, modifier = Modifier.fillMaxWidth()) {
+                        Text("下一页（还有 ${ordered.size - visibleCount} 条）")
+                    }
+                }
+            } else if (feeds.isNotEmpty()) {
+                item {
+                    OutlinedButton(onClick = { loadMoreFromApi() }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (loading) "读取中…" else "再读一批（接口可能没有更多）")
                     }
                 }
             }

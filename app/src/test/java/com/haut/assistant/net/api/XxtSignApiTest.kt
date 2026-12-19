@@ -208,6 +208,7 @@ class XxtSignApiTest {
         val u = XxtSignApi.stuSignUrl("A1", fid = "42", enc = "a1b2c3d4e5f60718")
         assertTrue("没带 enc：" + u, u.contains("&enc=a1b2c3d4e5f60718"))
         assertTrue("没带 fid：" + u, u.contains("&fid=42"))
+        assertTrue("二维码签到要带 appType=15：" + u, u.contains("&appType=15"))
     }
 
     @Test

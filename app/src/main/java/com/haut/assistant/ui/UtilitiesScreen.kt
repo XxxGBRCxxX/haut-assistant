@@ -3,7 +3,12 @@ package com.haut.assistant.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,11 +47,13 @@ import com.haut.assistant.net.api.WanxiaoApi
 import com.haut.assistant.ui.common.GdLineChart
 import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.ui.common.GdSection
+import com.haut.assistant.utilities.WanxiaoH5
 import com.haut.assistant.utilities.WanxiaoPay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,7 +93,9 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
     // 以前只有 ①②，头一次进来必须自己敲一串 12 位数字，敲错一位就「查不到房间」。
     var sid by remember {
         mutableStateOf(
-            initialSid.ifBlank { Prefs.wanxiaoSid(ctx) }.ifBlank { Prefs.xxtUname(ctx) }
+            initialSid
+                .ifBlank { Prefs.wanxiaoSid(ctx).takeIf { !Regex("^1\\d{10}$").matches(it) } ?: "" }
+                .ifBlank { Prefs.xxtUname(ctx) }
         )
     }
     var busy by remember { mutableStateOf(false) }
@@ -313,6 +322,7 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
                 RechargeDialog(
                     room = room,
                     detail = water.takeIf { openVerify == room.verify },
+                    account = sid,
                     onDismiss = { payRoom = null }
                 )
             }
@@ -322,36 +332,53 @@ fun UtilitiesScreen(onBack: () -> Unit, initialSid: String = "") {
     }
 }
 
+/** 一次下单尝试的结果（主线程显示用）。 */
+private data class PayAttempt(val placed: WanxiaoH5.Placed?, val error: String?)
+
 /**
- * 交电费准备：自定义金额 + 微信/支付宝，然后跳到完美校园完成支付。
+ * 交电费：自定义金额 + 微信/支付宝；登录后直接向完美校园 H5 请求账单。
  *
- * 不在 HAUT 里直接扣款：完美校园下单要它自己的 H5 登录态（outid/openid）与微信小程序环境，
- * 公开查询接口拿不到；这里把房间、金额和支付方式准备好并复制到剪贴板，避免让用户自己记。
+ * 官方 H5 的下单参数（AES-128-ECB 加密）以 [WanxiaoH5] 为准：有电控 accode 与登录
+ * outid 时请求 placeorder，服务端下发的二维码/支付页交给系统打开；只有 sdkurl 时
+ * 说明需要官方 H5/客户端继续，界面如实提示。不展示支付密码，不伪造成功。
  */
 @Composable
 private fun RechargeDialog(
     room: WanxiaoApi.Room,
     detail: WanxiaoApi.Water?,
+    account: String,
     onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var amount by remember { mutableStateOf("50") }
     var channel by remember { mutableStateOf(WanxiaoPay.Channel.WECHAT) }
+    var paying by remember { mutableStateOf(false) }
+    var payMsg by remember { mutableStateOf<String?>(null) }
+    var placed by remember { mutableStateOf<WanxiaoH5.Placed?>(null) }
     val parsed = WanxiaoPay.parseAmount(amount)
     val roomName = detail?.room?.ifBlank { room.name } ?: room.name
     val wxToken = Prefs.wanxiaoToken(ctx)
     val wxPhone = Prefs.wanxiaoPhone(ctx)
 
+    fun openPayUrl(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { ctx.startActivity(intent) }.isFailure) {
+            Toast.makeText(ctx, "本机没有可打开这个支付链接的应用", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("交电费") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(roomName, style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    if (wxToken.isNotBlank()) "完美校园已登录" + (if (wxPhone.isNotBlank()) "（$wxPhone）" else "") + "。点「App 内缴费」打开官方 H5；支付会交给微信或支付宝，本应用不保存支付密码或银行卡。"
-                    else "完美校园尚未登录：先到「统一登录」填手机号与密码，新设备会要求验证码（先点发送验证码）；登录后再回来点「App 内缴费」。本应用不保存支付密码或银行卡。",
+                    if (wxToken.isNotBlank()) "完美校园已登录" + (if (wxPhone.isNotBlank()) "（$wxPhone）" else "") +
+                        "。点「登录后请求账单」向完美校园申请支付账单；能下发二维码或支付链接就直接打开，否则用官方 H5/客户端继续。"
+                    else "完美校园尚未登录：先到「统一登录」填手机号与密码（新设备先点发送验证码）。登录后才能请求账单。",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (wxToken.isNotBlank()) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.error
@@ -360,9 +387,7 @@ private fun RechargeDialog(
                 Text("快捷金额", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (p in WanxiaoPay.PRESETS) {
-                        TextButton(onClick = {
-                            amount = p.toInt().toString()
-                        }) {
+                        TextButton(onClick = { amount = p.toInt().toString() }) {
                             Text("${p.toInt()} 元")
                         }
                     }
@@ -382,14 +407,6 @@ private fun RechargeDialog(
                 Spacer(Modifier.height(8.dp))
                 Text("支付方式", style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
-                OutlinedButton(
-                    onClick = {
-                        val msg = WanxiaoPay.openOfficial(ctx)
-                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("没有官方 H5？打开完美校园客户端") }
-                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (c in WanxiaoPay.Channel.entries) {
                         if (c == channel) {
@@ -403,30 +420,125 @@ private fun RechargeDialog(
                         }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                if (paying) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("正在请求账单，请稍候…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                payMsg?.let { msg ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                placed?.let { done ->
+                    val order = done.order
+                    val qr = order.qrUrl.ifBlank {
+                        if (order.payUrl.startsWith("weixin://") || order.payUrl.startsWith("https://") ||
+                            order.payUrl.startsWith("http://")
+                        ) order.payUrl else ""
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (qr.isNotBlank()) {
+                        val bmp = remember(qr) { com.haut.assistant.lib.QrImage.bitmap(qr, 640) }
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "支付二维码",
+                                modifier = Modifier.size(180.dp).align(Alignment.CenterHorizontally)
+                            )
+                        }
+                    }
+                    Text(
+                        when {
+                            order.payUrl.isNotBlank() -> "账单已生成，点「打开支付链接」跳到微信/支付宝或浏览器完成支付。"
+                            order.qrUrl.isNotBlank() -> "账单已生成，请扫码或点「打开支付链接」完成支付。"
+                            order.sdkUrl.isNotBlank() -> "服务端只返回了支付脚本（sdkurl），需要官方 H5/客户端继续完成。"
+                            else -> "服务端回了账单，但没有支付链接或二维码；请用官方 H5 核对订单。"
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    val jump = order.payUrl.ifBlank { order.qrUrl }
+                    if (jump.isNotBlank()) {
+                        TextButton(onClick = { openPayUrl(jump) }) { Text("打开支付链接") }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = {
+                        val msg = WanxiaoPay.openOfficial(ctx)
+                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("没有官方 H5？打开完美校园客户端") }
             }
         },
         confirmButton = {
             Button(
-                enabled = parsed != null,
+                enabled = parsed != null && !paying,
                 onClick = {
                     val yuan = parsed ?: return@Button
-                    val summary = WanxiaoPay.summary(roomName, yuan, channel)
-                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("电费充值", summary))
-                    if (WanxiaoPay.openInApp(ctx)) {
-                        Toast.makeText(ctx, "已打开官方 H5，房间与金额已复制", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val msg = WanxiaoPay.openOfficial(ctx)
-                        Toast.makeText(ctx, "$msg，房间与金额已复制", Toast.LENGTH_SHORT).show()
+                    val token = Prefs.wanxiaoToken(ctx)
+                    if (token.isBlank()) {
+                        payMsg = "完美校园尚未登录：先到统一登录完成登录，再来请求账单。"
+                        return@Button
                     }
-                    onDismiss()
+                    if (account.isBlank()) {
+                        payMsg = "先填学号（就是完美校园里绑房间用的那个）。"
+                        return@Button
+                    }
+                    paying = true
+                    payMsg = null
+                    placed = null
+                    scope.launch {
+                        val out = withContext(Dispatchers.IO) {
+                            try {
+                                val w = detail ?: when (val wr = WanxiaoApi().water(account, room.verify)) {
+                                    is NetResult.Ok -> wr.data
+                                    else -> return@withContext PayAttempt(
+                                        null,
+                                        "查这间房的电控信息没成功：" + wr.message("未知原因")
+                                    )
+                                }
+                                val accode = w.accode.trim()
+                                if (accode.isBlank()) {
+                                    return@withContext PayAttempt(null, "这间房里没有电控 accode，暂时不能请求账单。")
+                                }
+                                val r = WanxiaoH5.placeOrder(
+                                    account = account,
+                                    outid = Prefs.wanxiaoOutid(ctx).ifBlank { account },
+                                    accode = accode,
+                                    roomverify = w.verify.ifBlank { room.verify },
+                                    cents = (yuan * 100).roundToInt(),
+                                    host = if (channel == WanxiaoPay.Channel.WECHAT) "WeChat" else "Alipay",
+                                    token = token
+                                )
+                                when (r) {
+                                    is NetResult.Ok -> PayAttempt(r.data, null)
+                                    else -> PayAttempt(null, "请求账单没成功：" + r.message("未知原因"))
+                                }
+                            } catch (e: Exception) {
+                                PayAttempt(null, "请求账单失败：" + (e.message ?: e.javaClass.simpleName))
+                            }
+                        }
+                        paying = false
+                        if (out.placed != null) {
+                            placed = out.placed
+                            val nt = out.placed.token.trim()
+                            if (nt.isNotBlank() && nt != token) Prefs.setWanxiaoToken(ctx, nt)
+                            payMsg = if (out.placed.order.empty) "服务端回了响应，但没有识别到支付链接，请用官方 H5 核对订单。" else null
+                        } else {
+                            payMsg = out.error
+                        }
+                    }
                 }
             ) {
-                Text("App 内缴费")
+                Text(if (paying) "正在请求账单…" else "登录后请求账单")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text("关闭") }
         }
     )
 }

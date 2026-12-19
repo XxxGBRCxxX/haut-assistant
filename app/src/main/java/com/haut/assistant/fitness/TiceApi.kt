@@ -264,6 +264,19 @@ class TiceApi(private val ctx: Context? = null) {
         }
     }
 
+    /**
+     * 直接导入从浏览器或学校 H5 拿到的 Cookie，省掉账号密码与图形验证码。
+     * 只保留体测域名需要的 Cookie，并立即写回本机偏好。
+     */
+    fun useCookie(raw: String): Boolean {
+        val text = raw.trim()
+        if (text.isBlank()) return false
+        jar.clear()
+        jar.restore(text, hostOnly = true)
+        persist()
+        return true
+    }
+
     fun clearSession() {
         jar.clear()
         ctx?.let { Prefs.clearTiceCookie(it) }

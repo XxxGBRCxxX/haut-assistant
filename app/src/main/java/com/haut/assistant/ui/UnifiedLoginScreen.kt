@@ -158,6 +158,9 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
     val itestSession = runCatching { itestApi.hasSession() }.getOrDefault(false)
     val libSession = runCatching { vm.lib.hasWebVpnTicket() }.getOrDefault(false)
     val wsSession = runCatching { vm.lib.wslib.isLoggedIn() }.getOrDefault(false)
+    val unipusSession = runCatching {
+        com.haut.assistant.platform.UnipusApi(ctx).savedCookie().isNotBlank()
+    }.getOrDefault(false)
 
     GdBackPage(nav = vm.nav, title = "统一登录") { padding ->
         Column(
@@ -277,6 +280,15 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { vm.nav.push(Route.WebEmbed("platform-unipus")) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (unipusSession) "U校园已登录（点此重登）" else "去 U校园网页登录（统一登录里一并带上）") }
+            Text(
+                "U校园使用网页登录票据；在这里点一次登录后，课程追踪页会自动读取你进入过的课程入口。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(10.dp))
             LoginDots(
                 listOf(
@@ -287,7 +299,8 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                     LoginDot("智慧空间", if (wsSession) DotState.ON else DotState.OFF),
                     LoginDot("工大 AI", if (Prefs.aiWebToken(ctx).isNotBlank()) DotState.ON else DotState.OFF),
                     LoginDot("ITEST", if (itestSession) DotState.ON else DotState.OFF),
-                    LoginDot("完美校园", if (Prefs.wanxiaoToken(ctx).isNotBlank()) DotState.ON else DotState.OFF)
+                    LoginDot("完美校园", if (Prefs.wanxiaoToken(ctx).isNotBlank()) DotState.ON else DotState.OFF),
+                    LoginDot("U校园", if (unipusSession) DotState.ON else DotState.OFF)
                 )
             )
             Spacer(Modifier.height(4.dp))
@@ -511,21 +524,37 @@ fun UnifiedLoginScreen(vm: RootViewModel) {
                                 say(if (bySms) "完美校园：正在用验证码登录（新设备验证）…" else "完美校园：正在用密码登录（会挤掉官方 App 的会话）…")
                                 val r = withContext(Dispatchers.IO) {
                                     runCatching {
-                                        if (bySms) com.haut.assistant.utilities.WanxiaoLogin.loginBySms(ph, wanxiaoCode)
-                                        else com.haut.assistant.utilities.WanxiaoLogin.login(ph, wanxiaoPwd)
+                                        if (bySms) {
+                                            val sms = com.haut.assistant.utilities.WanxiaoLogin.loginBySms(ph, wanxiaoCode)
+                                            when (sms) {
+                                                is NetResult.Ok -> NetResult.ok(com.haut.assistant.utilities.WanxiaoLogin.Session(sms.data))
+                                                else -> sms.castFailure()
+                                            }
+                                        } else {
+                                            com.haut.assistant.utilities.WanxiaoLogin.loginSession(ph, wanxiaoPwd)
+                                        }
                                     }.getOrElse { NetResult.Failed(it.message ?: "出错") }
                                 }
                                 if (r is NetResult.Ok) {
-                                    Prefs.setWanxiaoToken(ctx, r.data)
+                                    Prefs.setWanxiaoToken(ctx, r.data.token)
                                     Prefs.setWanxiaoPhone(ctx, ph)
-                                    Prefs.setWanxiaoSid(ctx, ph)
-                                    say("完美校园：✅ 登录成功（可在宿舍水电页点「App 内缴费」）")
+                                    Prefs.setWanxiaoIdentity(ctx, r.data.outid, r.data.openid)
+                                    say("完美校园：✅ 登录成功（可在宿舍水电页直接请求账单并缴费）")
                                 } else {
                                     val why = whyOf(r)
                                     val hint = if (!bySms && why.contains("验证码")) " —— 这是新设备验证，请点上方「发送验证码」后填验证码再来。" else ""
                                     say("完美校园：❌ 没成功 —— " + why + hint)
                                 }
                             }
+
+                            // ⑧b U校园：使用内嵌网页登录留下的 cookie，这里只报告状态；未登录时引导网页登录。
+                            say(
+                                if (runCatching {
+                                        com.haut.assistant.platform.UnipusApi(ctx).savedCookie().isNotBlank()
+                                    }.getOrDefault(false)
+                                ) "U校园：✅ 已有网页登录态。"
+                                else "U校园：还没有网页登录，点上方「去 U校园网页登录」一次即可。"
+                            )
 
                             // ⑨ 工大 AI：单独用自己那份密码登（不再借用教务的票）
                             if (aiPwd.isBlank()) {

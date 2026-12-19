@@ -66,7 +66,11 @@ class WanxiaoApi {
         /** 累计购电量，单位度。 */
         val boughtKwh: Double?,
         val week: List<Pair<String, String>>,
-        val month: List<Pair<String, String>>
+        val month: List<Pair<String, String>>,
+        /** 电控 accode（下单 subject 用）。 */
+        val accode: String = "",
+        /** 电控 ecardacccode（界面核对/后续下单扩展用）。 */
+        val ecardAcc: String = ""
     ) {
         /** 每度电价；服务器没给或不是数字时为 null，不猜。 */
         val pricePerKwh: Double? get() = price.trim().toDoubleOrNull()
@@ -198,7 +202,9 @@ class WanxiaoApi {
                 price = mod?.optString("price") ?: "",
                 boughtKwh = num(mod?.opt("sumbuy")),
                 week = wk,
-                month = mo
+                month = mo,
+                accode = mod?.opt("accode")?.toString()?.trim() ?: "",
+                ecardAcc = mod?.opt("ecardacccode")?.toString()?.trim() ?: ""
             )
         }
 

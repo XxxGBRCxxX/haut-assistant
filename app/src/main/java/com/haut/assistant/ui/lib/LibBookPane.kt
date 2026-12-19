@@ -1385,6 +1385,16 @@ fun LibMinePane(vm: RootViewModel) {
             )
         }
         LazyColumn(Modifier.fillMaxSize()) {
+            item { LibSection("读者服务") }
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    com.haut.assistant.campus.XgxtPages.LIB_LIST.forEach { p ->
+                        TextButton(onClick = { vm.nav.push(Route.WebEmbed(p.key)) }) {
+                            Text(p.title + " · " + p.note, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
             item { LibSection("最新一次预约") }
             item {
                 // 卡片与违约那一块合在一个取数块里：两者说的是同一批记录（`mybookingInProgress`

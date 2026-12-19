@@ -142,7 +142,7 @@ class HuyouClient {
     suspend fun hotFeeds(circleId: String, count: Int = 10): List<HuyouHot.Feed> = withContext(Dispatchers.IO) {
         val params = mapOf(
             "circle_id" to circleId,
-            "count" to count.coerceIn(1, 20).toString(),
+            "count" to count.coerceIn(1, 60).toString(),
             "exposed_circle_pos_feed_id" to "",
             "exposed_hot_feed_ids" to "",
             "extras" to "1",

@@ -101,11 +101,51 @@ object CampusApi {
         else items to ""
     }
 
-    private fun get(url: String): String {
+    /**
+     * 读一条通知列表（公开静态页）。
+     *
+     * @return `(条目, 失败说明)`；成功时失败说明为空串
+     */
+    fun notices(url: String, source: String, limit: Int = 8): Pair<List<CampusFeedText.Notice>, String> {
+        val (html, err) = publicHtml(url, "UTF-8")
+        if (err.isNotBlank()) return emptyList<CampusFeedText.Notice>() to err
+        val items = CampusFeedText.parseNotices(html, url, source, limit)
+        return if (items.isEmpty())
+            items to "页面上没解析出通知（可能改版了）；直接看：" + url
+        else items to ""
+    }
+
+    /**
+     * 读就业信息网的宣讲会 / 双选会列表。
+     *
+     * 页面正文标题是 UTF-8 的数字实体，但部分固定标签是 GBK，
+     * 按 GB18030 整体解码最稳（实体仍是 ASCII，解码后正确还原中文）。
+     */
+    fun jobs(url: String, limit: Int = 20): Pair<List<CampusFeedText.Job>, String> {
+        val (html, err) = publicHtml(url, "GB18030")
+        if (err.isNotBlank()) return emptyList<CampusFeedText.Job>() to err
+        val items = CampusFeedText.parseJobs(html, url, limit)
+        return if (items.isEmpty())
+            items to "页面上没解析出校招信息（可能改版了）；直接看：" + url
+        else items to ""
+    }
+
+    /** 抓公开 HTML；失败说明包含 HTTP 状态或异常原因，不吞掉。 */
+    private fun publicHtml(url: String, charset: String): Pair<String, String> {
+        return try {
+            get(url, charset) to ""
+        } catch (e: Exception) {
+            "" to ("抓不到这个页面（" + (e.message ?: e.javaClass.simpleName) + "）")
+        }
+    }
+
+    private fun get(url: String, charset: String? = null): String {
         val req = Request.Builder().url(url).header("User-Agent", UA).get().build()
         http.newCall(req).execute().use { res ->
             if (!res.isSuccessful) error("HTTP " + res.code)
-            return res.body?.string().orEmpty()
+            val body = res.body ?: return ""
+            if (charset != null) return String(body.bytes(), java.nio.charset.Charset.forName(charset))
+            return body.string()
         }
     }
 }

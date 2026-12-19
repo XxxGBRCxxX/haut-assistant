@@ -65,6 +65,8 @@ fun TiceBlock() {
     var token by remember { mutableStateOf("") }
     var captcha by remember { mutableStateOf<ImageBitmap?>(null) }
     var loggedIn by remember { mutableStateOf(Prefs.ticeCookie(ctx).isNotBlank()) }
+    var cookieMode by remember { mutableStateOf(false) }
+    var cookieText by remember { mutableStateOf("") }
 
     fun refreshCaptcha() {
         if (loading) return
@@ -162,6 +164,44 @@ fun TiceBlock() {
         }
     }
 
+    fun loginWithCookie() {
+        if (loading) return
+        val raw = cookieText.trim()
+        if (raw.isBlank()) {
+            msg = "先把体测系统的 Cookie 粘贴进来。"
+            return
+        }
+        scope.launch {
+            loading = true
+            msg = ""
+            val ok = withContext(Dispatchers.IO) { api.useCookie(raw) }
+            if (!ok) {
+                loading = false
+                msg = "Cookie 是空的，没能保存。"
+                return@launch
+            }
+            val s = withContext(Dispatchers.IO) { api.score(year.toString()) }
+            when (s) {
+                is NetResult.Ok -> {
+                    score = s.data
+                    loggedIn = true
+                    cookieText = ""
+                    msg = "已用 Cookie 登录体测系统。"
+                }
+                is NetResult.NeedLogin -> {
+                    score = null
+                    loggedIn = false
+                    msg = s.hint.ifBlank { "Cookie 已失效，请重新从体测系统复制。" }
+                }
+                else -> {
+                    loggedIn = Prefs.ticeCookie(ctx).isNotBlank()
+                    msg = s.message("保存了 Cookie，但成绩查询失败")
+                }
+            }
+            loading = false
+        }
+    }
+
     fun logout() {
         api.clearSession()
         score = null
@@ -188,47 +228,84 @@ fun TiceBlock() {
     if (!loggedIn) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
-                Text("登录体测系统", fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = studentNo,
-                    onValueChange = { studentNo = it.filter { c -> c.isDigit() }.take(20) },
-                    label = { Text("学号") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("体测系统密码") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = verify,
-                        onValueChange = { verify = it.filter { c -> c.isLetterOrDigit() }.take(6) },
-                        label = { Text("图形验证码") },
-                        singleLine = true,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (cookieMode) "Cookie 登录" else "登录体测系统",
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(Modifier.width(10.dp))
-                    captcha?.let { bmp ->
-                        Image(
-                            bitmap = bmp,
-                            contentDescription = "点击刷新验证码",
-                            modifier = Modifier.width(110.dp).height(48.dp).clickable { refreshCaptcha() }
-                        )
-                    } ?: OutlinedButton(onClick = { refreshCaptcha() }, enabled = !loading) {
-                        Text(if (loading) "加载中…" else "加载验证码")
+                    TextButton(onClick = {
+                        cookieMode = !cookieMode
+                        msg = ""
+                    }) {
+                        Text(if (cookieMode) "用账号密码登录" else "用 Cookie 登录")
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = { loginAndQuery() }, enabled = !loading) {
-                    Text(if (loading) "正在登录…" else "登录并查询")
+                Spacer(Modifier.height(6.dp))
+                if (cookieMode) {
+                    OutlinedTextField(
+                        value = cookieText,
+                        onValueChange = { cookieText = it },
+                        label = { Text("体测系统 Cookie") },
+                        placeholder = { Text("从已登录的体测 H5 请求头里复制 Cookie") },
+                        minLines = 3,
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "只保存在这台手机上，用于读取体测成绩；会话过期后重新粘贴即可。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { loginWithCookie() }, enabled = !loading) {
+                        Text(if (loading) "正在查询…" else "保存 Cookie 并查询")
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = studentNo,
+                        onValueChange = { studentNo = it.filter { c -> c.isDigit() }.take(20) },
+                        label = { Text("学号") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("体测系统密码") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = verify,
+                            onValueChange = { verify = it.filter { c -> c.isLetterOrDigit() }.take(6) },
+                            label = { Text("图形验证码") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        captcha?.let { bmp ->
+                            Image(
+                                bitmap = bmp,
+                                contentDescription = "点击刷新验证码",
+                                modifier = Modifier.width(110.dp).height(48.dp).clickable { refreshCaptcha() }
+                            )
+                        } ?: OutlinedButton(onClick = { refreshCaptcha() }, enabled = !loading) {
+                            Text(if (loading) "加载中…" else "加载验证码")
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { loginAndQuery() }, enabled = !loading) {
+                        Text(if (loading) "正在登录…" else "登录并查询")
+                    }
                 }
             }
         }

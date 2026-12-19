@@ -15,19 +15,32 @@ import org.junit.Test
 class XgxtPagesTest {
 
     @Test
-    fun `十六页 顺序固定`() {
-        // 2026-12-17：学工 4（请假/离校/违纪/荣誉）+ 教务 10 + 超星场地 1 + 学习平台 1（学堂在线已移除）
-        assertEquals(16, XgxtPages.ALL.size)
+    fun `全部校内页 顺序固定`() {
         assertEquals(
             listOf(
                 "leave", "holiday", "discipline", "honor",
                 "jw-msg", "jw-info", "jw-plan", "jw-warn", "jw-grad",
                 "jw-choose", "jw-score", "jw-exam", "jw-rank", "jw-book",
                 "sports",
-                "platform-itest"
+                "platform-itest", "platform-unipus",
+                "sg-jbxx", "sg-grhx", "sg-gzzm",
+                "portal-home", "xxgk",
+                "lib-reader-home", "lib-reader-cert", "lib-reader-lend",
+                "lib-reader-expiring", "lib-reader-hist", "lib-reader-violation"
             ),
             XgxtPages.ALL.map { it.key }
         )
+    }
+
+    @Test
+    fun `学工个人档案与图书馆读者地址原样保留`() {
+        assertTrue(XgxtPages.PERSONAL_BASIC.url.endsWith("/jbxxapp/*default/index.do#/wdxx"))
+        assertTrue(XgxtPages.PERSONAL_HONOR.url.endsWith("/grhxapp/*default/index.do#/grhxx"))
+        assertTrue(XgxtPages.PERSONAL_WORK.url.endsWith("/xggzptapp/*default/index.do?min=1#/gzzm"))
+        XgxtPages.LIB_LIST.forEach { assertTrue(it.title, it.url.startsWith("https://libspace.haut.edu.cn/space/reader/")) }
+        assertTrue(XgxtPages.PORTAL.url == "https://portal.haut.edu.cn/portal-pc/index.html")
+        assertTrue(XgxtPages.XXGK.url == "https://xzbgs.haut.edu.cn/xxgk.htm")
+        assertTrue(XgxtPages.LIB_LIST.all { it.readOnly })
     }
 
     @Test

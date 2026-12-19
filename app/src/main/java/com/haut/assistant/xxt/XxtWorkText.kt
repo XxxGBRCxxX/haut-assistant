@@ -38,7 +38,9 @@ object XxtWorkText {
         /** 课程页里的时间戳、stuenc 和旧 enc，供新版 mooc2 列表接口做兜底。 */
         val t: String = "",
         val stuenc: String = "",
-        val enc: String = ""
+        val enc: String = "",
+        /** 新版课程页的 openc，作业/章节接口要原样带回去。 */
+        val openc: String = ""
     ) {
         val usable: Boolean get() = courseId.isNotBlank() && classId.isNotBlank()
     }
@@ -104,67 +106,118 @@ object XxtWorkText {
             }
             return ""
         }
-        val t = hidden("t").ifBlank {
-            scriptValue("t", "_t").takeIf { v -> v.length >= 10 && v.all { c -> c.isDigit() } }.orEmpty()
+        // 课程页里常直接嵌着 mooc2-ans…/mycourse/stu?…&cpi=…&enc=…&t=… 的链接；
+        // hidden 域取不到时从这条链接补，避免拿空 enc 去拼作业/章节地址。
+        fun queryOf(url: String): Map<String, String> {
+            val q = unescape(url).substringAfter('?', "")
+            if (q.isBlank()) return emptyMap()
+            val out = HashMap<String, String>()
+            for (pair in q.split('&')) {
+                val key = pair.substringBefore('=').trim().lowercase()
+                if (key.isBlank() || out.containsKey(key)) continue
+                val value = runCatching {
+                    java.net.URLDecoder.decode(pair.substringAfter('=', ""), "UTF-8")
+                }.getOrDefault(pair.substringAfter('=', ""))
+                out[key] = value
+            }
+            return out
         }
-        val stuenc = hidden("stuenc").ifBlank { hidden("stuEnc").ifBlank { scriptValue("stuenc", "stuEnc") } }
-        val enc = hidden("enc").ifBlank { scriptValue("enc", "courseEnc") }
+        val stuLink = Regex("""(?:https?:)?//[^"'\s<>]*?/mycourse/(?:stu|studentcourse)\?[^"'\s<>]+""")
+            .find(html)?.value.orEmpty()
+        val lq = queryOf(stuLink)
+        val t = hidden("t").ifBlank {
+            scriptValue("t", "_t").takeIf { v -> v.length >= 10 && v.all { c -> c.isDigit() } }
+                .orEmpty().ifBlank { lq["t"].orEmpty() }
+        }
+        val stuenc = hidden("stuenc").ifBlank {
+            hidden("stuEnc").ifBlank { scriptValue("stuenc", "stuEnc") }.ifBlank { lq["stuenc"].orEmpty() }
+        }
+        val enc = hidden("enc").ifBlank {
+            scriptValue("enc", "courseEnc").ifBlank { lq["enc"].orEmpty() }
+        }
         return CourseParams(
-            courseId = hidden("courseid").ifBlank { hidden("courseId") },
-            classId = hidden("clazzid").ifBlank { hidden("classId") },
-            cpi = hidden("cpi"),
+            courseId = hidden("courseid").ifBlank { hidden("courseId") }.ifBlank { lq["courseid"].orEmpty() },
+            classId = hidden("clazzid").ifBlank { hidden("classId") }.ifBlank { lq["clazzid"].orEmpty() },
+            cpi = hidden("cpi").ifBlank { lq["cpi"].orEmpty() },
             workEnc = hidden("workEnc").ifBlank { hidden("workenc") },
             examEnc = hidden("examEnc").ifBlank { hidden("examenc") },
             workUrl = dataUrlFor("作业", "work"),
             examUrl = dataUrlFor("考试", "exam"),
             t = t,
             stuenc = stuenc,
-            enc = enc
+            enc = enc,
+            openc = hidden("openc").ifBlank { scriptValue("openc") }
         )
     }
 
     /** 作业列表地址；参数不全就回空串（调用方据此跳过这门课，而不是打一个必然 404 的地址）。 */
     fun workListUrl(p: CourseParams): String {
         if (!p.usable || p.workEnc.isBlank() || p.workUrl.isBlank()) return ""
-        return p.workUrl + "?courseId=" + p.courseId + "&classId=" + p.classId + "&enc=" + p.workEnc
+        val sep = if (p.workUrl.contains("?")) "&" else "?"
+        return p.workUrl + sep + "courseId=" + p.courseId + "&classId=" + p.classId + "&enc=" + p.workEnc
     }
 
     /** 考试列表地址。 */
     fun examListUrl(p: CourseParams): String {
         if (!p.usable || p.examEnc.isBlank() || p.examUrl.isBlank()) return ""
-        return p.examUrl + "?courseId=" + p.courseId + "&classId=" + p.classId + "&enc=" + p.examEnc
+        val sep = if (p.examUrl.contains("?")) "&" else "?"
+        return p.examUrl + sep + "courseId=" + p.courseId + "&classId=" + p.classId + "&enc=" + p.examEnc
     }
 
-    /** 作业列表的所有候选地址：旧版 data-url 优先，再用新版 mooc2 兜底。 */
+    /**
+     * 作业列表的所有候选地址。
+     *
+     * 主入口按学习通 mcp 实测的完整参数拼：
+     * `courseId/classId/cpi/ut/openc/enc=workEnc/t/stuenc=页面enc/isdisplaytable=2`。
+     * 作业的 `enc` 必须是课程页隐藏域里的 `workEnc`，页面上的 `enc` 只能当 `stuenc`；
+     * 旧版 data-url 与只带 courseId/classId/enc 的入口留作兜底。
+     */
     fun workListUrls(p: CourseParams, nowMs: Long = System.currentTimeMillis()): List<String> {
         if (!p.usable) return emptyList()
         val out = ArrayList<String>()
         val old = workListUrl(p)
         if (old.isNotBlank()) out.add(old)
-        val enc = p.workEnc.ifBlank { p.enc }
-        if (enc.isNotBlank()) {
-            val t = p.t.ifBlank { nowMs.toString() }
+        if (p.workEnc.isNotBlank()) {
+            // t 是请求时间戳（参考实现每次取当前毫秒），不是签名里必须沿用课程页旧值
+            val t = nowMs.toString()
+            val stuenc = p.enc.ifBlank { p.stuenc }
             out.add(
                 "https://mooc1.chaoxing.com/mooc2/work/list?courseId=" + p.courseId +
                     "&classId=" + p.classId + "&cpi=" + p.cpi.ifBlank { "0" } +
-                    "&ut=s&t=" + t + "&stuenc=" + p.stuenc + "&enc=" + enc
+                    "&ut=s&openc=" + p.openc + "&enc=" + p.workEnc +
+                    "&t=" + t + "&stuenc=" + stuenc + "&isdisplaytable=2"
+            )
+            out.add(
+                "https://mooc1.chaoxing.com/mooc2/work/list?courseId=" + p.courseId +
+                    "&classId=" + p.classId + "&enc=" + p.workEnc
             )
         }
         return out.distinct()
     }
 
-    /** 考试列表的所有候选地址。 */
+    /**
+     * 考试列表的所有候选地址。
+     *
+     * 2026-12-10 实测：`exam-ans/mooc2/exam/exam-list?courseid=&clazzid=&cpi=`
+     * 用**全小写**参数直接返回真列表页，不要求 enc；大驼峰会回 1KB 空壳。
+     * 旧版 data-url 与带 enc 的变体留作兜底。
+     */
     fun examListUrls(p: CourseParams, nowMs: Long = System.currentTimeMillis()): List<String> {
         if (!p.usable) return emptyList()
         val out = ArrayList<String>()
+        val cpi = p.cpi.ifBlank { "0" }
+        out.add(
+            "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/exam-list?courseid=" + p.courseId +
+                "&clazzid=" + p.classId + "&cpi=" + cpi + "&ut=s"
+        )
         val old = examListUrl(p)
         if (old.isNotBlank()) out.add(old)
         val enc = p.examEnc.ifBlank { p.enc }
         if (enc.isNotBlank()) {
-            val t = p.t.ifBlank { nowMs.toString() }
+            val t = nowMs.toString()
             out.add(
                 "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/exam-list?courseid=" + p.courseId +
-                    "&clazzid=" + p.classId + "&cpi=" + p.cpi.ifBlank { "0" } +
+                    "&clazzid=" + p.classId + "&cpi=" + cpi +
                     "&ut=s&t=" + t + "&stuenc=" + p.stuenc + "&enc=" + enc
             )
         }
@@ -174,41 +227,124 @@ object XxtWorkText {
     // ────────────────────────── 列表 ──────────────────────────
 
     /**
-     * 解析作业/考试列表（`<li data="…" aria-label="名称 ; 状态">`）。
+     * 解析作业/考试列表。
      *
-     * 真实页面属性顺序并不固定，所以先拆每个标签的属性再取值，兼容单/双引号；
-     * 没有 aria-label 的标签不当作任务（避免把普通导航项算进来）。
+     * 兼容三种真实结构：
+     * 1. 旧版 `<li data="…" aria-label="名称 ; 状态">`（第三方实测/现有单测）；
+     * 2. 2026 新版作业页 `<li onclick="goTask(this);" data="…">` 里的
+     *    `<p class="overHidden2 fl">标题</p>` 与 `<p class="status fl">状态</p>`；
+     * 3. 考试页的 `onclick="viewExamAnswer('考试id','作答id')"` 加同一条目里的
+     *    `overHidden2` / `status`（或 aria-label）。
+     *
+     * 认不出标题的条目一律跳过，不把导航项/普通脚本当作业。
      */
     fun parseList(html: String): List<Task> {
         if (html.isBlank()) return emptyList()
         val out = ArrayList<Task>()
-        for (tag in Regex("""<[^>]+>""").findAll(html)) {
+        val seen = HashSet<String>()
+        fun add(t: Task) {
+            val key = listOf(t.name, t.status, t.workId, t.answerId, t.url).joinToString("|")
+            if (seen.add(key)) out.add(t)
+        }
+        fun attrsOf(tag: String): Map<String, String> {
             val a = LinkedHashMap<String, String>()
-            Regex("""([A-Za-z0-9_:-]+)\s*=\s*("[^"]*"|'[^']*')""").findAll(tag.value).forEach { m ->
+            Regex("""([A-Za-z0-9_:-]+)\s*=\s*("[^"]*"|'[^']*')""").findAll(tag).forEach { m ->
                 a[m.groupValues[1].lowercase()] = unescape(m.groupValues[2].trim().trim('"', '\''))
             }
+            return a
+        }
+        fun paramOf(url: String, vararg names: String): String {
+            for (n in names) {
+                Regex("""(?i)(?:[?&]|^)""" + Regex.escape(n) + """=(\d+)""").find(url)?.let {
+                    return it.groupValues[1]
+                }
+            }
+            return ""
+        }
+        val tagStripper = Regex("""<[^>]+>""")
+        fun clean(raw: String): String = unescape(raw.replace(tagStripper, " "))
+            .replace(Regex("""\s+"""), " ").trim()
+        fun classText(block: String, cls: String): String {
+            val re = Regex(
+                """(?is)<([a-zA-Z0-9]+)\b[^>]*\bclass\s*=\s*["'][^"']*""" +
+                    Regex.escape(cls) + """[^"']*["'][^>]*>(.*?)</\1>"""
+            )
+            return re.find(block)?.let { clean(it.groupValues[2]) }.orEmpty()
+        }
+
+        // ① 旧版 aria-label（属性顺序与引号都宽松）
+        for (tag in Regex("""<[^>]+>""").findAll(html)) {
+            val a = attrsOf(tag.value)
             val url = a["data"].orEmpty().trim()
             val label = a["aria-label"].orEmpty().trim()
             if (url.isBlank() || label.isBlank()) continue
             val parts = label.split(";", "；").map { it.trim() }.filter { it.isNotEmpty() }
             if (parts.isEmpty()) continue
-            fun param(vararg names: String): String {
-                for (n in names) {
-                    Regex("""(?i)(?:[?&]|^)""" + Regex.escape(n) + """=(\d+)""").find(url)?.let {
-                        return it.groupValues[1]
-                    }
-                }
-                return ""
-            }
-            out.add(
+            add(
                 Task(
                     name = parts[0],
                     status = parts.getOrNull(1)?.trim().orEmpty().ifBlank { "未知" },
-                    workId = param("workId", "workid", "work_id"),
-                    answerId = param("answerId", "answerid", "answer_id"),
+                    workId = paramOf(url, "workId", "workid", "work_id"),
+                    answerId = paramOf(url, "answerId", "answerid", "answer_id"),
                     url = url
                 )
             )
+        }
+
+        // ② 新版作业 / ③ 考试：都按 <li> 分块，避免把整页里别的条目的标题配错
+        val blocks = Regex("""(?is)<li\b[^>]*>.*?</li>""").findAll(html).map { it.value }
+        for (block in blocks) {
+            val openTag = Regex("""(?is)^\s*<li\b[^>]*>""").find(block)?.value.orEmpty()
+            val liAttrs = attrsOf(openTag)
+            val aria = liAttrs["aria-label"].orEmpty().trim()
+            val ariaParts = if (aria.isBlank()) emptyList() else {
+                aria.split(";", "；").map { it.trim() }.filter { it.isNotEmpty() }
+            }
+            var url = liAttrs["data"].orEmpty().trim()
+            if (url.isBlank()) {
+                url = Regex("""(?is)<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']""")
+                    .find(block)?.groupValues?.get(1)?.trim().orEmpty()
+            }
+
+            // 考试：viewExamAnswer('考试 id','作答 id')
+            val exam = Regex(
+                """viewExamAnswer\s*\(\s*['"](\d+)['"]\s*,\s*['"](\d+)['"]"""
+            ).find(block)
+            if (exam != null) {
+                val title = classText(block, "overHidden2").ifBlank { ariaParts.getOrNull(0).orEmpty() }
+                if (title.isNotEmpty()) {
+                    val status = classText(block, "status").ifBlank {
+                        ariaParts.getOrNull(1).orEmpty().ifBlank { "未知" }
+                    }
+                    add(
+                        Task(
+                            name = title,
+                            status = status,
+                            workId = exam.groupValues[1],
+                            answerId = exam.groupValues[2],
+                            url = url
+                        )
+                    )
+                }
+                continue
+            }
+
+            // 作业：新版页面用 overHidden2 + status
+            val title = classText(block, "overHidden2")
+            if (title.isNotBlank() && url.isNotBlank()) {
+                val status = classText(block, "status").ifBlank {
+                    ariaParts.getOrNull(1).orEmpty().ifBlank { "未知" }
+                }
+                add(
+                    Task(
+                        name = title,
+                        status = status,
+                        workId = paramOf(url, "workId", "workid", "work_id"),
+                        answerId = paramOf(url, "answerId", "answerid", "answer_id"),
+                        url = url
+                    )
+                )
+            }
         }
         return out
     }
@@ -248,6 +384,56 @@ object XxtWorkText {
         val failedChapters: Int = 0
     )
 
+    /** 章节页上的一条章节（`<div id="cur<knowledgeid>">`）。 */
+    data class Chapter(
+        val id: String,
+        val title: String = "",
+        val jobCount: Int = 1,
+        val finished: Boolean = false,
+        val needUnlock: Boolean = false
+    )
+
+    /**
+     * 解析真实章节列表页（`chapter_unit -> li -> div#cur<数字>`）。
+     * 标题取 `a.clicktitle`，任务数取 `input.knowledgeJobCount`，
+     * 状态取 `span.bntHoverTips`（已完成/解锁）。认不出的条目直接跳过。
+     */
+    fun parseChapters(html: String): List<Chapter> {
+        if (html.isBlank()) return emptyList()
+        val out = ArrayList<Chapter>()
+        val seen = HashSet<String>()
+        val tagStripper = Regex("""<[^>]+>""")
+        fun clean(raw: String): String = unescape(raw.replace(tagStripper, " "))
+            .replace(Regex("""\s+"""), " ").trim()
+        for (block in Regex("""(?is)<li\b[^>]*>.*?</li>""").findAll(html)) {
+            val text = block.value
+            val id = Regex("""(?is)\bid\s*=\s*["']cur(\d{1,20})["']""").find(text)
+                ?.groupValues?.get(1) ?: continue
+            if (!seen.add(id)) continue
+            val title = Regex(
+                """(?is)<a\b[^>]*\bclass\s*=\s*["'][^"']*clicktitle[^"']*["'][^>]*>(.*?)</a>"""
+            ).find(text)?.let { clean(it.groupValues[1]) }.orEmpty()
+                .ifBlank {
+                    Regex("""(?is)<[^>]*\bclass\s*=\s*["'][^"']*clicktitle[^"']*["'][^>]*\btitle\s*=\s*["']([^"']+)["']""")
+                        .find(text)?.groupValues?.get(1).orEmpty()
+                }
+            val countTag = Regex("""(?is)<input\b[^>]*knowledgeJobCount[^>]*>""")
+                .find(text)?.value.orEmpty()
+            val count = Regex("""value\s*=\s*["'](\d+)["']""").find(countTag)?.groupValues?.get(1)
+                ?.toIntOrNull()?.coerceIn(1, 7) ?: 1
+            out.add(
+                Chapter(
+                    id = id,
+                    title = title,
+                    jobCount = count,
+                    finished = text.contains("已完成"),
+                    needUnlock = text.contains("解锁") || text.contains("暂未开放")
+                )
+            )
+        }
+        return out
+    }
+
     /** 从课程主页、章节树或 getTeacherAjax 调用里抠出章节 id。 */
     fun parseChapterIds(html: String): List<String> {
         if (html.isBlank()) return emptyList()
@@ -256,7 +442,9 @@ object XxtWorkText {
             Regex("""[?&](?:chapterId|chapterid)=(\d{3,})"""),
             Regex("""(?:[?&]|["'])(?:knowledgeid|knowledgeId)["']?\s*[:=]\s*["']?(\d{3,})"""),
             Regex("""getTeacherAjax\s*\([^)]*?,\s*[^)]*?,\s*["'](\d{3,})["']\s*\)"""),
-            Regex("""chapterId["']?\s*[:=]\s*["']?(\d{3,})["']?""")
+            Regex("""chapterId["']?\s*[:=]\s*["']?(\d{3,})["']?"""),
+            // 真实章节页：<div class="chapter_item" id="cur123456789">（偶尔单引号）
+            Regex("""(?is)\bid\s*=\s*["']cur(\d{1,20})["']""")
         )
         for (re in patterns) {
             for (m in re.findAll(html)) out.add(m.groupValues[1])
@@ -269,7 +457,42 @@ object XxtWorkText {
      * 或更深一层，所以递归找；只收带 `attachments` 的对象，认不出字段就留空。
      */
     fun parsePointCards(json: String, chapter: String): List<Point> {
-        val root = runCatching { JSONObject(json) }.getOrNull() ?: return emptyList()
+        if (json.isBlank()) return emptyList()
+        // 真实 knowledge/cards 是 HTML/JS，任务 JSON 在 `mArg={...};` 里；
+        // 旧版单测/接口也可能直接给一段 JSON。两种都接，认不出回空。
+        fun extractMArg(s: String): String? {
+            val m = Regex("""mArg\s*=\s*""").find(s) ?: return null
+            var i = m.range.last + 1
+            while (i < s.length && s[i].isWhitespace()) i++
+            if (i >= s.length || s[i] != '{') return null
+            var depth = 0
+            var quote = '\u0000'
+            var escaped = false
+            for (j in i until s.length) {
+                val c = s[j]
+                if (quote != '\u0000') {
+                    if (escaped) escaped = false
+                    else if (c == '\\') escaped = true
+                    else if (c == quote) quote = '\u0000'
+                } else {
+                    when (c) {
+                        '"', '\'' -> quote = c
+                        '{' -> depth++
+                        '}' -> {
+                            depth--
+                            if (depth == 0) return s.substring(i, j + 1)
+                        }
+                    }
+                }
+            }
+            return null
+        }
+        val raw = json.trim()
+        val root = if (raw.startsWith("{")) {
+            runCatching { JSONObject(raw) }.getOrNull()
+        } else {
+            runCatching { extractMArg(raw)?.let { JSONObject(it) } }.getOrNull()
+        } ?: return emptyList()
         val out = ArrayList<Point>()
 
         fun boolOf(o: JSONObject, vararg keys: String): Boolean? {
@@ -292,25 +515,37 @@ object XxtWorkText {
         }
 
         fun kindOf(o: JSONObject): String {
-            val raw = o.optString("typeName").ifBlank {
-                o.optString("fileType").ifBlank { o.optString("type") }
-            }
-            return when (raw.trim()) {
-                "4", "video" -> "视频"
-                "3", "document" -> "文档"
-                "5" -> "文档"
-                "6", "read" -> "阅读"
-                "2", "quiz" -> "测验"
-                "1", "work" -> "作业"
-                "" -> "任务点"
-                else -> raw.trim()
+            val prop = o.optJSONObject("property")
+            val raw = listOf(
+                prop?.optString("type").orEmpty(),
+                prop?.optString("resourceType").orEmpty(),
+                o.optString("typeName"),
+                o.optString("fileType"),
+                o.optString("type")
+            ).map { it.trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
+            val lower = raw.lowercase()
+            return when {
+                lower == "4" || lower == "video" -> "视频"
+                lower == "3" || lower == "5" || lower == "document" -> "文档"
+                lower == "6" || lower == "read" -> "阅读"
+                lower == "2" || lower == "quiz" -> "测验"
+                lower == "1" || lower == "work" || lower == "workid" -> "作业"
+                lower.contains("live") || lower == "livestream" -> "直播"
+                raw.isBlank() -> "任务点"
+                else -> raw
             }
         }
 
         fun addPoint(o: JSONObject, chap: String) {
-            val name = listOf("name", "title", "jobName", "attribute")
-                .map { o.optString(it).trim() }
-                .firstOrNull { it.isNotBlank() } ?: return
+            val prop = o.optJSONObject("property")
+            val name = listOf(
+                prop?.optString("name").orEmpty(),
+                prop?.optString("title").orEmpty(),
+                o.optString("name"),
+                o.optString("title"),
+                o.optString("jobName"),
+                o.optString("attribute")
+            ).map { it.trim() }.firstOrNull { it.isNotBlank() } ?: return
             out.add(
                 Point(
                     chapter = chap,

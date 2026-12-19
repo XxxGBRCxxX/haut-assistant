@@ -30,6 +30,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -117,6 +123,7 @@ import com.haut.assistant.ui.common.GdPage
 import com.haut.assistant.ui.common.GdSection
 import com.haut.assistant.ui.common.GdSwitchRow
 import com.haut.assistant.ui.common.PageScrollHost
+import kotlin.math.abs
 import com.haut.assistant.ui.common.gdPressable
 
 /**
@@ -225,7 +232,8 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         ),
         "在线学习" to listOf(
             Entry(Icons.Filled.MenuBook, "打开 iTEST 网页", "直接跳到 iTEST 官方网页，登录后可查考试") { openAppOrWeb(ctx, "cn.unipus.itest", "https://itestcloud.unipus.cn") },
-            Entry(Icons.Filled.School, "iTEST 学习", "原生登录，只读考试待办与练习概览") { nav.push(Route.Itest) }
+            Entry(Icons.Filled.School, "iTEST 学习", "原生登录，只读考试待办与练习概览") { nav.push(Route.Itest) },
+            Entry(Icons.Filled.School, "U校园课程追踪", "登录后只读课程列表，选择要显示在个人页的课程") { nav.push(Route.Unipus) }
         ),
         "中国大学 MOOC" to listOf(
             Entry(Icons.Filled.MenuBook, "课程搜索", "输入关键词，在官方页面查课程") { nav.push(Route.Mooc) },
@@ -241,8 +249,8 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
         // 「教务 · 校园 AI」原来一格里塞了 17 个入口（教务、图书馆、学时、违纪、场地、通话全摊在一起）。
         // 2026-12-10 用户要求「细化分类教务系统 / AI」：拆成四格，图书馆与学生事务各自成组。
         "学习资源" to listOf(
-            Entry(Icons.Filled.Search, "河工大校内检索", StudyLinks.SEARCH_NOTE) {
-                nav.push(Route.SearchAgg)
+            Entry(Icons.Filled.Search, "信息中心", "新闻、通知、宣讲会、双选会、消息与站内检索合并在一页，可分类搜索；数据每小时缓存") {
+                nav.push(Route.InfoCenter)
             },
             Entry(Icons.Filled.MenuBook, "刷题宝典", StudyLinks.TIKU_NOTE) {
                 nav.push(Route.Tiku)
@@ -277,8 +285,11 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.EventNote, "请假", "看审批进度；提交在学校系统里完成") {
                 nav.push(Route.WebEmbed(com.haut.assistant.campus.XgxtPages.LEAVE.key))
             },
-            Entry(Icons.Filled.WbSunny, "河工大新闻（QQBot）", "两个校区天气 + 官网新闻与教务通知，公开来源与 QQBot 一致") { nav.push(Route.NewsWeather) },
-            Entry(Icons.Filled.Place, "校园地图", "学校自己的地图站") { nav.push(Route.CampusMap) }
+            Entry(Icons.Filled.WbSunny, "工大天气", "只看莲花街与嵩山路两个校区的天气；新闻已经并入信息中心") { nav.push(Route.Weather) },
+            Entry(Icons.Filled.Place, "校园地图", "学校自己的地图站") { nav.push(Route.CampusMap) },
+            Entry(Icons.Filled.Person, "学工个人信息", "我的信息、个人画像与工作证明（原生只读协议页）") { nav.push(Route.XgxtProfile) },
+            Entry(Icons.Filled.Home, "校园门户", "门户公告与公开应用目录（协议读取）") { nav.push(Route.PortalHome) },
+            Entry(Icons.Filled.Description, "信息公开", "校长办公室公开栏目（协议读取）") { nav.push(Route.InfoDisclosure) }
         ),
         "工大 AI" to listOf(
             Entry(Icons.Filled.Videocam, "视频通话", "对着镜头问，能共享屏幕、也能只说话") { nav.push(Route.Call) },
@@ -286,7 +297,6 @@ fun MoreScreen(vm: RootViewModel, onBack: () -> Unit = {}) {
             Entry(Icons.Filled.List, "操作审计", "AI 做过的写操作：工具、参数（已打码）、结果") { nav.push(Route.Audit) }
         ),
         "日程与规划" to listOf(
-            Entry(Icons.Filled.WbSunny, "今天怎么过", "今日课表、临期截止与消息合成一条时间线") { nav.push(Route.Today) },
             Entry(Icons.Filled.Favorite, "体测中心", "录入体测成绩与原始数据，查看 BMI、总分和折线图") { nav.push(Route.Fitness) }
         ),
         "跨平台通用" to listOf(
@@ -498,9 +508,6 @@ private fun MorePane(onBack: (() -> Unit)?, content: @Composable ColumnScope.() 
 @Composable
 private fun GroupList(groups: List<Pair<String, List<Entry>>>, vm: RootViewModel) {
     val ctx = LocalContext.current
-    // 读的状态里有一项要过 AndroidKeyStore（胖乖的 token）—— **绝不能在组合线程上做**：
-    // 模拟器上软件 Keystore 一次解密能卡几十秒，卡的是整个首帧，表现就是「一直停在启动图」。
-    // 所以先拿「偏好里那几项」画出来，token 那一项在 IO 线程补上（补上时只重组这几个字）。
     var pang by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val t = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -515,22 +522,68 @@ private fun GroupList(groups: List<Pair<String, List<Entry>>>, vm: RootViewModel
         wanxiao = Prefs.wanxiaoSid(ctx),
         pang = pang
     )
-    val order = listOf("快递物流", "学习通", "在线学习", "闪动校园", "完美校园", "胖乖生活", "学习资源", "第二课堂", "场地与预约", "图书馆", "学生事务", "日程与规划", "工大 AI", "狐友", "跨平台通用", "文件与权限")
-    val ordered = groups.sortedBy { val i = order.indexOf(it.first); if (i < 0) order.size else i }
-    for ((title, entries) in ordered) {
-        if (entries.isEmpty()) continue
-        val badge = MoreGroupStatus.badge(title, snap)
-        Group(
-            title = title,
-            entries = entries,
-            badge = badge,
-            // 一律 push：`switchTab` 只认底栏那四格，把它指向「学习通」这种
-            // 不在底栏里的页，会得到一个只剩底栏的空白页（2026-12-10 模拟器实测）。
-            onBadge = {
-                MoreGroupStatus.routeOf(badge?.action ?: MoreGroupStatus.Action.NONE)
-                    ?.let { vm.nav.push(it) }
+    val sp = remember { ctx.getSharedPreferences("more_layout", android.content.Context.MODE_PRIVATE) }
+    val defaultOrder = listOf("学习通", "在线学习", "学习资源", "第二课堂", "场地与预约", "工大 AI", "图书馆", "学生事务", "跨平台通用", "文件与权限", "闪动校园", "快递物流", "完美校园", "胖乖生活", "狐友", "日程与规划")
+    val savedOrder = remember { sp.getString("group_order", "").orEmpty().split(',').filter { it.isNotBlank() } }
+    val orderState = remember { mutableStateListOf<String>().apply {
+        val merged = ArrayList<String>()
+        merged.addAll(savedOrder.filter { name -> defaultOrder.contains(name) || groups.any { it.first == name } })
+        merged.addAll(defaultOrder.filter { !merged.contains(it) })
+        merged.addAll(groups.map { it.first }.filter { !merged.contains(it) })
+        addAll(merged)
+    } }
+    val collapsed = remember {
+        mutableStateOf(sp.getString("collapsed", "").orEmpty().split(',').filter { it.isNotBlank() }.toSet())
+    }
+    val map = groups.toMap()
+    val orderedTitles = orderState.filter { map.containsKey(it) }
+    var dragTitle by remember { mutableStateOf<String?>(null) }
+    var dragAccum by remember { mutableStateOf(0f) }
+    Column(Modifier.fillMaxWidth()) {
+        orderedTitles.forEachIndexed { idx, title ->
+            val entries = map[title].orEmpty()
+            if (entries.isEmpty()) return@forEachIndexed
+            val badge = MoreGroupStatus.badge(title, snap)
+            val isCollapsed = title in collapsed.value
+            val drag = Modifier.pointerInput(title, orderedTitles) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { dragTitle = title; dragAccum = 0f },
+                    onDragEnd = { dragTitle = null; dragAccum = 0f; sp.edit().putString("group_order", orderState.joinToString(",")).apply() },
+                    onDragCancel = { dragTitle = null; dragAccum = 0f },
+                    onDrag = { change, amount ->
+                        change.consume(); dragAccum += amount.y
+                        val threshold = 72f
+                        if (abs(dragAccum) > threshold) {
+                            val cur = orderState.indexOf(title)
+                            val step = if (dragAccum > 0) 1 else -1
+                            var other = cur + step
+                            while (other in orderState.indices && !map.containsKey(orderState[other])) other += step
+                            if (other in orderState.indices) {
+                                val tmp = orderState[cur]; orderState[cur] = orderState[other]; orderState[other] = tmp
+                            }
+                            dragAccum = 0f
+                        }
+                    }
+                )
             }
-        )
+            Group(
+                title = title,
+                entries = entries,
+                badge = badge,
+                collapsed = isCollapsed,
+                dragging = dragTitle == title,
+                onToggle = {
+                    val next = if (isCollapsed) collapsed.value - title else collapsed.value + title
+                    collapsed.value = next
+                    sp.edit().putString("collapsed", next.joinToString(",")).apply()
+                },
+                dragModifier = drag,
+                onBadge = {
+                    MoreGroupStatus.routeOf(badge?.action ?: MoreGroupStatus.Action.NONE)?.let { vm.nav.push(it) }
+                }
+            )
+        }
+        Text("长按分组标题可拖动调整顺序；点标题折叠或展开。", modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -579,15 +632,14 @@ private fun MoreFooter() {
 private const val MORE_SETTINGS_POINTER = "权限、偏好设置与主题都在设置页里。"
 
 /** 功能页的分类标签（2026-12-17）；组名到分类的映射只此一份，避免两处口径不同。 */
-private val FEATURE_CATEGORIES = listOf("全部", "学习", "教务", "生活", "校园", "工具", "AI")
+private val FEATURE_CATEGORIES = listOf("全部", "学习", "校园", "生活", "体育")
 
 private fun featureCategoryOf(group: String): String = when (group) {
-    "学习通", "在线学习", "学习资源", "第二课堂" -> "学习"
-    "场地与预约" -> "教务"
-    "快递物流", "完美校园", "胖乖生活", "狐友" -> "生活"
-    "图书馆", "学生事务" -> "校园"
-    "工大 AI" -> "AI"
-    else -> "工具"
+    "学习通", "在线学习", "学习资源", "第二课堂", "场地与预约", "工大 AI" -> "学习"
+    "图书馆", "学生事务", "跨平台通用", "文件与权限" -> "校园"
+    "快递物流", "完美校园", "胖乖生活", "狐友", "日程与规划" -> "生活"
+    "闪动校园" -> "体育"
+    else -> "校园"
 }
 
 /** 一个功能入口（图标、标题、两行以内的小字，点了去哪儿）。 */
@@ -616,20 +668,26 @@ private fun Group(
     title: String,
     entries: List<Entry>,
     badge: MoreGroupStatus.Badge? = null,
+    collapsed: Boolean = false,
+    dragging: Boolean = false,
+    onToggle: () -> Unit = {},
+    dragModifier: Modifier = Modifier,
     onBadge: () -> Unit = {}
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(modifier = Modifier.height(GdSpace.s6))
         Row(
-            modifier = Modifier
+            modifier = dragModifier
                 .fillMaxWidth()
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                .clickable { onToggle() }
                 .padding(start = GdSpace.s1, end = GdSpace.s1, bottom = GdSpace.s2),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = title,
+                text = (if (collapsed) "▸ " else "▾ ") + title,
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
             if (badge != null) {
@@ -672,7 +730,7 @@ private fun Group(
                     )
                 )
         ) {
-            entries.forEachIndexed { index, e ->
+            if (!collapsed) entries.forEachIndexed { index, e ->
                 if (index > 0) {
                     HorizontalDivider(
                         modifier = Modifier.padding(start = GdSpace.s3 + GdSpace.iconSize + GdSpace.s2),

@@ -70,7 +70,7 @@ fun FitnessCenterScreen(vm: RootViewModel) {
                 }
                 val loaded = com.haut.assistant.run.SunRunLoader.load(api)
                 p = loaded.progress
-                if (loaded.progress == null) e = loaded.note
+                e = loaded.note
             }
             listOf(local, plat, p, e)
         }

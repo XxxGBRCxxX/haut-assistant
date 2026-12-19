@@ -10,7 +10,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  */
 object ExpressProtocol {
     const val ENDPOINT = "https://www.kuaidi100.com/query"
+    const val AUTH_ENDPOINT = "https://poll.kuaidi100.com/poll/query.do"
     const val REFERER = "https://www.kuaidi100.com/"
+    const val REGISTER_URL = "https://api.kuaidi100.com/register"
 
     /** 使用稳定的移动端浏览器 UA，避免默认 OkHttp UA 被当作脚本。 */
     const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36"
@@ -28,6 +30,24 @@ object ExpressProtocol {
             .addQueryParameter("temp", temp)
             .addQueryParameter("phone", phone)
             .build()
+
+
+    /**
+     * 官方实时查询签名：sign = MD5(param + key + customer)，32 位大写。
+     * 参数 JSON 只包含 alnum 编码的快递公司与规范化单号，不插入用户自由文本。
+     */
+    fun signedParam(number: String, company: String): String =
+        "{\"com\":\"" + company.trim().lowercase() + "\",\"num\":\"" +
+            ExpressCore.normalize(number) + "\"}"
+
+    fun signedSign(param: String, key: String, customer: String): String {
+        val md = java.security.MessageDigest.getInstance("MD5")
+        val bytes = md.digest((param + key + customer).toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02X".format(it) }
+    }
+
+    fun hasKey(customer: String, key: String): Boolean =
+        customer.trim().isNotBlank() && key.trim().isNotBlank()
 
     /** 防缓存参数：0 到 1 之间的 6 位小数。 */
     fun tempParam(random: Double): String =

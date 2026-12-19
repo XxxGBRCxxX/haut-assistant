@@ -88,6 +88,27 @@ class SunRunProgressTest {
         assertEquals(1, p.done)
     }
 
+    @Test fun countsAliasStatusesAndBooleanValues() {
+        val aliasString = JSONObject().put("status", "1").put("validDistance", "2.2")
+        val boolean = JSONObject().put("recordStatus", true).put("distance", 2.0)
+        val negative = JSONObject().put("sunRunRecordStatus", 1).put("validDistance", "-1")
+        val arr = JSONArray().put(aliasString).put(boolean).put(negative)
+        assertEquals(2, SunRunProgress.counted(arr))
+        assertTrue(SunRunProgress.isCounted(aliasString))
+        assertTrue(SunRunProgress.isCounted(boolean))
+        assertFalse(SunRunProgress.isCounted(negative))
+    }
+
+    @Test fun countedSummaryStillTakesMaxWithRecordCount() {
+        val root = JSONObject()
+            .put("studentDoneRuleInfo", JSONObject().put("doneTargetTimes", 5))
+            .put("doneTargetTimes", 3)
+        val arr = JSONArray().put(rec(1, "2.0", "a")).put(rec(1, "2.1", "b"))
+            .put(rec(0, "2.0", "c")).put(rec(1, "0", "d"))
+        assertEquals(5, SunRunProgress.parse(root, arr).done)
+        assertEquals(2, SunRunProgress.counted(arr))
+    }
+
     @Test fun recordsOfReadsBothListShapes() {
         val list = JSONArray().put(rec(1, "2.0", "a"))
         val direct = JSONObject().put("data", list)

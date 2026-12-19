@@ -52,8 +52,14 @@ class XxtApi {
     /** 登录成功后拿到的东西。[fid] 是学校 id，签到必带。 */
     data class Profile(val uid: String, val fid: String, val name: String)
 
-    /** 一门课（学习通里叫「班级」）。查签到活动必须带 courseId + classId。 */
-    data class Course(val courseId: String, val classId: String, val name: String, val teacher: String)
+    /** 一门课（学习通里叫「班级」）。查签到活动必须带 courseId + classId；[cpi] 是课程页签名要的 personid。 */
+    data class Course(
+        val courseId: String,
+        val classId: String,
+        val name: String,
+        val teacher: String,
+        val cpi: String = ""
+    )
 
     /** 当前会话的 Cookie 串（交给 [XxtSignApi] 用，签到接口挂在另一个域上）。 */
     fun cookieHeader(): String = jar.allHeader()
@@ -115,8 +121,14 @@ class XxtApi {
             val classId = c.optString("id").orEmpty()
             val name = first?.optString("name").orEmpty().ifBlank { c.optString("name") }
             val teacher = first?.optString("teacherfactor").orEmpty()
+            val cpi = c.optString("cpi").ifBlank { ch.optString("cpi") }
             if (courseId.isNotBlank() && classId.isNotBlank()) {
-                list.add(Course(courseId = courseId, classId = classId, name = name, teacher = teacher))
+                list.add(
+                    Course(
+                        courseId = courseId, classId = classId, name = name,
+                        teacher = teacher, cpi = cpi
+                    )
+                )
             }
         }
         return NetResult.ok(list)
@@ -554,26 +566,37 @@ class XxtApi {
      *
      * **enc 每次进课都变**，所以这里不缓存 —— 缓存了下次一定失败。
      */
-    fun courseParams(courseId: String, classId: String): XxtWorkText.CourseParams? {
-        val url = "https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=" + courseId +
-            "&clazzid=" + classId + "&vc=1&ismooc2=1"
+    fun courseParams(
+        courseId: String,
+        classId: String,
+        cpiHint: String = ""
+    ): XxtWorkText.CourseParams? {
+        // 真实课程页必须带 cpi + v=2 才会渲染 workEnc/openc/enc 等隐藏域（学习通 mcp 实测）。
+        val hint = cpiHint.trim()
+        val base = "https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=" + courseId +
+            "&clazzid=" + classId
+        val url = if (hint.isNotBlank()) {
+            base + "&cpi=" + hint + "&ismooc2=1&v=2"
+        } else {
+            base + "&vc=1&ismooc2=1"
+        }
         val (html, why) = getHtml(url)
         if (html == null) {
             android.util.Log.d(TAG, "课程主页没打开：$why")
             return null
         }
         var p = XxtWorkText.parseCourseParams(html)
-        if (p.courseId.isBlank() || p.classId.isBlank()) {
-            p = p.copy(
-                courseId = p.courseId.ifBlank { courseId },
-                classId = p.classId.ifBlank { classId }
-            )
-        }
-        // 新版 mooc2 课程页会单独下发 time/stuenc/enc；主页缺字段时再补一次，不能拿空 enc 硬拼。
-        if (p.workEnc.isBlank() || p.examEnc.isBlank() || p.t.isBlank() || p.stuenc.isBlank()) {
+        p = p.copy(
+            courseId = p.courseId.ifBlank { courseId },
+            classId = p.classId.ifBlank { classId },
+            cpi = p.cpi.ifBlank { hint }
+        )
+        // 新版 mooc2 课程页会单独下发 time/enc/openc；主页缺字段时再补一次，不能拿空 enc 硬拼。
+        if (p.workEnc.isBlank() || p.examEnc.isBlank() || p.enc.isBlank() || p.t.isBlank()) {
             val fallback = "https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/stu?courseid=" + courseId +
                 "&clazzid=" + classId + "&cpi=" + p.cpi.ifBlank { "0" } +
-                "&enc=" + p.stuenc.ifBlank { p.enc } + "&t=" + p.t + "&pageHeader=1"
+                "&enc=" + p.enc.ifBlank { p.stuenc } +
+                "&t=" + p.t.ifBlank { System.currentTimeMillis().toString() } + "&pageHeader=1"
             val (html2, why2) = getHtml(fallback, referer = "https://mooc2-ans.chaoxing.com/")
             if (html2 != null) {
                 val q = XxtWorkText.parseCourseParams(html2)
@@ -585,17 +608,20 @@ class XxtApi {
                     examUrl = p.examUrl.ifBlank { q.examUrl },
                     t = p.t.ifBlank { q.t },
                     stuenc = p.stuenc.ifBlank { q.stuenc },
-                    enc = p.enc.ifBlank { q.enc }
+                    enc = p.enc.ifBlank { q.enc },
+                    openc = p.openc.ifBlank { q.openc }
                 )
             } else {
                 android.util.Log.d(TAG, "mooc2 课程页兜底没拿到：$why2")
             }
         }
         android.util.Log.d(TAG, "课程主页参数 cid=" + p.courseId + " clid=" + p.classId +
+            " cpi=" + (if (p.cpi.isBlank()) "无" else "有") +
             " workEnc=" + (if (p.workEnc.isBlank()) "无" else "有") +
             " examEnc=" + (if (p.examEnc.isBlank()) "无" else "有") +
-            " t=" + (if (p.t.isBlank()) "无" else "有") +
-            " stuenc=" + (if (p.stuenc.isBlank()) "无" else "有"))
+            " enc=" + (if (p.enc.isBlank()) "无" else "有") +
+            " openc=" + (if (p.openc.isBlank()) "无" else "有") +
+            " t=" + (if (p.t.isBlank()) "无" else "有"))
         return if (p.usable) p else null
     }
 
@@ -617,10 +643,21 @@ class XxtApi {
                 if (!why.isNullOrBlank()) reasons + why
                 continue
             }
-            opened = true
+            if (html.contains("没有此页面访问权限")) {
+                reasons + "作业页拒绝了签名（workEnc 可能已过期）"
+                continue
+            }
             val list = XxtWorkText.parseList(html)
             if (list.isNotEmpty()) return NetResult.ok(list)
-            android.util.Log.d(TAG, "作业页没解析出条目（${html.length} 字节），换下一个入口")
+            // 只有回包确实像列表页，空结果才算“这门课没有作业”；错页/空壳不当成功。
+            val looksLikeList = html.contains("作业列表") || html.contains("overHidden2") ||
+                html.contains("goTask") || html.contains("xlPaging")
+            if (looksLikeList) {
+                opened = true
+            } else {
+                reasons + "作业页结构不认识（${html.length} 字节）"
+            }
+            android.util.Log.d(TAG, "作业页没解析出条目（${html.length} 字节，像列表=$looksLikeList），换下一个入口")
         }
         if (opened) return NetResult.ok(emptyList())
         return NetResult.Failed("作业列表没拉到：" + reasons.joinToString("；").ifBlank { "页面结构没认出来" })
@@ -644,10 +681,21 @@ class XxtApi {
                 if (!why.isNullOrBlank()) reasons + why
                 continue
             }
-            opened = true
+            if (html.contains("没有此页面访问权限")) {
+                reasons + "考试页拒绝了访问（可能没权限或会话过期）"
+                continue
+            }
             val list = XxtWorkText.parseList(html)
             if (list.isNotEmpty()) return NetResult.ok(list)
-            android.util.Log.d(TAG, "考试页没解析出条目（${html.length} 字节），换下一个入口")
+            // 只有回包确实像考试列表页，空结果才算“这门课没有考试”。
+            val looksLikeList = html.contains("考试列表") || html.contains("overHidden2") ||
+                html.contains("viewExamAnswer") || html.contains("exam-list")
+            if (looksLikeList) {
+                opened = true
+            } else {
+                reasons + "考试页结构不认识（${html.length} 字节）"
+            }
+            android.util.Log.d(TAG, "考试页没解析出条目（${html.length} 字节，像列表=$looksLikeList），换下一个入口")
         }
         if (opened) return NetResult.ok(emptyList())
         return NetResult.Failed("考试列表没拉到：" + reasons.joinToString("；").ifBlank { "页面结构没认出来" })
@@ -667,43 +715,82 @@ class XxtApi {
         val p = params ?: courseParams(courseId, classId)
             ?: return NetResult.Failed("这门课的课程主页没打开（可能没权限或会话过期）")
         val cpi = p.cpi.ifBlank { "0" }
-        val chapterTree = "https://mooc1.chaoxing.com/mooc-ans/mycourse/studentstudycourselist" +
-            "?courseId=$courseId&chapterId=&clazzid=$classId&cpi=$cpi&mooc2=1&isMicroCourse=false"
-        val urls = listOf(
-            "https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=$courseId&clazzid=$classId&vc=1&ismooc2=1",
-            chapterTree,
+        val now = System.currentTimeMillis().toString()
+        // 优先取真实章节列表页（`id="cur<knowledgeid>"`）；其余为旧版/跳转页兜底。
+        val chapterUrls = listOf(
+            "https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/studentcourse" +
+                "?courseid=$courseId&clazzid=$classId&cpi=$cpi&enc=" + p.enc +
+                "&openc=" + p.openc + "&fromMiddle=1&ut=s&t=" + now,
+            "https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/studentcourse" +
+                "?courseid=$courseId&clazzid=$classId&cpi=$cpi&ut=s",
+            "https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=$courseId&clazzid=$classId" +
+                "&cpi=$cpi&ismooc2=1&v=2",
+            "https://mooc1.chaoxing.com/mooc-ans/mycourse/studentstudycourselist" +
+                "?courseId=$courseId&chapterId=&clazzid=$classId&cpi=$cpi&mooc2=1&isMicroCourse=false",
             "https://mooc1.chaoxing.com/mycourse/studentcourse?courseid=$courseId&clazzid=$classId&vc=1&cpi=$cpi"
         )
         val reasons = ArrayList<String>()
-        var ids = emptyList<String>()
-        for (url in urls) {
-            val (html, why) = getHtml(url, referer = "https://mooc1.chaoxing.com/")
+        var chapters = emptyList<XxtWorkText.Chapter>()
+        for (url in chapterUrls) {
+            val referer = if (url.contains("mooc2-ans.chaoxing.com")) {
+                "https://mooc2-ans.chaoxing.com/"
+            } else {
+                "https://mooc1.chaoxing.com/"
+            }
+            val (html, why) = getHtml(url, referer = referer)
             if (html == null) {
                 if (!why.isNullOrBlank()) reasons + why
                 continue
             }
-            ids = XxtWorkText.parseChapterIds(html)
-            if (ids.isNotEmpty()) break
+            if (html.contains("没有此页面访问权限")) {
+                reasons + "章节页拒绝了访问（enc 可能已过期）"
+                continue
+            }
+            chapters = XxtWorkText.parseChapters(html)
+            if (chapters.isEmpty()) {
+                val ids = XxtWorkText.parseChapterIds(html)
+                chapters = ids.map { XxtWorkText.Chapter(id = it) }
+            }
+            if (chapters.isNotEmpty()) break
         }
-        ids = ids.take(40)
-        if (ids.isEmpty()) {
+        chapters = chapters.take(40)
+        if (chapters.isEmpty()) {
             val why = reasons.joinToString("；").ifBlank { "课程页面里没有章节 id" }
             return NetResult.Failed("任务点章节没找到：$why")
         }
         val points = ArrayList<XxtWorkText.Point>()
         var failed = 0
-        for ((index, kid) in ids.withIndex()) {
-            val url = "https://mooc1.chaoxing.com/mooc-ans/knowledge/cards?clazzid=" + classId +
-                "&courseid=" + courseId + "&knowledgeid=" + kid + "&num=0&ut=s&cpi=" + cpi + "&mooc2=1"
-            val (body, why) = getHtml(url)
-            if (body == null) {
-                failed++
-                android.util.Log.d(TAG, "任务点章节 $kid 没拉到：$why")
-                continue
+        for ((index, chapter) in chapters.withIndex()) {
+            val label = chapter.title.ifBlank { "第 " + (index + 1) + " 章" }
+            // 参考实现按 num=0..6 逐页取；用章节页的 knowledgeJobCount 限制请求数，
+            // 绝大多数章节只有 1 个任务点，只发 1 次请求，避免整课几十次无谓往返。
+            val count = chapter.jobCount.coerceIn(1, 7)
+            var loaded = 0
+            for (num in 0 until count) {
+                val url = "https://mooc1.chaoxing.com/mooc-ans/knowledge/cards?clazzid=" + classId +
+                    "&courseid=" + courseId + "&knowledgeid=" + chapter.id + "&ut=s&cpi=" + cpi +
+                    "&v=2025-0424-1038-3&mooc2=1&num=" + num
+                val (body, why) = getHtml(url)
+                if (body == null) {
+                    android.util.Log.d(TAG, "任务点章节 ${chapter.id} 第 ${num + 1} 页没拉到：$why")
+                    continue
+                }
+                loaded++
+                if (body.contains("章节未开放")) break
+                val got = XxtWorkText.parsePointCards(body, label)
+                points.addAll(got)
+                // 后续页空说明这章已经没有更多卡片了，提前收手。
+                if (num > 0 && got.isEmpty()) break
             }
-            points.addAll(XxtWorkText.parsePointCards(body, "第 " + (index + 1) + " 章"))
+            if (loaded == 0) failed++
         }
-        return NetResult.ok(XxtWorkText.PointScan(points = points, chapters = ids.size, failedChapters = failed))
+        return NetResult.ok(
+            XxtWorkText.PointScan(
+                points = points.distinctBy { it.chapter + "|" + it.name + "|" + it.kind + "|" + it.passed },
+                chapters = chapters.size,
+                failedChapters = failed
+            )
+        )
     }
 
     /** 一门课的综合成绩（只抠一个数；抠不到回空串）。 */

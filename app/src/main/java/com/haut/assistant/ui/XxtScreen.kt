@@ -1879,6 +1879,7 @@ private fun typeLabelOf(raw: String): String = when (raw) {
     "3" -> "作业"
     "5" -> "讨论"
     "35" -> "分组"
+    "57" -> "课堂活动"
     "" -> ""
     else -> "类型 " + raw
 }

@@ -13,8 +13,8 @@ android {
         applicationId "com.haut.assistant"
         minSdk 26
         targetSdk 34
-        versionCode 608
-        versionName "9.78.45"
+        versionCode 612
+        versionName "9.78.49"
         vectorDrawables { useSupportLibrary true }
     }
 

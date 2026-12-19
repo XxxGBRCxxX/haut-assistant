@@ -134,13 +134,14 @@ class PageHostsTest {
     @Test
     fun twoRemainingPlatformPagesDeclareHostsAndCredKey() {
         val src = source("app/src/main/java/com/haut/assistant/campus/XgxtPages.kt")
-        assertEquals(2, countOf(src, "inAppHosts = PageHosts."))
-        assertEquals(2, countOf(src, "credKey = \""))
-        listOf("credKey = \"itest\"", "credKey = \"xt\"")
+        assertEquals(3, countOf(src, "inAppHosts = PageHosts."))
+        assertEquals(3, countOf(src, "credKey = \""))
+        listOf("credKey = \"itest\"", "credKey = \"xt\"", "credKey = \"unipus\"")
             .forEach { assertTrue("缺 $it", src.contains(it)) }
+        assertTrue(src.contains("inAppHosts = PageHosts.UNIPUS"))
         // 只数「赋值行」：KDoc 里也写了这个字段名，带空格的都算会把注释数进来。
         // 源文件是 CRLF，先把行尾归一化再按行数，否则 "false\n" 一条也匹配不上。
-        assertEquals(2, countOf(src.replace("\r\n", "\n"), "sendXxtCookie = false\n"))
+        assertEquals(10, countOf(src.replace("\r\n", "\n"), "sendXxtCookie = false\n"))
         assertTrue(src.contains("inAppHosts = PageHosts.XUETANGX"))
     }
 

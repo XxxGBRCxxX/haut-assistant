@@ -181,11 +181,27 @@ object FailCardLedger {
         sideButtons = listOf(SideButton("去学校官网办理", onlyOnLogin = false))
     )
 
+    /** 单门学习通课程详情：只读作业/考试/任务点，失败由本页按 NetResult 判断。 */
+    val XXT_COURSE_DETAIL = FailCard(
+        where = "ui/XxtCourseDetailScreen.kt",
+        source = "单门课程作业/考试/任务点（NetResult）",
+        actions = listOf(FailureAction.Action.RETRY, FailureAction.Action.LOGIN),
+        byFailureAction = false
+    )
+
+    /** 校园门户：公告与应用目录、信息公开页，失败来自字符串结果。 */
+    val PORTAL = FailCard(
+        where = "ui/PortalScreen.kt",
+        source = "校园门户公告/应用目录与信息公开（字符串）",
+        actions = listOf(FailureAction.Action.RETRY),
+        byFailureAction = false
+    )
+
     /** 全部登记项。 */
     val ALL: List<FailCard> = listOf(
         XXT_COURSE, JW_MENU, CALENDAR, GRAB, GRADES, INFO_DETAIL,
         SEARCH_AGG, TIKU, LIB, COURSE_EDIT, COURSE_DETAIL, COURSE_TIME,
-        XGXT_NATIVE
+        XGXT_NATIVE, XXT_COURSE_DETAIL, PORTAL
     )
 
     /** 按源码路径查登记项；没登记回 null（界面上就不该有它）。 */

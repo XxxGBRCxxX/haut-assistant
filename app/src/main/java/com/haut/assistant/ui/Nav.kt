@@ -105,6 +105,12 @@ sealed interface Route {
     /** 工大新闻 + 天气（2026-11-30）：公开来源，不需要账号。 */
     data object NewsWeather : Route
 
+    /** 校园资讯（2026-12-19）：校招宣讲会/双选会 + 全校通知聚合，公开来源。 */
+    data object CampusInfo : Route
+
+    /** U校园只读课程追踪：选择要显示在个人页信息面板的课程。 */
+    data object Unipus : Route
+
     /** 仪表盘（2026-11-30）：一键查校园网/电费/考试/天气。 */
     data object Dashboard : Route
 
@@ -355,6 +361,11 @@ sealed interface Route {
      * 索引来自站点 `hs/docs.json`（5000 多条），落盘缓存 12 小时（[com.haut.assistant.campus.StudyWeb]）。
      */
     data object SearchAgg : Route
+    data object InfoCenter : Route
+    data object Weather : Route
+    data object PortalHome : Route
+    data object InfoDisclosure : Route
+    data object XgxtProfile : Route
 
     /**
      * 「刷题宝典」（2026-12-13）：题库来自站点 `tiku/`，判分在本机做。

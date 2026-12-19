@@ -70,17 +70,19 @@ object ExpressGateway {
         if (ExpressCore.isPhone(number)) {
             return com.haut.assistant.net.NetResult.Rejected(
                 0,
-                "手机号查件需要短信验证：点下面去快递 100 官方页完成验证；本页的免 key 查询按快递单号查。"
+                "手机号查件需要短信验证；请改用短信扫描查看取件信息，或用快递单号查询。"
             )
         }
         if (!ExpressCore.validNumber(number)) {
             return com.haut.assistant.net.NetResult.Rejected(0, "快递单号一般是 8 到 24 位字母或数字，手机号是 11 位")
         }
-        val com = companyCode.trim()
-        val res = if (com.isNotEmpty() && com != "auto") {
-            ExpressApi.query(number, com)
+        val company = companyCode.trim()
+        val customer = com.haut.assistant.data.prefs.Prefs.express100Customer(ctx)
+        val key = com.haut.assistant.data.prefs.Prefs.express100Key(ctx)
+        val res = if (company.isNotEmpty() && company != "auto") {
+            ExpressApi.query(number, company, customer, key)
         } else {
-            ExpressApi.auto(number)
+            ExpressApi.auto(number, customer, key)
         }
         if (res !is com.haut.assistant.net.NetResult.Ok) return res
         val s = res.data

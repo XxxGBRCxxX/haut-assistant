@@ -227,28 +227,10 @@ class MainActivity : ComponentActivity() {
                         pendingTestMd = null
                     }
                     val splash = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
-                    androidx.compose.runtime.LaunchedEffect(Unit) {
-                        kotlinx.coroutines.delay(650)
-                        splash.value = false
-                    }
                     Box(Modifier.fillMaxSize()) {
                         Shell(vm, onThemeChanged = { reloadTheme() })
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = splash.value,
-                            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
-                            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(380))
-                        ) {
-                            Box(
-                                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = androidx.compose.ui.Alignment.Center
-                            ) {
-                                androidx.compose.material3.Text(
-                                    text = "HAUT",
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-                                )
-                            }
+                        if (splash.value) {
+                            com.haut.assistant.ui.HautSplashOverlay(onFinished = { splash.value = false })
                         }
                     }
                 }

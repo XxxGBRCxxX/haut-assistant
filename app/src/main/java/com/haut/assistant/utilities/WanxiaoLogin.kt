@@ -41,6 +41,14 @@ object WanxiaoLogin {
 
     private data class Secret(val session: String, val key: String, val pair: KeyPair)
 
+    /** 登录会话；除 token 外的字段可能为空，空时调用方不能猜。 */
+    data class Session(
+        val token: String,
+        val outid: String = "",
+        val openid: String = "",
+        val userId: String = ""
+    )
+
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     private val http: OkHttpClient by lazy {
@@ -163,7 +171,33 @@ object WanxiaoLogin {
         return if (token.isBlank()) null else token.take(36)
     }
 
-    fun login(phoneIn: String, password: String): NetResult<String> {
+    private fun firstString(o: JSONObject, vararg keys: String): String {
+        for (k in keys) {
+            val v = o.optString(k, "").trim()
+            if (v.isNotBlank()) return v
+        }
+        return ""
+    }
+
+    /** 解开登录回包的 data（3DES），取出 token 与 H5 下单需要的 outid/openid。 */
+    private fun sessionFrom(res: JSONObject, s: Secret): Session? {
+        val data = res.optString("data", "")
+        if (data.isBlank()) return null
+        val plain = runCatching { decrypt3Des(data, s.key) }.getOrNull() ?: return null
+        val root = runCatching { JSONObject(plain) }.getOrNull() ?: return null
+        val user = root.optJSONObject("user") ?: root.optJSONObject("userInfo") ?: root
+        val token = firstString(user, "token").ifBlank { firstString(root, "token", "session", "sessionId") }
+        if (token.isBlank()) return null
+        return Session(
+            token = token.take(36),
+            outid = firstString(user, "outid", "outId", "out_id", "outUserId", "outUserID"),
+            openid = firstString(user, "openid", "openId", "open_id", "openIdStr"),
+            userId = firstString(user, "userId", "userid", "id", "usercode", "userCode")
+        )
+    }
+
+    /** 密码登录并保留完整会话（H5 加密下单需要 outid/openid）。 */
+    fun loginSession(phoneIn: String, password: String): NetResult<Session> {
         val phone = phoneIn.trim()
         if (phone.isBlank() || password.isBlank()) {
             return NetResult.Rejected(0, "先填完美校园手机号和密码")
@@ -188,9 +222,16 @@ object WanxiaoLogin {
             .put("yunyingshang", "07")
         val r = encryptedPost(LOGIN_URL, s, args)
         val res = r.valueOrNull() ?: return r.castFailure()
+        sessionFrom(res, s)?.let { return NetResult.ok(it) }
         val token = tokenFrom(res, s) ?: res.optString("session", "").ifBlank { s.session }
-        return NetResult.ok(token)
+        return NetResult.ok(Session(token))
     }
+
+    fun login(phoneIn: String, password: String): NetResult<String> =
+        when (val r = loginSession(phoneIn, password)) {
+            is NetResult.Ok -> NetResult.ok(r.data.token)
+            else -> r.castFailure()
+        }
 
     /** 新设备验证：向绑定手机号发送短信验证码。 */
     fun sendCode(phoneIn: String): NetResult<String> {

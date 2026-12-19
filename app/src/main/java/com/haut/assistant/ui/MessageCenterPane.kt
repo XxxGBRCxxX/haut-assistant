@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -71,10 +71,12 @@ fun MessageCenterPane(
     // 记住版本号：MessageStore 里新来一条就会 +1，这里据此重读
     val ver by MessageStore.versionState
     var filter by remember { mutableStateOf<MessageFeed.Kind?>(null) }
+    var q by remember { mutableStateOf("") }
+    var newestFirst by remember { mutableStateOf(true) }
     var rulesOpen by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<Long?>(null) }
     val all = remember(ver) { MessageStore.list(ctx) }
-    val rows = remember(all, filter) { MessageFeed.filter(all, filter) }
+    val rows = remember(all, filter, q, newestFirst) { MessageFeed.search(all, filter, q, newestFirst) }
     val unreadAll = remember(all) { MessageFeed.unread(all) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -108,6 +110,30 @@ fun MessageCenterPane(
                 TextButton(onClick = onClose) { Text("关闭") }
             }
 
+            // 搜索 + 时间排序
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedTextField(
+                    value = q,
+                    onValueChange = { q = it.take(40) },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { Text("搜标题、正文或类型") },
+                    textStyle = MaterialTheme.typography.bodySmall
+                )
+                TextButton(onClick = { newestFirst = !newestFirst }) {
+                    Text(if (newestFirst) "最新在前" else "最早在前")
+                }
+            }
+            Text(
+                "共 ${all.size} 条 · 命中 ${rows.size} 条 · 未读 ${unreadAll}",
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             // 筛选
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
@@ -150,7 +176,17 @@ fun MessageCenterPane(
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize()) {
-                    items(rows, key = { it.id }) { m ->
+                    itemsIndexed(rows, key = { _, it -> it.id }) { index, m ->
+                        val prevDay = rows.getOrNull(index - 1)?.let { MessageFeed.dayKey(it.at) }
+                        val day = MessageFeed.dayKey(m.at)
+                        if (index == 0 || prevDay != day) {
+                            Text(
+                                day,
+                                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 10.dp, bottom = 2.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         val expanded = open == m.id
                         Row(
                             Modifier.fillMaxWidth()

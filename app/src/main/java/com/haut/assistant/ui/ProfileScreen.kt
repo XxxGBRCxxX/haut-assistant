@@ -121,6 +121,7 @@ import com.haut.assistant.campusnet.CampusNetApi
 import com.haut.assistant.campusnet.CampusNetText
 import com.haut.assistant.net.api.WanxiaoApi
 import com.haut.assistant.platform.ItestApi
+import com.haut.assistant.platform.UnipusApi
 import java.io.File
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -241,8 +242,45 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
     }
     val courses: List<Course>? by coursesFlow.collectAsState(initial = null)
     LaunchedEffect(accountId, courses, vm.ui.week) {
-        infoCells = withContext(Dispatchers.IO) {
-            loadProfileInfo(msgCtx, courses, vm.ui.week)
+        infoCells = profileInfoPlaceholders()
+        launch {
+            val c = withContext(Dispatchers.IO) { waterCell(msgCtx) }
+            infoCells = infoCells.orEmpty() + (InfoKind.WATER to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { weatherCell() }
+            infoCells = infoCells.orEmpty() + (InfoKind.WEATHER to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { netCell() }
+            infoCells = infoCells.orEmpty() + (InfoKind.NET to c)
+        }
+        launch {
+            infoCells = infoCells.orEmpty() + (InfoKind.TODAY to todayCell(vm.ui.week))
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { nextClassCell(msgCtx, courses, vm.ui.week) }
+            infoCells = infoCells.orEmpty() + (InfoKind.NEXT to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { messageCell(msgCtx, MessageFeed.Kind.XXT, "学习通收件箱") }
+            infoCells = infoCells.orEmpty() + (InfoKind.XXT to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { itestCell(msgCtx) }
+            infoCells = infoCells.orEmpty() + (InfoKind.ITEST to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { messageCell(msgCtx, MessageFeed.Kind.EXPRESS, "最新快递") }
+            infoCells = infoCells.orEmpty() + (InfoKind.EXPRESS to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { messageCell(msgCtx, MessageFeed.Kind.TAKEOUT, "最新外卖") }
+            infoCells = infoCells.orEmpty() + (InfoKind.TAKEOUT to c)
+        }
+        launch {
+            val c = withContext(Dispatchers.IO) { unipusCell(msgCtx) }
+            infoCells = infoCells.orEmpty() + (InfoKind.UNIPUS to c)
         }
     }
 
@@ -425,6 +463,7 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
                         InfoKind.EXPRESS -> nav.push(Route.Express)
                         InfoKind.TAKEOUT -> nav.push(Route.Takeout)
                         InfoKind.ITEST -> nav.push(Route.Itest)
+                        InfoKind.UNIPUS -> nav.push(Route.Unipus)
                         else -> Unit
                     }
                 }
@@ -449,6 +488,8 @@ fun ProfileScreen(vm: RootViewModel, onThemeChanged: () -> Unit) {
                     ProfileInfoTile(cells[InfoKind.EXPRESS], Modifier.weight(1f), onClick = { openInfo(InfoKind.EXPRESS) })
                     ProfileInfoTile(cells[InfoKind.TAKEOUT], Modifier.weight(1f), onClick = { openInfo(InfoKind.TAKEOUT) })
                 }
+                Spacer(Modifier.height(10.dp))
+                ProfileInfoTile(cells[InfoKind.UNIPUS], Modifier.fillMaxWidth(), onClick = { openInfo(InfoKind.UNIPUS) })
             }
 
             // 「全部功能」那张卡在 2026-12-10 撤掉了：底栏已经有「校园」这一格，
@@ -1418,39 +1459,64 @@ private fun ExamCountdownCard(accountId: Long, onOpen: () -> Unit) {
 }
 
 
-private enum class InfoKind { WATER, WEATHER, NET, TODAY, NEXT, XXT, ITEST, EXPRESS, TAKEOUT }
+private enum class InfoKind { WATER, WEATHER, NET, TODAY, NEXT, XXT, ITEST, EXPRESS, TAKEOUT, UNIPUS }
 
 private data class InfoCell(val title: String, val main: String, val note: String)
 
-private suspend fun loadProfileInfo(
-    ctx: Context,
-    courses: List<Course>?,
-    week: Int
-): Map<InfoKind, InfoCell> = kotlinx.coroutines.coroutineScope {
-    val water = async { waterCell(ctx) }
-    val weather = async { weatherCell() }
-    val net = async { netCell() }
-    val itest = async { itestCell(ctx) }
-    val next = async { nextClassCell(ctx, courses, week) }
-    val msgs = runCatching { MessageStore.list(ctx) }.getOrDefault(emptyList())
-    fun msgCell(kind: MessageFeed.Kind, title: String): InfoCell {
-        val list = msgs.filter { it.kind == kind }
-        val latest = list.firstOrNull()
-        if (latest == null) return InfoCell(title, "暂无消息", "点开查看全部")
-        val unread = list.count { !it.read }
-        return InfoCell(title, latest.headline.ifBlank { "有新的消息" }, if (unread > 0) "未读 $unread 条" else "最近更新")
+private fun profileInfoPlaceholders(): Map<InfoKind, InfoCell> {
+    val titles = mapOf(
+        InfoKind.WATER to "宿舍水电",
+        InfoKind.WEATHER to "今日天气",
+        InfoKind.NET to "校园网流量",
+        InfoKind.TODAY to "今日日期",
+        InfoKind.NEXT to "下一节课",
+        InfoKind.XXT to "学习通收件箱",
+        InfoKind.ITEST to "最新 iTEST 考试",
+        InfoKind.EXPRESS to "最新快递",
+        InfoKind.TAKEOUT to "最新外卖",
+        InfoKind.UNIPUS to "U校园课程"
+    )
+    return titles.mapValues { (_, t) -> InfoCell(t, "读取中…", "正在读取") }
+}
+
+private fun messageCell(ctx: Context, kind: MessageFeed.Kind, title: String): InfoCell {
+    val list = runCatching { MessageStore.list(ctx) }.getOrDefault(emptyList()).filter { it.kind == kind }
+    val latest = list.firstOrNull()
+    if (latest == null) return InfoCell(title, "暂无消息", "点开查看全部")
+    val unread = list.count { !it.read }
+    return InfoCell(title, latest.headline.ifBlank { "有新的消息" }, if (unread > 0) "未读 $unread 条" else "最近更新")
+}
+
+private fun unipusCell(ctx: Context): InfoCell {
+    val api = UnipusApi(ctx)
+    if (api.savedCookie().isBlank()) return InfoCell("U校园课程", "未登录", "点开去网页登录")
+    val rid = api.savedResourceId()
+    if (rid.isBlank()) return InfoCell("U校园课程", "未设置课程来源", "点开保存课程 ID")
+    val tracked = Prefs.unipusTracked(ctx)
+    val r = runCatching { api.courses(rid) }.getOrElse {
+        NetResult.Failed(it.message ?: "网络不可用", it)
     }
-    val map = LinkedHashMap<InfoKind, InfoCell>()
-    map[InfoKind.WATER] = water.await()
-    map[InfoKind.WEATHER] = weather.await()
-    map[InfoKind.NET] = net.await()
-    map[InfoKind.TODAY] = todayCell(week)
-    map[InfoKind.NEXT] = next.await()
-    map[InfoKind.XXT] = msgCell(MessageFeed.Kind.XXT, "学习通收件箱")
-    map[InfoKind.ITEST] = itest.await()
-    map[InfoKind.EXPRESS] = msgCell(MessageFeed.Kind.EXPRESS, "最新快递")
-    map[InfoKind.TAKEOUT] = msgCell(MessageFeed.Kind.TAKEOUT, "最新外卖")
-    map
+    return when (r) {
+        is NetResult.Ok -> {
+            val picked = r.data.filter {
+                val k = if (it.courseId > 0) "id:${it.courseId}" else "inst:${it.instance}"
+                tracked.contains(k)
+            }
+            if (picked.isEmpty()) InfoCell("U校园课程", "还没有追踪课程", "点开选择课程")
+            else {
+                val first = picked.first()
+                val state = first.line.substringAfter(" · ", "").ifBlank { "只读课程" }
+                InfoCell(
+                    "U校园课程",
+                    first.name,
+                    if (picked.size > 1) "已追踪 ${picked.size} 门 · $state" else state
+                )
+            }
+        }
+        is NetResult.NeedLogin -> InfoCell("U校园课程", "需要登录", r.hint.ifBlank { "点开重新登录" })
+        is NetResult.Rejected -> InfoCell("U校园课程", "暂时读不到", r.message.ifBlank { "点开管理" })
+        is NetResult.Failed -> InfoCell("U校园课程", "暂时读不到", r.message.ifBlank { "点开管理" })
+    }
 }
 
 private fun waterCell(ctx: Context): InfoCell {

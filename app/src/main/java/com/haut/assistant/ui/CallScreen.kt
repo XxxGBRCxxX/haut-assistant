@@ -60,6 +60,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.haut.assistant.ai.AiChat
+import com.haut.assistant.ai.AiLogin
+import com.haut.assistant.data.crypto.CredentialVault
+import com.haut.assistant.data.prefs.SecureStore
 import com.haut.assistant.ai.AiText
 import com.haut.assistant.ai.Voice
 import com.haut.assistant.data.prefs.Prefs
@@ -276,90 +279,167 @@ fun CallScreen(vm: RootViewModel) {
 
     val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
+    // ── AI 登录票：优先复用保存的票，缺失时用学号密码或教务 Cookie 换票 ──
+    fun callStudent(): String =
+        runCatching { vm.ui.studentNo }.getOrDefault("").ifBlank { Prefs.studentNo(ctx) }
+
+    fun callPassword(no: String): String {
+        if (no.isBlank()) return ""
+        return SecureStore.passwordOf(ctx, no + ".ai")
+            .ifBlank { SecureStore.passwordOf(ctx, no) }
+            .ifBlank {
+                val id = runCatching { vm.ui.accountId }.getOrDefault(0L)
+                if (id <= 0) "" else runCatching {
+                    CredentialVault.load(ctx, RootViewModel.credentialKey(id)).orEmpty()
+                }.getOrDefault("")
+            }
+    }
+
+    suspend fun ensureCallTicket(force: Boolean = false): CallTicket {
+        var token = Prefs.aiWebToken(ctx)
+        var console = Prefs.aiConsoleToken(ctx)
+        var appCode = Prefs.aiAppCode(ctx)
+        if (!force && token.isNotBlank()) return CallTicket(token, console, "", appCode)
+        val no = callStudent()
+        val pwd = callPassword(no)
+        if (no.isBlank() || pwd.isBlank()) {
+            return CallTicket(
+                token, console, "", appCode,
+                "还没登录工大 AI：先在「统一登录」保存学号密码，或去网页登录一次"
+            )
+        }
+        var r = withContext(Dispatchers.IO) { AiLogin.login(no, pwd) }
+        if (!r.ok) {
+            val cookies = runCatching {
+                vm.sessions.session(vm.ui.accountId)?.cookieJar?.allCookieHeader().orEmpty()
+            }.getOrDefault("")
+            if (cookies.isNotBlank()) {
+                val byCookie = withContext(Dispatchers.IO) { AiLogin.loginByCookies(cookies) }
+                if (byCookie.ok) r = byCookie
+            }
+        }
+        if (!r.ok) {
+            return CallTicket("", console, "", appCode, "工大 AI 登录没通过：" + r.why)
+        }
+        if (r.token.isNotBlank()) Prefs.setAiWebToken(ctx, r.token)
+        if (r.consoleToken.isNotBlank()) Prefs.setAiConsoleToken(ctx, r.consoleToken)
+        if (r.appCode.isNotBlank()) Prefs.setAiAppCode(ctx, r.appCode)
+        return CallTicket(
+            r.token, r.consoleToken.ifBlank { console }, r.cookieHeader,
+            r.appCode.ifBlank { appCode }
+        )
+    }
+
     fun ask(text: String) {
+        val q0 = text.trim()
+        if (q0.isEmpty() || thinking) return
         thinking = true
         partial = ""
-        heard = text
+        heard = q0
         said = ""
+        note = ""
+        runCatching { voice.stop() }
+        listening = false
         scope.launch {
-            val token = Prefs.aiWebToken(ctx)
-            val console = Prefs.aiConsoleToken(ctx)
-            val appCode = Prefs.aiAppCode(ctx)
-            // 先拍/先截（视频 → 相册那张；屏幕共享 → 当前这一屏）
-            val shot: File? = if (videoOn) {
-                withContext(Dispatchers.Main) {
-                    var f: File? = null
-                    val done = kotlinx.coroutines.CompletableDeferred<Unit>()
-                    takeShot { r -> f = r; done.complete(Unit) }
-                    done.await()
-                    f
+            try {
+                var ticket = ensureCallTicket()
+                if (!ticket.ok) ticket = ensureCallTicket(force = true)
+                if (!ticket.ok) {
+                    note = ticket.why.ifBlank { "发不出去：还没有工大 AI 登录票" }
+                    return@launch
                 }
-            } else null
-            val ids = ArrayList<String>()
-            val tags = ArrayList<String>()
-            if (shot != null) {
-                val id = withContext(Dispatchers.IO) { AiChat.upload(token, "", shot!!.name, shot!!.readBytes(), console) }
-                if (id.isNotBlank()) { ids.add(id); tags.add("照片") } else tags.add("照片(上传失败)")
-            }
-            if (screenOn) {
-                val r = withContext(Dispatchers.IO) {
-                    com.haut.assistant.service.AgentA11yService.get()?.captureScreen(ctx).orEmpty()
-                }
-                val path = r.substringAfter("已截屏：", "")
-                if (path.isNotBlank() && File(path).isFile) {
-                    val f = File(path)
-                    val id = withContext(Dispatchers.IO) { AiChat.upload(token, "", f.name, f.readBytes(), console) }
-                    if (id.isNotBlank()) { ids.add(id); tags.add("屏幕") } else tags.add("屏幕(上传失败)")
-                } else tags.add("屏幕(截不到)")
-            }
-            val q = text + (if (tags.isEmpty()) "" else "\n（附件：" + tags.joinToString("、") + "）")
-            val r = withContext(Dispatchers.IO) {
-                AiChat.send(
-                    token, "", AiText.chatBody(q, conversation, mapOf("online" to "否"), ids),
-                    conversation, ids, console, "否", appCode,
-                    onThought = { _, _ -> },
-                    onDelta = { d ->
-                        // AI 的文字也逐字上屏（原来这里是空 lambda，所以通话里只有语音、没有字）
-                        mainHandler.post { said = said + d }
+                // 先拍/先截（视频 → 相册那张；屏幕共享 → 当前这一屏）
+                val shot: File? = if (videoOn) {
+                    withContext(Dispatchers.Main) {
+                        var f: File? = null
+                        val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+                        takeShot { r -> f = r; done.complete(Unit) }
+                        done.await()
+                        f
                     }
-                )
-            }
-            thinking = false
-            if (r.conversationId.isNotBlank() && r.conversationId != conversation) {
-                conversation = r.conversationId
-                Prefs.setAiCurrentConversation(ctx, conversation)
-            }
-            if (!r.ok) {
-                // 「没回任何内容」这句太含糊（用户 m10312 的截图）：分两种说清楚。
-                // 没票的时候重试一万次也是同一个结果，直接指路去设置。
-                note = if (token.isBlank() && console.isBlank()) {
-                    "还没配工大 AI 的登录票：去「设置 → 工大 AI」填一次，回来再按话筒"
-                } else {
-                    "这一轮没问成：" + r.why.take(60)
+                } else null
+                val ids = ArrayList<String>()
+                val tags = ArrayList<String>()
+                if (shot != null) {
+                    val id = withContext(Dispatchers.IO) {
+                        AiChat.upload(ticket.token, ticket.cookie, shot.name, shot.readBytes(), ticket.console)
+                    }
+                    if (id.isNotBlank()) { ids.add(id); tags.add("照片") } else tags.add("照片(上传失败)")
                 }
-                startRef?.invoke()
-                return@launch
-            }
-            said = r.answer
-            turns += 1
-            // 落进「轮次」里；超过 30 轮就把最早的丢掉
-            if (exchanges.size >= 30) exchanges.removeAt(0)
-            exchanges.add(text to r.answer)
-            // 朗读只用系统 TTS（2026-12-03 用户要求：仅使用系统 tts，不使用 api）。
-            // 以前先要 `/api/text-to-audio` 的音频，失败才退回系统朗读 —— 那一跳既慢又要票。
-            speaking = Voice.speak(ctx, r.answer)
-            if (!speaking) {
-                val why = com.haut.assistant.ai.Voice.lastError.ifBlank { "系统朗读引擎没就绪" }
-                note = "念不出来：$why"
-            }
-            scope.launch {
-                kotlinx.coroutines.delay(300)
-                while (speaking) {
-                    kotlinx.coroutines.delay(300)
-                    if (!Voice.isSpeaking()) break
+                if (screenOn) {
+                    val r = withContext(Dispatchers.IO) {
+                        com.haut.assistant.service.AgentA11yService.get()?.captureScreen(ctx).orEmpty()
+                    }
+                    val path = r.substringAfter("已截屏：", "")
+                    if (path.isNotBlank() && File(path).isFile) {
+                        val f = File(path)
+                        val id = withContext(Dispatchers.IO) {
+                            AiChat.upload(ticket.token, ticket.cookie, f.name, f.readBytes(), ticket.console)
+                        }
+                        if (id.isNotBlank()) { ids.add(id); tags.add("屏幕") } else tags.add("屏幕(上传失败)")
+                    } else tags.add("屏幕(截不到)")
                 }
-                speaking = false
-                startRef?.invoke()
+                val question = q0 + (if (tags.isEmpty()) "" else "\n（附件：" + tags.joinToString("、") + "）")
+                var result = withContext(Dispatchers.IO) {
+                    AiChat.send(
+                        ticket.token, ticket.cookie,
+                        AiText.chatBody(question, conversation, mapOf("online" to "否"), ids),
+                        conversation, ids, ticket.console, "否", ticket.appCode,
+                        onThought = { _, _ -> },
+                        onDelta = { d -> mainHandler.post { said = said + d } }
+                    )
+                }
+                if (!result.ok && result.needLogin) {
+                    ticket = ensureCallTicket(force = true)
+                    if (ticket.ok) result = withContext(Dispatchers.IO) {
+                        AiChat.send(
+                            ticket.token, ticket.cookie,
+                            AiText.chatBody(question, conversation, mapOf("online" to "否"), ids),
+                            conversation, ids, ticket.console, "否", ticket.appCode,
+                            onThought = { _, _ -> },
+                            onDelta = { d -> mainHandler.post { said = said + d } }
+                        )
+                    }
+                }
+                if (result.conversationId.isNotBlank() && result.conversationId != conversation) {
+                    conversation = result.conversationId
+                    Prefs.setAiCurrentConversation(ctx, conversation)
+                }
+                if (!result.ok) {
+                    note = if (result.needLogin) {
+                        "工大 AI 登录没通过：" + result.why.take(60)
+                    } else {
+                        "这一轮没问成：" + result.why.take(60)
+                    }
+                    return@launch
+                }
+                said = result.answer
+                turns += 1
+                // 落进「轮次」里；超过 30 轮就把最早的丢掉
+                if (exchanges.size >= 30) exchanges.removeAt(0)
+                exchanges.add(q0 to result.answer)
+                // 朗读只用系统 TTS（2026-12-03 用户要求：仅使用系统 tts，不使用 api）。
+                speaking = Voice.speak(ctx, result.answer)
+                if (!speaking) {
+                    val why = com.haut.assistant.ai.Voice.lastError.ifBlank { "系统朗读引擎没就绪" }
+                    note = "念不出来：$why"
+                }
+                if (speaking) {
+                    scope.launch {
+                        kotlinx.coroutines.delay(300)
+                        while (speaking) {
+                            kotlinx.coroutines.delay(300)
+                            if (!Voice.isSpeaking()) break
+                        }
+                        speaking = false
+                        if (!muted && !thinking) startRef?.invoke()
+                    }
+                }
+            } catch (t: Throwable) {
+                note = "这一轮出错：" + (t.message ?: t.javaClass.simpleName)
+            } finally {
+                thinking = false
+                if (!speaking && !muted) startRef?.invoke()
             }
         }
     }
@@ -544,7 +624,8 @@ fun CallScreen(vm: RootViewModel) {
                 )
                 Spacer(Modifier.height(16.dp))
                 Box(
-                    Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White)
+                    Modifier.clip(RoundedCornerShape(24.dp)).clickable { screenOn = false }
+                        .background(Color.White)
                         .padding(horizontal = 28.dp, vertical = 10.dp)
                 ) { Text("退出屏幕共享", color = Color.Black) }
             }
@@ -679,6 +760,16 @@ fun CallScreen(vm: RootViewModel) {
             ) { endCall() }
         }
     }
+}
+
+private data class CallTicket(
+    val token: String,
+    val console: String,
+    val cookie: String,
+    val appCode: String,
+    val why: String = ""
+) {
+    val ok: Boolean get() = why.isBlank() && (token.isNotBlank() || cookie.isNotBlank())
 }
 
 /**

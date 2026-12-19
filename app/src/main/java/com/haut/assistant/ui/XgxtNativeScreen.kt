@@ -18,6 +18,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +41,7 @@ import com.haut.assistant.campus.XgxtCas
 import com.haut.assistant.campus.XgxtHoliday
 import com.haut.assistant.campus.XgxtHonor
 import com.haut.assistant.campus.XgxtLeave
+import com.haut.assistant.campus.XgxtLeaveFlow
 import com.haut.assistant.campus.XgxtPages
 import com.haut.assistant.campus.XgxtWjcf
 import com.haut.assistant.ui.common.GdError
@@ -405,20 +407,106 @@ private fun RecordCard(title: String, fields: List<Pair<String, String>>, badgeL
 
 // ------------------------------------------------------------------ 请假
 
+/** 请假流程演练：只做本机试算，不向学校提交。 */
+@Composable
+private fun LeaveFlowCard() {
+    var start by remember { mutableStateOf("") }
+    var end by remember { mutableStateOf("") }
+    var calc by remember { mutableStateOf<XgxtLeaveFlow.Calculation?>(null) }
+    GdInfoCard {
+        Text(
+            "请假流程演练（只在本机算，不提交）",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = start,
+            onValueChange = { start = it },
+            label = { Text("开始时间") },
+            placeholder = { Text("2026-11-13 17:00") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = end,
+            onValueChange = { end = it },
+            label = { Text("结束时间") },
+            placeholder = { Text("2026-11-15 19:00") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { calc = XgxtLeaveFlow.calculate(start, end) }) { Text("试算天数与流程") }
+            Spacer(Modifier.width(8.dp))
+            TextButton(onClick = { start = ""; end = ""; calc = null }) { Text("清空") }
+        }
+        val result = calc
+        if (result != null) {
+            Text(
+                result.note,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (result.valid) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.error
+            )
+            if (result.valid) {
+                Spacer(Modifier.height(4.dp))
+                Text("精简流程：", style = MaterialTheme.typography.labelMedium)
+                XgxtLeaveFlow.steps(false).forEach { step ->
+                    Text(step, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(
+                    "销假：在下方已通过的记录里点“在本机模拟销假”，只演示流程，不改学校数据。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun LeaveBody(page: XgxtPages.Page, r: XgxtLeave.Result, onRetry: () -> Unit, onOfficial: () -> Unit) {
+    var simulatedKeys by remember(r) { mutableStateOf(setOf<String>()) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item { PageToolbar(page, onRetry, onOfficial) }
+        item { LeaveFlowCard() }
         when (r) {
             is XgxtLeave.Result.Ok -> {
                 item { SourceNote("学校系统接口 · 共 " + maxOf(r.total, r.rows.size) + " 条请假记录") }
                 items(r.rows.size) { i ->
                     val row = r.rows[i]
-                    RecordCard(row.title, row.fields, badgeLabel = "审批状态")
+                    val key = row.title + "|" + row.fields.joinToString("|") { it.first + "=" + it.second }
+                    val check = XgxtLeaveFlow.cancelCheck(row)
+                    val done = key in simulatedKeys
+                    val fields = if (done) XgxtLeaveFlow.simulateCancel(row, check).simulatedFields else row.fields
+                    Column {
+                        RecordCard(row.title, fields, badgeLabel = if (done) "流程" else "审批状态")
+                        if (!done) {
+                            Text(
+                                "流程演练：" + check.why,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (check.allowed) {
+                                TextButton(onClick = { simulatedKeys = simulatedKeys + key }) {
+                                    Text("在本机模拟销假（不提交）")
+                                }
+                            }
+                        } else {
+                            Text(
+                                "已在本机模拟销假，学校里的记录没有变化。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
 
@@ -459,13 +547,35 @@ private fun DisciplineBody(page: XgxtPages.Page, r: XgxtWjcf.Result, onRetry: ()
 // ------------------------------------------------------------------ 节假日离校
 
 @Composable
+private fun HolidayFlowCard() {
+    GdInfoCard {
+        Text(
+            "节假日离校流程演练（只在本机算，不提交）",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(4.dp))
+        XgxtLeaveFlow.steps(true).forEach { step ->
+            Text(step, style = MaterialTheme.typography.bodySmall)
+        }
+        Text(
+            "已去掉重复填写与纸质环节；下方向已通过记录可点“在本机模拟销假”，不会改动学校数据。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun HolidayBody(page: XgxtPages.Page, r: XgxtHoliday.Result, onRetry: () -> Unit, onOfficial: () -> Unit) {
+    var simulatedKeys by remember(r) { mutableStateOf(setOf<String>()) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item { PageToolbar(page, onRetry, onOfficial) }
+        item { HolidayFlowCard() }
         when (r) {
             is XgxtHoliday.Result.Ok -> {
                 item {
@@ -489,7 +599,32 @@ private fun HolidayBody(page: XgxtPages.Page, r: XgxtHoliday.Result, onRetry: ()
                 } else {
                     item { SourceNote("登记历史 · 共 " + r.total + " 条，显示 " + r.rows.size + " 条") }
                     items(r.rows.size) { i ->
-                        RecordCard(r.rows[i].title, r.rows[i].fields, badgeLabel = "审核状态")
+                        val row = r.rows[i]
+                        val key = row.title + "|" + row.fields.joinToString("|") { it.first + "=" + it.second }
+                        val check = XgxtLeaveFlow.holidayCancelCheck(row)
+                        val done = key in simulatedKeys
+                        val fields = if (done) XgxtLeaveFlow.simulateHolidayCancel(row, check).simulatedFields else row.fields
+                        Column {
+                            RecordCard(row.title, fields, badgeLabel = if (done) "流程" else "审核状态")
+                            if (!done) {
+                                Text(
+                                    "流程演练：" + check.why,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (check.allowed) {
+                                    TextButton(onClick = { simulatedKeys = simulatedKeys + key }) {
+                                        Text("在本机模拟销假（不提交）")
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    "已在本机模拟销假，学校里的登记没有变化。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }

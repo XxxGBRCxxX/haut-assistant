@@ -2072,6 +2072,30 @@ fun AiChatScreen(vm: RootViewModel) {
         // 上游只吃文字，所以本机把「时长/尺寸/响度走势/抽帧」算出来，附在问题后面一起发。
         // 不阻塞界面：拷贝与解码都在 IO 线程，探完才真正开始这一轮。
         scope.launch {
+            val home = runConv.ifBlank { conversation }
+            // 没票时先自动用本机保存的学号密码换一张，避免“发送按钮被禁用/点了没反应”。
+            // 如果页面的自动登录正在后台跑，等它结束，避免并发打两次 CAS。
+            if (token.isBlank() && cookie.isBlank()) {
+                var waited = 0
+                while (sideBusy && waited < 80) {
+                    kotlinx.coroutines.delay(100)
+                    waited++
+                }
+                if (token.isBlank() && cookie.isBlank()) {
+                    val ok = runCatching { loginNow() }.getOrElse { t ->
+                        loginNote = "自动登录出错：" + (t.message ?: t.javaClass.simpleName)
+                        false
+                    }
+                    if (!ok && token.isBlank() && cookie.isBlank()) {
+                        val why = loginNote.ifBlank { "还没登录工大 AI，也没有可用的旧票" }
+                        val msg = "发不出去：$why"
+                        if (home == conversation) messages.add(AiBubble("AI", msg))
+                        saveMsgTo(home, "AI", msg)
+                        setBusyFor(home, false)
+                        return@launch
+                    }
+                }
+            }
             var enriched = q
             val notes = ArrayList<String>()
             for (a in outgoing) {
@@ -2097,7 +2121,7 @@ fun AiChatScreen(vm: RootViewModel) {
                 enriched = q + "\n\n[本机对附件的检测（不是内容理解，别把它当成看懂了）]\n" +
                     notes.joinToString("\n") + "\n" + com.haut.assistant.ai.MediaDig.HONEST_LIMIT
             }
-            runAgent(enriched, allowTools, "", 0, conversation)
+            runAgent(enriched, allowTools, "", 0, home)
         }
     }
 
@@ -2112,9 +2136,8 @@ fun AiChatScreen(vm: RootViewModel) {
     androidx.compose.runtime.LaunchedEffect(pageVisible, vm.pendingAsk) {
         if (!pageVisible) return@LaunchedEffect
         val q = vm.pendingAsk ?: return@LaunchedEffect
-        val local = com.haut.assistant.ai.Skills.match(q) != null
-        if (token.isBlank() && cookie.isBlank() && !local) return@LaunchedEffect
         vm.pendingAsk = null
+        // 不再要求先有票：send() 会先自动登录，没存密码时会把原因写进对话。
         send(q, modeOf(mode) == AgentSpec.Mode.PRO)
     }
 
@@ -3953,9 +3976,8 @@ fun AiChatScreen(vm: RootViewModel) {
                     //  · 有字 → 发送；AI 正在干活时就是「打断并发送」——
                     //    当前这轮立刻收尾，这句排到队首，收尾时自动接着发。
                     // 原来「暂停 / 停止 / ☰ / 发送」四颗并排，右下角挤成一排图标，去掉三颗。
-                    val canSend = input.isNotBlank() &&
-                        (token.isNotBlank() || cookie.isNotBlank() ||
-                            com.haut.assistant.ai.Skills.match(input) != null)
+                    // 没票也允许点发送：send() 会先在后台自动登录再发，只有空输入才禁用。
+                    val canSend = input.isNotBlank()
                     val act = ComposerAction.of(busy, input, canSend)
                     val stopping = ComposerAction.isStop(act)
                     FilledIconButton(

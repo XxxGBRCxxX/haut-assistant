@@ -161,9 +161,20 @@ object CampusNewsText {
         val h = href.trim()
         if (h.startsWith("http://") || h.startsWith("https://")) return h
         val root = Regex("^(https?://[^/]+)").find(baseUrl)?.groupValues?.get(1) ?: return h
-        if (h.startsWith("/")) return root + h
-        val dir = baseUrl.substringBeforeLast('/', root)
-        return dir + "/" + h
+        val basePath = baseUrl.substringAfter(root).substringBefore('?').substringBefore('#')
+        val dir = basePath.substringBeforeLast('/', "")
+        val combined = if (h.startsWith("/")) h else dir + "/" + h
+        val path = StringBuilder()
+        for (seg in combined.split('/')) {
+            when (seg) {
+                "", "." -> {}
+                ".." -> { val i = path.lastIndexOf("/"); if (i >= 0) path.setLength(i) }
+                else -> path.append('/').append(seg)
+            }
+        }
+        val query = h.substringAfter('?', "").let { if (it.isNotBlank() && h.contains('?')) "?" + it else "" }
+        val noQuery = path.toString().substringBefore('?')
+        return root + noQuery.ifBlank { "/" } + query
     }
 
     fun stripTags(s: String): String = s.replace(Regex("<[^>]+>"), "")

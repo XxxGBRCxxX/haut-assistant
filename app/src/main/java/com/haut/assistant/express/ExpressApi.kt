@@ -1,6 +1,7 @@
 package com.haut.assistant.express
 
 import com.haut.assistant.net.NetResult
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -20,18 +21,39 @@ object ExpressApi {
         .followRedirects(true)
         .build()
 
-    private fun queryOne(number: String, com: String): Pair<NetResult<ExpressShipment>, String> {
-        val url = ExpressProtocol.requestUrl(
-            number = number,
-            company = com,
-            temp = ExpressProtocol.tempParam(Math.random())
-        )
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", ExpressProtocol.USER_AGENT)
-            .header("Referer", ExpressProtocol.REFERER)
-            .header("Accept", "application/json,text/plain,*/*")
-            .build()
+    private fun queryOne(
+        number: String,
+        com: String,
+        customer: String = "",
+        key: String = ""
+    ): Pair<NetResult<ExpressShipment>, String> {
+        val req = if (ExpressProtocol.hasKey(customer, key)) {
+            val param = ExpressProtocol.signedParam(number, com)
+            val form = FormBody.Builder()
+                .add("customer", customer.trim())
+                .add("sign", ExpressProtocol.signedSign(param, key.trim(), customer.trim()))
+                .add("param", param)
+                .build()
+            Request.Builder()
+                .url(ExpressProtocol.AUTH_ENDPOINT)
+                .header("User-Agent", ExpressProtocol.USER_AGENT)
+                .header("Referer", ExpressProtocol.REFERER)
+                .header("Accept", "application/json,text/plain,*/*")
+                .post(form)
+                .build()
+        } else {
+            val url = ExpressProtocol.requestUrl(
+                number = number,
+                company = com,
+                temp = ExpressProtocol.tempParam(Math.random())
+            )
+            Request.Builder()
+                .url(url)
+                .header("User-Agent", ExpressProtocol.USER_AGENT)
+                .header("Referer", ExpressProtocol.REFERER)
+                .header("Accept", "application/json,text/plain,*/*")
+                .build()
+        }
         return try {
             http.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
@@ -55,17 +77,18 @@ object ExpressApi {
         }
     }
 
-    /** 指定公司查询。 */
-    fun query(number: String, com: String): NetResult<ExpressShipment> = queryOne(number, com).first
+    /** 指定公司查询；customer 与 key 都非空时走官方签名接口，否则回退公开免 key 查询。 */
+    fun query(number: String, com: String, customer: String = "", key: String = ""): NetResult<ExpressShipment> =
+        queryOne(number, com, customer, key).first
 
     /**
      * 自动识别：先按单号前缀有把握的公司，再依次试几家主流公司。
      * 只有回包真带轨迹才算命中；全部拒绝时如实说没查到，不编造物流节点。
      */
-    fun auto(number: String): NetResult<ExpressShipment> {
+    fun auto(number: String, customer: String = "", key: String = ""): NetResult<ExpressShipment> {
         var last: NetResult<ExpressShipment>? = null
         for (c in ExpressCore.candidates(number).take(8)) {
-            val r = queryOne(number, c.code).first
+            val r = queryOne(number, c.code, customer, key).first
             if (r is NetResult.Ok) return r
             if (r is NetResult.Failed) return r
             if (r is NetResult.Rejected && r.code == 422) return r

@@ -221,6 +221,68 @@ fun AiBallOverlay(vm: RootViewModel) {
         steps = (steps + line).takeLast(6)
     }
 
+    /** 当前能用的学号：优先跟软件内 AI 一样读界面状态，再退回本地保存。 */
+    fun aiStudent(): String =
+        runCatching { vm.ui.studentNo }.getOrDefault("").ifBlank { Prefs.studentNo(ctx) }
+
+    /** 密码来源与软件内 AI 完全一致：SecureStore(.ai) → SecureStore(学号) → 教务凭据库。 */
+    fun aiPwd(no: String): String {
+        if (no.isBlank()) return ""
+        return SecureStore.passwordOf(ctx, no + ".ai")
+            .ifBlank { SecureStore.passwordOf(ctx, no) }
+            .ifBlank {
+                val id = runCatching { vm.ui.accountId }.getOrDefault(0L)
+                if (id <= 0) "" else runCatching {
+                    com.haut.assistant.data.crypto.CredentialVault.load(
+                        ctx, RootViewModel.credentialKey(id)
+                    ).orEmpty()
+                }.getOrDefault("")
+            }
+    }
+
+    /** 没票时用同一套凭据换票；失败原因写进气泡，绝不让调用方卡在 busy。 */
+    suspend fun ensureAiTicket(force: Boolean = false): Boolean {
+        if (!force) {
+            if (token.isBlank() && cookie.isBlank()) {
+                val saved = Prefs.aiWebToken(ctx)
+                if (saved.isNotBlank()) token = saved
+                val savedConsole = Prefs.aiConsoleToken(ctx)
+                if (savedConsole.isNotBlank()) consoleToken = savedConsole
+            }
+            if (token.isNotBlank() || cookie.isNotBlank()) return true
+        }
+        val no = aiStudent()
+        val pwd = aiPwd(no)
+        if (no.isBlank() || pwd.isBlank()) {
+            bubble = "还没登录：先在「统一登录」填学号密码并保存，悬浮球才能自动换票。"
+            return false
+        }
+        bubble = "正在登录工大 AI…"
+        val first = withContext(Dispatchers.IO) { AiLogin.login(no, pwd) }
+        var logged = first
+        if (!logged.ok) {
+            // 密码直登被 CAS 挡时，用教务会话的 Cookie 再换一次票（与 AI 页一致）。
+            val cookies = runCatching {
+                vm.sessions.session(vm.ui.accountId)?.cookieJar?.allCookieHeader().orEmpty()
+            }.getOrDefault("")
+            if (cookies.isNotBlank()) {
+                val byCookie = withContext(Dispatchers.IO) { AiLogin.loginByCookies(cookies) }
+                if (byCookie.ok) logged = byCookie
+            }
+        }
+        if (!logged.ok) {
+            bubble = "登录没通过：" + logged.why
+            return false
+        }
+        token = logged.token
+        consoleToken = logged.consoleToken
+        cookie = logged.cookieHeader
+        if (logged.token.isNotBlank()) Prefs.setAiWebToken(ctx, logged.token)
+        if (logged.consoleToken.isNotBlank()) Prefs.setAiConsoleToken(ctx, logged.consoleToken)
+        if (logged.appCode.isNotBlank()) Prefs.setAiAppCode(ctx, logged.appCode)
+        return true
+    }
+
     /** 一轮工具循环（可续跑）。 */
     suspend fun loop(q: String) {
         val prompt = AgentSpec.promptFor(
@@ -246,6 +308,7 @@ fun AiBallOverlay(vm: RootViewModel) {
             disabledTools = Prefs.disabledTools(ctx)
         )
         var again = true
+        var relogged = false
         // 步骤浮窗（2026-12-01）：悬浮球这条路也走同一套工具循环，浮窗同样要跟着动。
         // 浮窗上的「×」= 取消：每轮开头清标记、每步开头问一次。
         com.haut.assistant.ai.AgentHud.beginRun()
@@ -287,6 +350,15 @@ fun AiBallOverlay(vm: RootViewModel) {
                     Prefs.setAiConsoleToken(ctx, "")
                     token = ""
                     consoleToken = ""
+                    if (!relogged) {
+                        relogged = true
+                        bubble = "旧票失效了，正在重新登录…"
+                        if (ensureAiTicket(force = true)) {
+                            roundNo = (roundNo - 1).coerceAtLeast(0)
+                            bubble = "正在想…"
+                            continue
+                        }
+                    }
                 }
                 bubble = r.why
                 busy = false
@@ -328,28 +400,23 @@ fun AiBallOverlay(vm: RootViewModel) {
         busy = false
     }
 
-    /** 问一句：先技能，后大模型。 */
     /**
-     * **没登录就把用户送到 AI 页**（2026-12-03 用户要求）。
-     *
-     * 判据：有票（Web/Console）或者存过学号密码（球自己能换票）都算"能用"；
-     * 两者都没有才跳 —— 不然本来能自动登录的用户每次点球都被踢到 AI 页。
+     * 没凭据时不再把用户踢到 AI 页，而是在气泡里直接说清怎么登录。
+     * 判据与 AI 页一致：有票 / 有保存的票 / 有学号且能从 SecureStore 或教务凭据库取到密码。
      */
     fun requireAiLogin(): Boolean {
         if (token.isNotBlank() || cookie.isNotBlank()) return false
         if (Prefs.aiWebToken(ctx).isNotBlank()) return false
-        val no = Prefs.studentNo(ctx)
-        val hasPwd = no.isNotBlank() &&
-            runCatching { SecureStore.passwordOf(ctx, no + ".ai").ifBlank { SecureStore.passwordOf(ctx, no) }.isNotBlank() }.getOrDefault(false)
-        if (hasPwd) return false
-        bubble = ""
-        title = ""
+        val no = aiStudent()
+        if (no.isNotBlank() && aiPwd(no).isNotBlank()) return false
+        title = "工大 AI"
+        bubble = "还没登录：先在「统一登录」填学号密码并保存，悬浮球才能自动换票。"
         steps = emptyList()
         typing = false
-        vm.nav.switchTab(com.haut.assistant.ui.Route.AiChat)
         return true
     }
 
+    /** 问一句：先本地技能，后大模型；没票自动换票，异常与登录失败都会复位 busy。 */
     fun ask(q: String) {
         if (q.isBlank() || busy) return
         if (requireAiLogin()) return
@@ -365,38 +432,30 @@ fun AiBallOverlay(vm: RootViewModel) {
         draft = ""
         step("问：" + q.take(24))
         scope.launch {
-            val skill = Skills.match(q, allowed)
-            if (skill != null) {
-                title = skill.title
-                bubble = Skills.runningText(skill)
-                val r = AgentTools.run(ctx, skill.tool, skill.args)
-                bubble = r.text
-                step((if (r.ok) "✔ " else "✘ ") + skill.title)
-                if (Prefs.speakFloating(ctx)) Voice.speak(ctx, r.text)
+            try {
+                val skill = Skills.match(q, allowed)
+                if (skill != null) {
+                    title = skill.title
+                    bubble = Skills.runningText(skill)
+                    val r = AgentTools.run(ctx, skill.tool, skill.args)
+                    bubble = r.text
+                    step((if (r.ok) "✔ " else "✘ ") + skill.title)
+                    if (Prefs.speakFloating(ctx)) runCatching { Voice.speak(ctx, r.text) }
+                    return@launch
+                }
+                title = "工大 AI"
+                bubble = "正在想…"
+                if (!ensureAiTicket()) return@launch
+                bubble = ""
+                loop(q)
+            } catch (t: Throwable) {
+                bubble = "发不出去：" + (t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName)
+                runCatching {
+                    com.haut.assistant.ai.AgentHud.done(ctx, bubble.take(60), false)
+                }
+            } finally {
                 busy = false
-                return@launch
             }
-            title = "工大 AI"
-            bubble = "正在想…"
-            val no = Prefs.studentNo(ctx)
-            val pwd = if (no.isNotBlank()) SecureStore.passwordOf(ctx, no + ".ai").ifBlank { SecureStore.passwordOf(ctx, no) } else ""
-            if (no.isBlank() || pwd.isBlank()) {
-                bubble = "还没登录：先在「统一登录」填工大 AI 密码（或老版本保存的教务凭据），悬浮球才能登录。"
-                busy = false
-                return@launch
-            }
-            val login = withContext(Dispatchers.IO) { AiLogin.login(no, pwd) }
-            if (!login.ok) {
-                bubble = "登录没通过：" + login.why
-                busy = false
-                return@launch
-            }
-            token = login.token
-            consoleToken = login.consoleToken
-            cookie = login.cookieHeader
-            if (login.appCode.isNotBlank()) com.haut.assistant.data.prefs.Prefs.setAiAppCode(ctx, login.appCode)
-            bubble = ""
-            loop(q)
         }
     }
 

@@ -1072,8 +1072,12 @@ fun dynamicColor(ctx: Context): Boolean = pref(ctx).getBoolean(KEY_DYNAMIC_COLOR
     private const val KEY_WANXIAO_ROOM_NAME = "wanxiao_room_name"
     private const val KEY_WANXIAO_TOKEN = "wanxiao_token"
     private const val KEY_WANXIAO_PHONE = "wanxiao_phone"
+    private const val KEY_WANXIAO_OUTID = "wanxiao_outid"
+    private const val KEY_WANXIAO_OPENID = "wanxiao_openid"
     private const val KEY_QUZHI_PHONE = "quzhi_phone"
     private const val KEY_TICE_COOKIE = "tice_cookie"
+    private const val KEY_EXPRESS100_CUSTOMER = "express100_customer"
+    private const val KEY_EXPRESS100_KEY = "express100_key"
     private const val KEY_HOMEWORK_NOTIFY = "homework_notify"
     private const val KEY_HOMEWORK_NOTIFIED_DAY = "homework_notified_day"
     private const val KEY_HOMEWORK_CACHE = "homework_cache"
@@ -1151,6 +1155,48 @@ fun dynamicColor(ctx: Context): Boolean = pref(ctx).getBoolean(KEY_DYNAMIC_COLOR
 
     fun setWanxiaoPhone(ctx: Context, phone: String) {
         pref(ctx).edit().putString(KEY_WANXIAO_PHONE, phone.trim()).apply()
+    }
+
+    /** 完美校园 H5 下单所需的身份字段（来自登录回包 user；没有就是空串）。 */
+    fun wanxiaoOutid(ctx: Context): String = pref(ctx).getString(KEY_WANXIAO_OUTID, "") ?: ""
+
+    fun wanxiaoOpenid(ctx: Context): String = pref(ctx).getString(KEY_WANXIAO_OPENID, "") ?: ""
+
+    fun setWanxiaoIdentity(ctx: Context, outid: String, openid: String) {
+        pref(ctx).edit()
+            .putString(KEY_WANXIAO_OUTID, outid.trim())
+            .putString(KEY_WANXIAO_OPENID, openid.trim())
+            .apply()
+    }
+
+    fun clearWanxiaoIdentity(ctx: Context) {
+        pref(ctx).edit().remove(KEY_WANXIAO_OUTID).remove(KEY_WANXIAO_OPENID).apply()
+    }
+
+    /** 快递100 官方签名查询的 customer（授权码）与 key（密钥）。 */
+    fun express100Customer(ctx: Context): String = pref(ctx).getString(KEY_EXPRESS100_CUSTOMER, "") ?: ""
+
+    fun express100Key(ctx: Context): String = pref(ctx).getString(KEY_EXPRESS100_KEY, "") ?: ""
+
+    fun setExpress100Key(ctx: Context, customer: String, key: String) {
+        pref(ctx).edit()
+            .putString(KEY_EXPRESS100_CUSTOMER, customer.trim())
+            .putString(KEY_EXPRESS100_KEY, key.trim())
+            .apply()
+    }
+
+    fun clearExpress100Key(ctx: Context) {
+        pref(ctx).edit().remove(KEY_EXPRESS100_CUSTOMER).remove(KEY_EXPRESS100_KEY).apply()
+    }
+
+    /** U校园追踪课程的键（courseId 或 courseInstanceId），每行一条。 */
+    fun unipusTracked(ctx: Context): List<String> =
+        (pref(ctx).getString("unipus_tracked", "") ?: "").lineSequence()
+            .map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
+
+    fun setUnipusTracked(ctx: Context, keys: List<String>) {
+        val v = keys.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(12).joinToString("\n")
+        pref(ctx).edit().putString("unipus_tracked", v).apply()
     }
 
     /** 工大体质监测（体测 H5）的 CookieJar dump；只供只读成绩查询复用。 */

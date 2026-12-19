@@ -57,6 +57,7 @@ import com.haut.assistant.xxt.XxtAccount
 import com.haut.assistant.xxt.XxtAccountStore
 import com.haut.assistant.xxt.XxtNoticeList
 import com.haut.assistant.xxt.XxtWorkText
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -209,7 +210,27 @@ fun XxtWorkScreen(vm: RootViewModel) {
             val out: NetResult<SignResult> = withContext(Dispatchers.IO) {
                 try {
                     val api = XxtSignApi(saved.header, saved.uid, saved.fid)
-                    val pre = api.preSign("", "", activeId)
+
+                    // 先查签到活动详情，尽量把课程号/班级号一起带上。
+                    // 参考实现里 preSign 和二维码提交都会带 courseId/classId，部分活动缺它们会回参数错误；
+                    // 查不到也不拦住扫码，保持原有只带 activeId + enc 的提交路径。
+                    var courseId = ""
+                    var classId = ""
+                    val info = api.activeInfo(activeId)
+                    if (info is NetResult.Ok) {
+                        val raw = runCatching { JSONObject(info.data.raw) }.getOrNull()
+                        fun field(vararg keys: String): String {
+                            for (k in keys) {
+                                val v = raw?.optString(k).orEmpty()
+                                if (v.isNotBlank()) return v
+                            }
+                            return ""
+                        }
+                        courseId = field("courseId", "courseid")
+                        classId = field("classId", "clazzid")
+                    }
+
+                    val pre = api.preSign(courseId, classId, activeId)
                     if (pre is NetResult.NeedLogin) {
                         return@withContext NetResult.NeedLogin(pre.hint)
                     }
@@ -227,6 +248,8 @@ fun XxtWorkScreen(vm: RootViewModel) {
                         activeId = activeId,
                         enc = enc,
                         uid = saved.uid,
+                        courseId = courseId,
+                        classId = classId,
                         name = profileName
                     )
                     if (sign is NetResult.Ok) {
@@ -309,7 +332,7 @@ fun XxtWorkScreen(vm: RootViewModel) {
                             progressText = "$label · 正在打开课程主页"
                         }
                         // 每门课只取一次课程主页参数，复用到作业、考试和任务点。
-                        val p = api.courseParams(c.courseId, c.classId)
+                        val p = api.courseParams(c.courseId, c.classId, c.cpi)
                         if (p == null) {
                             fail.add("${c.name}：课程主页没打开（可能没权限、会话过期或页面改版）")
                             rs.add(

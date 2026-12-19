@@ -27,6 +27,7 @@ import com.haut.assistant.data.prefs.Prefs
 import com.haut.assistant.net.NetResult
 import com.haut.assistant.run.RunTrack
 import com.haut.assistant.run.SdApi
+import com.haut.assistant.run.SunRunProgress
 import com.haut.assistant.ui.common.GdSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -93,10 +94,10 @@ fun RunRecordPage(
         }
         recs.forEach { o ->
             val code = o.optString("runRecordCode")
-            val distKm = o.optDouble("distance", 0.0) / 1000.0
+            val distKm = SunRunProgress.distanceOf(o) / 1000.0
             val pace = o.optInt("pace", 0)
             val freq = o.optInt("frequency", 0)
-            val st = o.optInt("sunRunRecordStatus", 0)
+            val counted = SunRunProgress.isCounted(o)
             val day = runCatching {
                 java.text.SimpleDateFormat("MM/dd HH:mm", java.util.Locale.CHINA)
                     .format(java.util.Date(o.optString("startTime").toLong()))
@@ -123,7 +124,7 @@ fun RunRecordPage(
             ) {
                 Column(Modifier.padding(12.dp)) {
                     Text("%.3f km · %d'%02d\"/km · 步频 %d · %s".format(
-                        distKm, pace / 60, pace % 60, freq, if (st == 1) "计入成绩" else "未计入"),
+                        distKm, pace / 60, pace % 60, freq, if (counted) "计入成绩" else "未计入"),
                         style = MaterialTheme.typography.bodyMedium)
                     Text(day + " · " + code, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)

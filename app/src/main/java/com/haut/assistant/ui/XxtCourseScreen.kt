@@ -1,5 +1,6 @@
 package com.haut.assistant.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +62,7 @@ fun XxtCourseScreen(onBack: () -> Unit, onLogin: () -> Unit) {
     var failAction by remember { mutableStateOf(FailureAction.Action.NONE) }
     var courses by remember { mutableStateOf<List<XxtApi.Course>>(emptyList()) }
     var webUrl by remember { mutableStateOf("") }
+    var selectedCourse by remember { mutableStateOf<XxtApi.Course?>(null) }
 
     LaunchedEffect(round) {
         busy = true
@@ -82,6 +85,11 @@ fun XxtCourseScreen(onBack: () -> Unit, onLogin: () -> Unit) {
             is NetResult.Failed -> error = res.message
         }
         busy = false
+    }
+
+    selectedCourse?.let { c ->
+        XxtCourseDetailScreen(course = c, onLogin = onLogin, onBack = { selectedCourse = null })
+        return
     }
 
     if (webUrl.isNotBlank()) {
@@ -146,7 +154,7 @@ fun XxtCourseScreen(onBack: () -> Unit, onLogin: () -> Unit) {
                 ) {
                     item {
                         Text(
-                            "共 ${courses.size} 门。点「章节与进度」进官方页面，进度以学校那边显示的为准。",
+                            "共 ${courses.size} 门。点进课程可单独查看它的作业、考试和任务点；章节进度以学校页面为准。",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 8.dp)
@@ -154,7 +162,7 @@ fun XxtCourseScreen(onBack: () -> Unit, onLogin: () -> Unit) {
                     }
                     items(courses) { c ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().clickable { selectedCourse = c },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -171,10 +179,7 @@ fun XxtCourseScreen(onBack: () -> Unit, onLogin: () -> Unit) {
                                     )
                                 }
                             }
-                            OutlinedButton(onClick = {
-                                webUrl = "https://mooc2-ans.chaoxing.com/mycourse/studentcourse" +
-                                    "?courseid=${c.courseId}&clazzid=${c.classId}"
-                            }) { Text("章节与进度") }
+                            TextButton(onClick = { selectedCourse = c }) { Text("进入课程") }
                         }
                     }
                     item { Spacer(Modifier.height(20.dp)) }

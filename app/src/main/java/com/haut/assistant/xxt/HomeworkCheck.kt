@@ -76,7 +76,8 @@ object HomeworkCheck {
         val cache = LinkedHashMap<String, Int>()
         var opened = 0
         for (c in courses.take(MAX_COURSES)) {
-            val r = api.workTasks(c.courseId, c.classId)
+            val p = api.courseParams(c.courseId, c.classId, c.cpi)
+            val r = api.workTasks(c.courseId, c.classId, p)
             if (r is NetResult.Ok) {
                 opened++
                 val unread = r.data.count { it.todo }

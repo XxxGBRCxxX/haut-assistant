@@ -123,7 +123,47 @@ class SmsReceiver : BroadcastReceiver() {
 
 /** 手动扫一遍收件箱（最近 [limit] 条），补上安装 App 前收到的短信。 */
 object SmsScanner {
-    data class Result(val scanned: Int, val matched: Int, val error: String = "")
+    /** 一条识别到的短信摘要：扫描结束后直接显示在页面下方，不只给个数。 */
+    data class Hit(
+        val kind: SmsKind,
+        val title: String,
+        val detail: String,
+        val body: String
+    )
+
+    data class Result(
+        val scanned: Int,
+        val matched: Int,
+        val error: String = "",
+        val hits: List<Hit> = emptyList()
+    )
+
+    private fun hitOf(p: ParsedSms): Hit {
+        val title = when (p.kind) {
+            SmsKind.PICKUP -> "取件码 " + p.pickupCode.ifBlank { "（未识别）" }
+            SmsKind.EXPRESS -> "快递单号 " + p.trackingNo.ifBlank { "（未识别）" }
+            SmsKind.TAKEOUT -> p.platform.ifBlank { "外卖" } + " · " + p.eta.ifBlank { "状态更新" }
+            SmsKind.UNKNOWN -> "其它"
+        }
+        val detail = when (p.kind) {
+            SmsKind.PICKUP -> listOf(
+                p.provider,
+                p.pickupPlace,
+                if (p.parcelTail.isNotBlank()) "尾号 " + p.parcelTail else ""
+            ).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { p.body.take(80) }
+            SmsKind.EXPRESS -> listOf(
+                p.provider,
+                if (p.parcelTail.isNotBlank()) "尾号 " + p.parcelTail else ""
+            ).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { p.body.take(80) }
+            SmsKind.TAKEOUT -> listOf(
+                p.provider,
+                p.takeoutPlace,
+                if (p.rider.isNotBlank()) "骑手 " + p.rider else ""
+            ).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { p.body.take(80) }
+            SmsKind.UNKNOWN -> p.body.take(80)
+        }
+        return Hit(p.kind, title, detail, p.body.take(300))
+    }
 
     @SuppressLint("MissingPermission")
     fun scan(ctx: Context, limit: Int = 200): Result {
@@ -132,6 +172,7 @@ object SmsScanner {
         }
         var scanned = 0
         var matched = 0
+        val hits = ArrayList<Hit>()
         return runCatching {
             ctx.contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
@@ -144,10 +185,13 @@ object SmsScanner {
                     val body = c.getString(2).orEmpty()
                     val date = c.getLong(3).coerceAtLeast(1L)
                     val p = SmsIngest.ingest(ctx, body, addr, date)
-                    if (p.useful) matched++
+                    if (p.useful) {
+                        matched++
+                        if (hits.size < 30) hits.add(hitOf(p))
+                    }
                 }
             }
-            Result(scanned, matched)
-        }.getOrElse { Result(scanned, matched, "读取短信失败：" + (it.message ?: "系统拒绝")) }
+            Result(scanned, matched, hits = hits)
+        }.getOrElse { Result(scanned, matched, "读取短信失败：" + (it.message ?: "系统拒绝"), hits) }
     }
 }

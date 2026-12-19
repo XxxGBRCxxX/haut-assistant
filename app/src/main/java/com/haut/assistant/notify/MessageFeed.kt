@@ -106,6 +106,20 @@ object MessageFeed {
     fun filter(list: List<Item>, kind: Kind?): List<Item> =
         if (kind == null) list else list.filter { it.kind == kind }
 
+    /** 分类 + 关键词 + 时间排序；关键词匹配标题、正文与类型名。 */
+    fun search(list: List<Item>, kind: Kind?, q: String, newestFirst: Boolean = true): List<Item> {
+        val key = q.trim()
+        val base = filter(list, kind).filter { i ->
+            key.isEmpty() || i.title.contains(key, true) || i.body.contains(key, true) ||
+                i.kind.label.contains(key, true) || i.target.contains(key, true)
+        }
+        return if (newestFirst) base.sortedByDescending { it.at } else base.sortedBy { it.at }
+    }
+
+    /** 列表分组用的日期键，例如 2026-12-19。 */
+    fun dayKey(at: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(at))
+
     /** 铃铛角标的文字：0 不显示，>99 显示 `99+`。 */
     fun badge(n: Int): String = when {
         n <= 0 -> ""

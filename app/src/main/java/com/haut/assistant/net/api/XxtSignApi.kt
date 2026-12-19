@@ -294,6 +294,8 @@ class XxtSignApi(
             if (enc.isNotBlank()) {
                 sb.append("&enc=").append(q(enc))
                 sb.append("&fid=").append(q(fid))
+                // 参考实现二维码签到走 App 端参数（appType=15）；活动页也会核对这个值
+                sb.append("&appType=15")
             }
             if (objectId.isNotBlank()) {
                 sb.append("&objectId=").append(q(objectId))

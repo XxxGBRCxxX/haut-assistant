@@ -80,6 +80,8 @@ class VoiceSession(private val ctx: Context) {
             if (onDevice) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
         runCatching { r.startListening(intent) }.onFailure {
+            wantListening = false
+            setListening(false)
             listener?.onError("启动识别失败：" + (it.message ?: it.javaClass.simpleName))
         }
     }

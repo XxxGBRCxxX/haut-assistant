@@ -221,7 +221,7 @@ object Voice {
     }
 
     /** 现在是不是正在念（通话模式用它判断"念完了没有"）。 */
-    fun isSpeaking(): Boolean = runCatching { speakingNow || tts?.isSpeaking == true }.getOrDefault(false)
+    fun isSpeaking(): Boolean = runCatching { speakingNow || pending != null || state == State.INITING || tts?.isSpeaking == true }.getOrDefault(false)
 
     /** 停止朗读（切页/再问一次时调）。 */
     fun stop() {
