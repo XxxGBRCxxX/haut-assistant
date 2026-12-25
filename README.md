@@ -342,7 +342,7 @@
 成品挂在 GitHub Release（不进 Git 历史）：[haut-assistant-9.80.8.apk](https://github.com/XxxGBRCxxX/haut-assistant/releases/tag/v9.80.8)（31,183,222 字节 / 29.7 MB）
 
 ```
-SHA256  21bcc559a7851bff2b883db3c5b303335f13f98d4d1f92bb3598291919a3d769
+SHA256  c18ae74f900558029056976bb92c71a452859933f936685ea6620b80f4521202
 ```
 
 更新于 2026-12-25（文件在仓库里最后一次变化的时间）。
