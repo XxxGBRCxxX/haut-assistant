@@ -4,9 +4,9 @@
 
 > 本项目已转为闭源分发，仓库仅保留下载链接与使用说明，不再公开源码与协议文档。
 
-## 下载最新版（9.79.33）
+## 下载（最新版直链）最新版（9.79.33）
 
-- [haut-assistant-9.79.33.apk](https://github.com/XxxGBRCxxX/haut-assistant/releases/download/v9.79.33/haut-assistant-9.79.33.apk)
+- [haut-assistant-9.79.33.apk](https://github.com/XxxGBRCxxX/haut-assistant/raw/main/versions/haut-assistant-9.79.33.apk)
 - 大小：35382067 字节（约 33.7 MB）
 - SHA-256：`3a501610add43b45bf8d7b98faec1930126d7d18fc7ff1adad81dbdc07f4283a`
 - 安装要求：Android 8.0 及以上，直接安装即可。
