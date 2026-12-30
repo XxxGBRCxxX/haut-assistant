@@ -8,7 +8,7 @@
 
 ## 简介
 
-面向河南工业大学学生的第三方教务与校园助手，Kotlin + Compose 原生实现。用统一身份认证登进正方教务后，课表、成绩与绩点、考试安排、图书馆借阅与座位预约都能在手机上办；近期主体扩成内置「工大 AI」，用一句话调本地工具查教务、管文件、建定时任务。学习通、闪动校园、iTEST 等平台只读汇总到学习仪表盘，统一登录把多平台账号收进一张表；新增狐友今日热门、今天怎么过、体测中心、校园网一键登录与消息中心规则引擎；快递查询支持多家驿站与快递公司的取件码本机保存、全屏大字查看和消息中心联动，短信自动识别取件码/出库码/快递单号与美团/饿了么/京东外卖配送跟进。纯本地执行、无中转服务器，当前 9.80.40（唯一完整版，只保留这一份最新安装包）。支持完美校园密码与短信验证码登录、App 内官方缴费页、快递官方网页登录、趣智校园只读查询与中国大学 MOOC 原生公开课程搜索；体测中心接入工大体质监测历年体测成绩查询。界面统一为现代简约卡片风格。新增我的页面常用信息卡片、体测原始数据与 BMI 折线图、狐友图文详情、取件码大图与登录页自动收起、空教室分页筛选搜索；学习统计更名为数据中心。本版补入开屏动效与关于页分区、体测 Cookie 登录、快递页改版与快递100 Key、U 校园只读课程追踪、我的页信息占位懒加载、请假销假本机演练、校园/图书馆入口及完美校园 H5 加密下单；协议文档新增校内入口与学工演练，并补全完美校园 H5 支付附录。本批新增信息中心（新闻、通知、宣讲会、双选会、消息与站内检索合并）并按小时缓存，天气独立；消息中心支持搜索、排序与日期分组，更多页支持一级分类、折叠与长按拖拽，狐友热门可搜索排序翻页，学习通课程可单独拉取作业、考试与任务点，U 校园改为统一登录入口与课程入口 GUI 选择，门户/信息公开/学工档案改原生协议页，AI 对话、悬浮球与通话支持自动换票重试、语音、截图与共享屏幕。本批把电费（宿舍水电、仪表盘、我的页水电卡与更多页组件）和学习通课程、签到活动明细、单课作业/考试/任务点、收件箱统一接入一小时缓存，支持页内与入口手动刷新，失败回退旧数据并显示缓存时间；开屏换成总时长 285ms 的单进度线收束动画。本批新增快递/外卖短信分离扫描与运营商短信、U校园 SSO 登录与书架选课、我的页 13 类新卡片及可编辑布局、校园网自动登录、信息中心刷新进度、学习通课程签到任务与完美校园官方缴费兜底。本批接入读者服务协议页，重构胖乖店铺→设备预约并联动我的页，统一登录并发化，学习通签到按钮与 U校园任务点进度，我的页支持长按编辑与相似分组，新增四六级查询和考证日历提醒。本批修复四六级配置编码，刷题宝典支持导入学习通导出助手题库与 Web 同款筛选、随机种子和判分规则，新增后台提醒守护与设置自检，并清理 GitHub 旧版本仅留最新。本批重构 AI 语音与视频通话，支持实时转文字、停顿自动提交、朗读打断与续听、视频抓拍与屏幕共享截图附件，修复无法对话并复用 AI 悬浮窗上下文。本批将整个应用 UI 控件、布局与主题统一为 HautSchedule 风格：种子色 #4F6BED、24dp 卡片、纯 surface 顶栏与页面底、16dp 输入框、12dp 筛选标签、72dp 底部导航。本批完善 AI 通话视频与屏幕共享：视频按 EXIF 转正与 1024px 压缩上传，屏幕共享改用 MediaProjection 授权与前台截屏服务，上传失败显示真实原因并按需走 WebVPN。本批启动逐批推进：第一批视觉统一参考 youwu，在 HautSchedule 大圆角体系上改为暖纸底配纯白卡片、纯黑底配石墨卡片；校园分组卡与入口行统一成标准共用件，课表去掉整页渐变，悬浮导航收轻并补细描边。本批为第二批：快递页新增驿站分组取件码、已取落盘与最近快递筛选；抢课页新增余量/已满筛选、排序与余量统计；快递、抢课任务、冲突规则与取件身份码页统一为紧凑顶栏与纸面卡片。本批完成学习通签到、待办、图书馆预约、预约助手、自动校园跑、AI 设置、通知中心视觉统一，并新增校园网一键连接器：无 Wi-Fi 先打开 WLAN 并请求 STU_HAUT，已连接未认证直接认证，所有请求绑定校园 Wi-Fi 网络。本批（9.79.1）补齐校园网一键连接（自动打开 WLAN、连接 STU_HAUT、未认证直接提交认证并绑定 Wi-Fi 套接字）、全平台自动统一登录与消息中心结果、学习通任务点转义与中文状态解析、个人主页缓存回退与 iTEST/U校园进度、读者主页四项独立读取、完美校园等外部网页独立浏览器页，并完成个人主页与更多页的圆角卡片、图标底片和紧凑排版收口；9.79.1 修复考试安排表格横向截断并在更多页增加考试安排查询入口；9.79.3 取消 Alpha / Beta 分版，统一包名与完整功能，只保留这一份最新安装包；本版 9.79.5 新增考试标签页、数据中心筛选、待取件与考试桌面小组件、更多设置、快递去重与狐友时间修复；本版 9.79.6 为工大 AI 新增 9 个本地快答技能，改进取件码登录确认与权限体检体验。
+面向河南工业大学学生的第三方教务与校园助手，Kotlin + Compose 原生实现。用统一身份认证登进正方教务后，课表、成绩与绩点、考试安排、图书馆借阅与座位预约都能在手机上办；近期主体扩成内置「工大 AI」，用一句话调本地工具查教务、管文件、建定时任务。学习通、闪动校园、iTEST 等平台只读汇总到学习仪表盘，统一登录把多平台账号收进一张表；新增狐友今日热门、今天怎么过、体测中心、校园网一键登录与消息中心规则引擎；快递查询支持多家驿站与快递公司的取件码本机保存、全屏大字查看和消息中心联动，短信自动识别取件码/出库码/快递单号与美团/饿了么/京东外卖配送跟进。纯本地执行、无中转服务器，当前 9.80.41（唯一完整版，只保留这一份最新安装包）。支持完美校园密码与短信验证码登录、App 内官方缴费页、快递官方网页登录、趣智校园只读查询与中国大学 MOOC 原生公开课程搜索；体测中心接入工大体质监测历年体测成绩查询。界面统一为现代简约卡片风格。新增我的页面常用信息卡片、体测原始数据与 BMI 折线图、狐友图文详情、取件码大图与登录页自动收起、空教室分页筛选搜索；学习统计更名为数据中心。本版补入开屏动效与关于页分区、体测 Cookie 登录、快递页改版与快递100 Key、U 校园只读课程追踪、我的页信息占位懒加载、请假销假本机演练、校园/图书馆入口及完美校园 H5 加密下单；协议文档新增校内入口与学工演练，并补全完美校园 H5 支付附录。本批新增信息中心（新闻、通知、宣讲会、双选会、消息与站内检索合并）并按小时缓存，天气独立；消息中心支持搜索、排序与日期分组，更多页支持一级分类、折叠与长按拖拽，狐友热门可搜索排序翻页，学习通课程可单独拉取作业、考试与任务点，U 校园改为统一登录入口与课程入口 GUI 选择，门户/信息公开/学工档案改原生协议页，AI 对话、悬浮球与通话支持自动换票重试、语音、截图与共享屏幕。本批把电费（宿舍水电、仪表盘、我的页水电卡与更多页组件）和学习通课程、签到活动明细、单课作业/考试/任务点、收件箱统一接入一小时缓存，支持页内与入口手动刷新，失败回退旧数据并显示缓存时间；开屏换成总时长 285ms 的单进度线收束动画。本批新增快递/外卖短信分离扫描与运营商短信、U校园 SSO 登录与书架选课、我的页 13 类新卡片及可编辑布局、校园网自动登录、信息中心刷新进度、学习通课程签到任务与完美校园官方缴费兜底。本批接入读者服务协议页，重构胖乖店铺→设备预约并联动我的页，统一登录并发化，学习通签到按钮与 U校园任务点进度，我的页支持长按编辑与相似分组，新增四六级查询和考证日历提醒。本批修复四六级配置编码，刷题宝典支持导入学习通导出助手题库与 Web 同款筛选、随机种子和判分规则，新增后台提醒守护与设置自检，并清理 GitHub 旧版本仅留最新。本批重构 AI 语音与视频通话，支持实时转文字、停顿自动提交、朗读打断与续听、视频抓拍与屏幕共享截图附件，修复无法对话并复用 AI 悬浮窗上下文。本批将整个应用 UI 控件、布局与主题统一为 HautSchedule 风格：种子色 #4F6BED、24dp 卡片、纯 surface 顶栏与页面底、16dp 输入框、12dp 筛选标签、72dp 底部导航。本批完善 AI 通话视频与屏幕共享：视频按 EXIF 转正与 1024px 压缩上传，屏幕共享改用 MediaProjection 授权与前台截屏服务，上传失败显示真实原因并按需走 WebVPN。本批启动逐批推进：第一批视觉统一参考 youwu，在 HautSchedule 大圆角体系上改为暖纸底配纯白卡片、纯黑底配石墨卡片；校园分组卡与入口行统一成标准共用件，课表去掉整页渐变，悬浮导航收轻并补细描边。本批为第二批：快递页新增驿站分组取件码、已取落盘与最近快递筛选；抢课页新增余量/已满筛选、排序与余量统计；快递、抢课任务、冲突规则与取件身份码页统一为紧凑顶栏与纸面卡片。本批完成学习通签到、待办、图书馆预约、预约助手、自动校园跑、AI 设置、通知中心视觉统一，并新增校园网一键连接器：无 Wi-Fi 先打开 WLAN 并请求 STU_HAUT，已连接未认证直接认证，所有请求绑定校园 Wi-Fi 网络。本批（9.79.1）补齐校园网一键连接（自动打开 WLAN、连接 STU_HAUT、未认证直接提交认证并绑定 Wi-Fi 套接字）、全平台自动统一登录与消息中心结果、学习通任务点转义与中文状态解析、个人主页缓存回退与 iTEST/U校园进度、读者主页四项独立读取、完美校园等外部网页独立浏览器页，并完成个人主页与更多页的圆角卡片、图标底片和紧凑排版收口；9.79.1 修复考试安排表格横向截断并在更多页增加考试安排查询入口；9.79.3 取消 Alpha / Beta 分版，统一包名与完整功能，只保留这一份最新安装包；本版 9.79.5 新增考试标签页、数据中心筛选、待取件与考试桌面小组件、更多设置、快递去重与狐友时间修复；本版 9.79.6 为工大 AI 新增 9 个本地快答技能，改进取件码登录确认与权限体检体验。
 
 **要点**
 
@@ -47,7 +47,7 @@
 - 校园网一键连接
 - 学习通与通知中心视觉统一
 
-## 功能（共 203 项）
+## 功能（共 213 项）
 
 ### 课表与时间（7）
 
@@ -277,7 +277,7 @@
 - **后台提醒守护** — 应用退到后台仍由系统闹钟与后台任务发提醒，支持重启重建、自检与一键重新安排。
 - **检查更新镜像回退** — 检查更新与下载先直连，失败改用 gh-proxy 镜像重试。
 
-### AI（6）
+### AI（7）
 
 - **AI 通话实时转写与续听** — 语音或视频通话中开口即实时转文字，停顿自动提交给 AI，朗读结束后自动继续监听下一句。
 - **AI 通话打断与画面附件** — 朗读时可开口打断并立即提交新问题，思考中重发最新一句；视频抓拍与屏幕共享截图自动作为附件。
@@ -285,6 +285,7 @@
 - **通话视频压缩上传** — 视频附件：按 EXIF 转正，长边缩到 1024px、JPEG 80 后上传，失败如实提示。
 - **屏幕共享录制权限** — 屏幕共享改为申请系统录制屏幕权限（MediaProjection），由前台服务持续取最新帧，答问时截取当前屏幕。
 - **上传失败原因与重试** — AI 附件上传改用详细结果：区分未登录、WAF、401/403/413、空文件与网络异常，按需走 WebVPN 重试。
+- **思考块修复与调用算法层** — AiChatScreen 展开过程时不再同时渲染两套步骤；新增 ai/CallAlgo.kt：canonicalArgs 键序归一去重、repairBody 修尾逗号/注释/单引号/裸换行、looseCall 认「工具名 + JSON」写法、cycleOf 判 ABAB/ABCABC 打转；AgentSpec.parseCall/parseCalls 接入，对话循环与悬浮球都加了打转判定。
 
 ### 界面（13）
 
@@ -337,9 +338,10 @@
 - **校区尺寸实算** — 校界宽高改由经纬跨度实算（莲花街 1314.1×930.1 m、嵩山路 331.7×467.0 m）。
 - **同名楼合并** — 德园D区与勤园E区各两栋合成一个地点，地图上只标一次名字。
 
-### 更多页（1）
+### 更多页（2）
 
 - **频率排序** — 按使用次数排序功能入口，保留手动拖动顺序。
+- **长按卡片排序** — 新增 ui/MoreOrder.kt（编码/解码/应用顺序/换位）；MoreScreen 同组条目长按浮起成卡片，上下拖动交换次序，写入 more_layout/entry_order，组标题长按拖动保留。
 
 ### 学工系统（2）
 
@@ -395,9 +397,35 @@
 - **零散页面与公共小件收尾** — AccountsScreen/AiBallOverlay/AiChatDialogs/AiChatPanels/AiChatParts/AllCoursesScreen/CampusInfoScreen/CampusMapScreen/CourseTimeScreen/DashboardScreen/DdlCenterScreen/ExamCenterScreen/ExpressScreen/FaceCollectScreen/HuyouHotScreen/HuyouScreen/ImageExportScreen/InfoCenterScreen/InfoDetailScreen/JwHomeScreen/JwMenuScreen/MarkdownText/MoreWidgets/NewsWeatherScreen/PangguaiFreeBar/PangguaiScreen/PermCheckScreen/PlatformStatusScreen/ProfileDetailScreen/QuzhiScreen/RemindersScreen/SchoolAppsScreen/ShopDevicesPane/StatsScreen/StudentCardAuth/TakeoutScreen/ThemeScreen/TimeRuleScreen/TimetableScreen/TodayScreen/TraceStepList/TransferScreen/UnipusScreen/UtilitiesScreen/WeatherScreen/XgxtProfileScreen/XsPasteScreen/common/CaptchaImage/common/TapFeedback 四十九份文件统一形状令牌与卡片样式；新增 MiscScreensStyleTest 3 项（403 类 / 4831 项）。
 - **顶栏标题与铃铛修正** — GdUi.kt 顶栏标题 start 内边距按 onBack 判 16dp/4dp；MsgBell.kt 铃铛图标改用 MaterialTheme.colorScheme.onSurface；新增 TopBarPolishTest 2 项（404 类 / 4833 项）。
 
-### U校园（1）
+### U校园（2）
 
 - **U校园挂时长** — 新增 campus/UnipusStudyPlan.kt（分段计划：任务多均匀抽样、总时长久多轮轮播、±18% 随机权重、总和守恒）、campus/UnipusStudyFrames.kt（/userActivities Socket.IO 帧构造与应答解析）、platform/UnipusStudyApi.kt（OkHttp WebSocket）、campus/UnipusStudyRunner.kt（每秒推进 + StateFlow + Prefs 持久化）、ui/UnipusStudyCard.kt；新增 UnipusStudyPlanTest 16 项（405 类 / 4849 项）。
+- **挂时长握手修复** — 连接 URL 补上 EIO=3&transport=websocket（缺参数时 engine.io 在 WS 流里回 HTTP 400 文本，被 OkHttp 判成 Control frames must be final.）；新增 20 秒一次的 2 心跳与 44 被拒提示。
+
+### 协议登录（1）
+
+- **WeLearn 新版 SSO 与美团** — ProtocolLogin.kt 重写 WeLearn 流程：prelogin 拿 returnUrl/rturl → POST /idsvr/account/login（账号+加密密码+ts）→ 处理 code=100 图形验证码（/captcha?info=&c=sso&s=l 取 image/sign）与短信验证（LoginVerifyCode/Produce 与 /Consume）；美团提交表单 hidden 字段，Yoda 风控 101190 如实回报。
+
+### 平台（1）
+
+- **学信网内嵌与下线雨课堂智慧树** — ChsiScreen 改回 WebView 内嵌登录；删 RainClassroom.kt / Zhihuishu.kt / 两个页面 / 路由 / 更多页入口 / 协议登录二维码 / WebLoginCenter 的 Spec 与提示，ALL 只剩 WeLearn 与美团。
+
+### 完美校园（1）
+
+- **H5 电费下单** — WanxiaoH5.placeOrderArgs 支持两套字段（余额 payType=2；微信 payType=1 + host=1 + openid + channel=1）；orderOf 解析 payForm.orderNo/payMsg；parseReply 内层 result!=0 直接报错；RechargeDialog 新增「按 H5 协议下单」「打开支付链接」。
+
+### 查询（1）
+
+- **分享与脱敏分享** — 新增 export/DocText.kt 与 ui/common/ShareActions.kt（ShareText.payload/share/shareWithHint 与 ShareButtons 组件），15 个查询页接入；Redact 脱敏手机号与长数字。
+
+### 网络（1）
+
+- **并发限流 RequestFanOut** — 新增 net/RequestFanOut.kt（RequestLimit 64/8/32 常量、run 协程信号量、blocking 线程池、保序）；SharedHttp 同源使用常量；UnipusProgress/CampusInfo/InfoCenter/DdlCenter/HomeworkCheck/XxtWork/FreeRoom/CloudHaut/InfoList/PortalApi/ChaoxingTimetable/XgxtClient 等改并发扇出。
+
+### 外观（2）
+
+- **启动动画重做** — HautSplash.kt 重写：渐变底 + LOGO 回弹（easeOutBack）+ 三圈光环 + 扫光 + 标题副标题 + 退场缩放；SplashTimeline 纯函数与 SplashOverlayTest 6 项守端点。
+- **课表布局修复** — WeekLayout 课间行高 20/22/24dp、表头 52dp；WeekGrid 课间标签与列头垂直居中、字号 8sp、窄列课块副标题只留地点、滚动底部留白。
 
 ## 截图
 
@@ -428,10 +456,10 @@
 
 ## 直接下载
 
-成品挂在 GitHub Release（不进 Git 历史）：[haut-assistant-9.80.40.apk](https://github.com/XxxGBRCxxX/haut-assistant/releases/tag/v9.80.40)（31,604,583 字节 / 30.1 MB）
+成品挂在 GitHub Release（不进 Git 历史）：[haut-assistant-9.80.41.apk](https://github.com/XxxGBRCxxX/haut-assistant/releases/tag/v9.80.41)（31,621,655 字节 / 30.2 MB）
 
 ```
-SHA256  53afd41b271cdfa5aebef71a81e89b7b480fe88bdb529c9faee45305ded4425c
+SHA256  c0271b8948a3dea714846bca4c65f4846ccf713d38328cec1ddb7e3214758873
 ```
 
 更新于 2026-12-30（文件在仓库里最后一次变化的时间）。
@@ -506,7 +534,7 @@ gradlew assembleDebug
 
 ## 现状与已知不足
 
-9.80.40：U校园挂时长——分段计划（抽样/轮播/±18% 随机权重、总和守恒）、/userActivities 时长通道（Socket.IO 帧构造与应答解析）、每秒推进的运行器与页面卡片；新增 UnipusStudyPlanTest 16 项；全量 405 个测试类 / 4849 项单测通过。
+9.80.41：挂时长握手修复、WeLearn 新 SSO（图形码+短信）、学信网内嵌、雨课堂/智慧树下线、完美校园电费按 H5 下单、更多页长按卡片排序、15 个查询页分享/脱敏分享、协议请求并发限流、思考块去重、启动动画与课表布局重做、调用算法层（CallAlgo）；全量 410 个测试类 / 4881 项单测通过。
 
 ## 交流
 
