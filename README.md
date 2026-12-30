@@ -47,7 +47,7 @@
 - 校园网一键连接
 - 学习通与通知中心视觉统一
 
-## 功能（共 213 项）
+## 功能（共 215 项）
 
 ### 课表与时间（7）
 
@@ -97,12 +97,14 @@
 - **座位提醒** — 开始前与结束前各可提前几分钟提醒，一条预约最多两个闹钟，档位自选也能关掉，开机后重新排。
 - **预约与预约助手视觉统一** — 图书馆预约页与预约助手新增说明卡，保留座位筛选、自动预约任务与闹钟。
 
-### 学习通（4）
+### 学习通（6）
 
 - **学习通待办** — 学习通课程与待办：课程参数补 cpi/v=2 与新版隐藏域，作业区分 workEnc/stuenc，考试走小写标准入口；任务点按真实章节树 cur 编号与 mArg 抽取附件，逐门显示扫描进度与失败原因；支持扫描二维码签到，先查活动详情补课程班级号，二维码提交带 enc、fid 与 appType；收件箱独立分页。
 - **签到与待办视觉统一** — 签到页与课程待办页改为紧凑顶栏、英雄卡和圆角表面卡，保留原有签到、课程与待办读写流程。
 - **作业导出带图片** — 题干只有图片时按图出题干，选项图片跟着选项走，Word 嵌入图片，题库 JSON 写 Markdown 图片。
 - **导出页显示图片** — 作业导出页显示题干图与各选项图，缺图会提示哪张没下载到。
+- **学习记录解析** — 新增 xxt/XxtStudyRecord.kt（XxtStudyRecord、XxtTaskCount、XxtStudyRecordParse）：plainText 去标签解实体，parsePage 按标签抓任务点/排名/完成率/在线学习/课程积分/签到八项/六类学习任务/发帖回帖获赞，pEnc 三种写法，parseIds 读 stucoursemiddle 隐藏字段（testNum、workNum、aiEvaluateReachCount、videoTestFinish、taskNum 与在线考试 right-rate）。
+- **学习记录接口与页面** — 新增 net/api/XxtStudyRecordApi.kt（两批 RequestFanOut 并发 + NeedLogin/Rejected 判定 + 登录过期提示）；XxtCourseDetailScreen 加「学习记录」第 5 枚筛选标签与 XxtRecordBlock/XxtRecordData/XxtRecordCard/XxtRecordCell 四张卡；协议文档 02 §九 补三个入口、四个 stat2 接口、页面文字标签与边界。
 
 ### 场馆与自习（4）
 
